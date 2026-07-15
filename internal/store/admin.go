@@ -187,9 +187,9 @@ func (s *Store) GetUserByIDForAdmin(ctx context.Context, id string) (models.User
 	var u models.User
 	var pw *string
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, email, name, status, password_hash, email_verified_at, created_at, updated_at
+		`SELECT id, email, name, status, password_hash, email_verified_at, referral_code, created_at, updated_at
 		   FROM users WHERE id = $1`, id).
-		Scan(&u.ID, &u.Email, &u.Name, &u.Status, &pw, &u.EmailVerifiedAt, &u.CreatedAt, &u.UpdatedAt)
+		Scan(&u.ID, &u.Email, &u.Name, &u.Status, &pw, &u.EmailVerifiedAt, &u.ReferralCode, &u.CreatedAt, &u.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return models.User{}, ErrNotFound
 	}

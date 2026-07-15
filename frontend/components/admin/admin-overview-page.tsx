@@ -24,7 +24,14 @@ export function AdminOverviewPage() {
   const [usageData, setUsageData] = useState<{
     total_users?: number
     active_users?: number
-    revenue?: { requests: number; total_charged: number; total_cost: number; gross_revenue: number }
+    revenue?: {
+      requests: number
+      total_charged: number
+      total_cost: number
+      gross_revenue: number
+      cache_hits?: number
+      cache_read_tokens?: number
+    }
   } | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -130,6 +137,24 @@ export function AdminOverviewPage() {
               <div>
                 <p className="text-sm text-muted-foreground">Total Cost</p>
                 <p className="text-xl font-bold">${usageData.revenue.total_cost?.toFixed(2) ?? "0.00"}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">
+                  <span className="flex items-center gap-1">
+                    Cache Hits
+                    <Tooltip>
+                      <TooltipTrigger>
+                        <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" /></span>
+                      </TooltipTrigger>
+                      <TooltipContent>Requests served from the response cache (no provider cost)</TooltipContent>
+                    </Tooltip>
+                  </span>
+                </p>
+                <p className="text-xl font-bold">{usageData.revenue.cache_hits?.toLocaleString() ?? 0}</p>
+              </div>
+              <div>
+                <p className="text-sm text-muted-foreground">Tokens Saved</p>
+                <p className="text-xl font-bold">{usageData.revenue.cache_read_tokens?.toLocaleString() ?? 0}</p>
               </div>
             </div>
           </CardContent>

@@ -162,3 +162,37 @@ func maskEmail(email string) string {
 	}
 	return masked + domain
 }
+
+// AdminReferralInfo returns the referral trace for one user (admin drill-down):
+// who invited them (referrer email + code), how many users they have referred,
+// and total credits they have earned from referrals. Absence of a referrer is
+// not an error — the zero value simply means the user signed up organically.
+func (s *Store) AdminReferralInfo(ctx context.Context, userID string) (models.AdminReferralInfo, error) {
+	var info models.AdminReferralInfo
+
+	var refEmail, refCode *string
+	err := s.pool.QueryRow(ctx,
+		`SELECT ref.email, ref.referral_code
+		   FROM referrals r
+		   JOIN users ref ON ref.id = r.referrer_user_id
+		  WHERE r.referred_user_id = $1`, userID).
+		Scan(&refEmail, &refCode)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return info, err
+	}
+	if refEmail != nil {
+		info.ReferredByEmail = maskEmail(*refEmail)
+	}
+	if refCode != nil {
+		info.ReferredByCode = *refCode
+	}
+
+	if err := s.pool.QueryRow(ctx,
+		`SELECT count(*),
+		        COALESCE(sum(reward_credits) FILTER (WHERE status = 'rewarded'), 0)
+		   FROM referrals WHERE referrer_user_id = $1`, userID).
+		Scan(&info.FriendsReferred, &info.CreditsEarned); err != nil {
+		return info, err
+	}
+	return info, nil
+}

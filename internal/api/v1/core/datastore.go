@@ -93,6 +93,7 @@ type Datastore interface {
 	RecordReferral(ctx context.Context, referrerCode, referredUserID string) error
 	RewardReferralOnFirstTopUp(ctx context.Context, referredUserID string, reward float64) (bool, error)
 	ReferralOverview(ctx context.Context, userID string) (models.ReferralOverview, error)
+	AdminReferralInfo(ctx context.Context, userID string) (models.AdminReferralInfo, error)
 	GetReferralReward(ctx context.Context) (float64, error)
 
 	// Support tickets

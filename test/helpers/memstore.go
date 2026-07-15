@@ -1073,6 +1073,31 @@ func (m *MemStore) ReferralOverview(ctx context.Context, userID string) (models.
 	return o, nil
 }
 
+func (m *MemStore) AdminReferralInfo(ctx context.Context, userID string) (models.AdminReferralInfo, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.AdminReferralInfo{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var info models.AdminReferralInfo
+	if r, ok := m.referrals[userID]; ok {
+		if ref, ok := m.users[r.referrerID]; ok {
+			info.ReferredByEmail = ref.Email
+			info.ReferredByCode = ref.ReferralCode
+		}
+	}
+	for _, r := range m.referrals {
+		if r.referrerID != userID {
+			continue
+		}
+		info.FriendsReferred++
+		if r.status != "pending" {
+			info.CreditsEarned += r.reward
+		}
+	}
+	return info, nil
+}
+
 // --- support tickets ---
 
 func (m *MemStore) CreateTicket(ctx context.Context, userID, subject, body string) (models.Ticket, error) {

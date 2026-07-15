@@ -14,8 +14,23 @@ import { CpuIcon, RefreshIcon, CloudLightningIcon } from "@hugeicons/core-free-i
 import { listProviders, updateProvider, syncProviders } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
 
+// healthVariant maps a provider health status to a badge tone. "unknown" is
+// neutral (no health check has run yet), not an error.
+function healthVariant(status: string): "default" | "secondary" | "destructive" {
+  switch (status) {
+    case "healthy":
+      return "default"
+    case "degraded":
+    case "down":
+    case "unhealthy":
+      return "destructive"
+    default:
+      return "secondary"
+  }
+}
+
 export function AdminProvidersPage() {
-  const [providers, setProviders] = useState<Array<{ id: string; name: string; enabled: boolean; priority: number; health_status: string; region: string }>>([])
+  const [providers, setProviders] = useState<Array<{ id: string; slug: string; display_name: string; enabled: boolean; priority: number; health_status: string; region?: string }>>([])
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
 
@@ -101,10 +116,10 @@ export function AdminProvidersPage() {
               <TableBody>
                 {providers.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">{p.name}</TableCell>
+                    <TableCell className="font-medium capitalize">{p.display_name || p.slug}</TableCell>
                     <TableCell>
-                      <Badge variant={p.health_status === "healthy" ? "default" : "destructive"} className="capitalize">
-                        {p.health_status}
+                      <Badge variant={healthVariant(p.health_status)} className="capitalize">
+                        {p.health_status || "unknown"}
                       </Badge>
                     </TableCell>
                     <TableCell>{p.priority}</TableCell>

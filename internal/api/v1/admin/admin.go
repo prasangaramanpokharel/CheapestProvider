@@ -53,12 +53,14 @@ func (h Handlers) GetUser(w http.ResponseWriter, r *http.Request) {
 	usage, _ := h.Store.UsageSummary(r.Context(), id)
 	keys, _ := h.Store.CountActiveAPIKeys(r.Context(), id)
 	recent, _ := h.Store.ListUsageLogs(r.Context(), id, store.UsageLogFilter{Limit: 10})
+	referral, _ := h.Store.AdminReferralInfo(r.Context(), id)
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{
 		"user":            user,
 		"wallet":          wallet,
 		"usage":           usage,
 		"active_api_keys": keys,
 		"recent_requests": recent,
+		"referral":        referral,
 	})
 }
 

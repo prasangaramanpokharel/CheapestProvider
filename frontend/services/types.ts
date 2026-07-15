@@ -138,9 +138,15 @@ export interface AdminUser extends User {
 
 // AdminUserDetail is the enriched per-user admin drill-down.
 export interface AdminUserDetail {
-  user: User & { balance?: number }
+  user: User & { balance?: number; referral_code?: string }
   wallet: Wallet
   usage: UsageSummary
   active_api_keys: number
   recent_requests: UsageLog[]
+  referral?: {
+    referred_by_email?: string
+    referred_by_code?: string
+    friends_referred: number
+    credits_earned: number
+  }
 }

@@ -203,6 +203,40 @@ export function AdminUserDetailPage() {
         />
       </div>
 
+      <Card>
+        <CardHeader>
+          <CardTitle className="text-lg">Account & Referrals</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <InfoRow label="User ID" value={u.id} mono />
+          <InfoRow label="Joined" value={formatTime(u.created_at)} />
+          <InfoRow label="Referral code" value={u.referral_code || "—"} mono />
+          <InfoRow
+            label="Referred by"
+            value={detail.referral?.referred_by_email || "Organic signup"}
+          />
+          <InfoRow
+            label="Friends referred"
+            value={String(detail.referral?.friends_referred ?? 0)}
+          />
+          <InfoRow
+            label="Referral credits"
+            value={`$${formatCost(detail.referral?.credits_earned)}`}
+            mono
+          />
+          <InfoRow
+            label="Lifetime earned"
+            value={`$${formatCost(detail.wallet?.lifetime_earned)}`}
+            mono
+          />
+          <InfoRow
+            label="Lifetime spent"
+            value={`$${formatCost(detail.wallet?.lifetime_spent)}`}
+            mono
+          />
+        </CardContent>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
@@ -334,6 +368,25 @@ export function AdminUserDetailPage() {
           )}
         </CardContent>
       </Card>
+    </div>
+  )
+}
+
+function InfoRow({
+  label,
+  value,
+  mono,
+}: {
+  label: string
+  value: string
+  mono?: boolean
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span className="text-xs text-muted-foreground">{label}</span>
+      <span className={`truncate font-medium ${mono ? "font-mono text-xs tabular-nums" : ""}`}>
+        {value}
+      </span>
     </div>
   )
 }
