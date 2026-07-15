@@ -1,0 +1,142 @@
+package helpers
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
+	"github.com/prasanga/ai-gateway/internal/auth"
+	"github.com/prasanga/ai-gateway/internal/payment"
+	"github.com/prasanga/ai-gateway/internal/provider"
+	"github.com/prasanga/ai-gateway/internal/provider/registry"
+)
+
+// TestEnv bundles a fully wired in-memory gateway for handler tests.
+type TestEnv struct {
+	Server   *httptest.Server
+	Store    *MemStore
+	Tokens   *auth.TokenManager
+	Provider *MockProvider
+	Payments *FakePayments
+}
+
+// NewTestEnv builds an httptest server backed by the in-memory store and a mock
+// provider registered as "openai". No database or network is used. Accepts
+// testing.TB so it works from both tests and benchmarks.
+func NewTestEnv(t testing.TB) *TestEnv {
+	t.Helper()
+	st := NewMemStore()
+	mock := &MockProvider{
+		NameStr: "openai",
+		Resp: provider.ChatResponse{
+			ID: "resp-1", Model: "mock", Content: "ok", FinishReason: "stop",
+			Usage: provider.Usage{PromptTokens: 10, CompletionTokens: 5, TotalTokens: 15},
+		},
+	}
+	reg := registry.New()
+	reg.Register(mock)
+	tokens := auth.NewTokenManager("test-secret", time.Hour, 24*time.Hour)
+
+	pay := &FakePayments{Invoice: payment.Invoice{TrackID: "trk_test", PaymentURL: "https://pay.mock/trk_test"}}
+
+	srv := &v1.Server{
+		Store:           st,
+		Registry:        reg,
+		Tokens:          tokens,
+		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
+		DefaultProvider: "openai",
+		Payments:        pay,
+		PublicBaseURL:   "http://test.local",
+	}
+	ts := httptest.NewServer(srv.NewRouter())
+	t.Cleanup(ts.Close)
+
+	return &TestEnv{Server: ts, Store: st, Tokens: tokens, Provider: mock, Payments: pay}
+}
+
+// FakePayments is a controllable payment.Provider for tests. VerifyWebhook
+// returns true only when the "HMAC" header equals "valid".
+type FakePayments struct {
+	Invoice payment.Invoice
+}
+
+func (f *FakePayments) Name() string { return "oxapay" }
+
+func (f *FakePayments) CreateInvoice(ctx context.Context, req payment.InvoiceRequest) (payment.Invoice, error) {
+	return f.Invoice, nil
+}
+
+func (f *FakePayments) VerifyWebhook(rawBody []byte, headers http.Header) bool {
+	return headers.Get("HMAC") == "valid"
+}
+
+func (f *FakePayments) ParseWebhook(rawBody []byte) (payment.WebhookEvent, error) {
+	var p struct {
+		TrackID  string  `json:"track_id"`
+		OrderID  string  `json:"order_id"`
+		Status   string  `json:"status"`
+		Type     string  `json:"type"`
+		Amount   float64 `json:"amount"`
+		Currency string  `json:"currency"`
+	}
+	if err := json.Unmarshal(rawBody, &p); err != nil {
+		return payment.WebhookEvent{}, err
+	}
+	return payment.WebhookEvent{
+		TrackID: p.TrackID, OrderID: p.OrderID, Status: p.Status, Type: p.Type,
+		Amount: p.Amount, Currency: p.Currency, Raw: rawBody,
+	}, nil
+}
+
+func (f *FakePayments) IsPaid(status string) bool {
+	return strings.ToLower(status) == "paid"
+}
+
+// URL returns the full URL for an API path (e.g. "/api/v1/health").
+func (e *TestEnv) URL(path string) string { return e.Server.URL + path }
+
+// MockProvider is a configurable provider.Provider for tests.
+type MockProvider struct {
+	NameStr string
+	Resp    provider.ChatResponse
+	Err     error
+	Delay   time.Duration
+
+	mu    sync.Mutex
+	calls int
+}
+
+func (p *MockProvider) Name() string { return p.NameStr }
+
+func (p *MockProvider) CreateMessage(ctx context.Context, _ provider.ChatRequest) (provider.ChatResponse, error) {
+	p.mu.Lock()
+	p.calls++
+	p.mu.Unlock()
+
+	if p.Delay > 0 {
+		select {
+		case <-time.After(p.Delay):
+		case <-ctx.Done():
+			return provider.ChatResponse{}, ctx.Err()
+		}
+	}
+	if p.Err != nil {
+		return provider.ChatResponse{}, p.Err
+	}
+	return p.Resp, nil
+}
+
+// Calls returns how many times CreateMessage was invoked.
+func (p *MockProvider) Calls() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.calls
+}

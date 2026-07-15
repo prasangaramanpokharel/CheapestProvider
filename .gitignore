@@ -1,0 +1,26 @@
+# Environment
+.env
+.env.local
+*.local
+
+# Binaries
+/bin/
+/dist/
+gateway
+*.exe
+
+# Go
+*.test
+*.out
+coverage.*
+vendor/
+
+# Logs & temp
+*.log
+tmp/
+.tmp/
+
+# Editor / OS
+.idea/
+.vscode/
+.DS_Store

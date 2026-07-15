@@ -1,0 +1,105 @@
+package core
+
+import (
+	"context"
+	"encoding/json"
+	"time"
+
+	"github.com/prasanga/ai-gateway/internal/models"
+	"github.com/prasanga/ai-gateway/internal/store"
+)
+
+// Datastore is the persistence surface the HTTP handlers depend on.
+// *store.Store implements it; tests provide an in-memory fake.
+type Datastore interface {
+	Ping(ctx context.Context) error
+
+	// Users
+	CreateUser(ctx context.Context, email, passwordHash string, name *string) (models.User, error)
+	GetUserByEmail(ctx context.Context, email string) (models.User, error)
+	GetUserByID(ctx context.Context, id string) (models.User, error)
+	UpdateUserName(ctx context.Context, id string, name *string) error
+	DeleteUser(ctx context.Context, id string) error
+
+	// Refresh tokens
+	SaveRefreshToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error
+	GetValidRefreshToken(ctx context.Context, tokenHash string) (string, error)
+	RevokeRefreshToken(ctx context.Context, tokenHash string) error
+
+	// API keys
+	CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string) (models.APIKey, error)
+	ListAPIKeys(ctx context.Context, userID string) ([]models.APIKey, error)
+	GetAPIKey(ctx context.Context, userID, id string) (models.APIKey, error)
+	UpdateAPIKeyName(ctx context.Context, userID, id string, name *string) error
+	SetAPIKeyRevoked(ctx context.Context, userID, id string, revoked bool) error
+	RotateAPIKeySecret(ctx context.Context, userID, id, prefix, hash string) error
+	DeleteAPIKey(ctx context.Context, userID, id string) error
+	AuthenticateAPIKey(ctx context.Context, keyHash string) (models.User, models.APIKey, error)
+
+	// Wallet / ledger
+	GetWalletByUser(ctx context.Context, userID string) (models.Wallet, error)
+	ListWalletTransactions(ctx context.Context, userID string, limit, offset int) ([]models.WalletTransaction, error)
+	DebitWallet(ctx context.Context, p store.DebitParams) (models.WalletTransaction, error)
+
+	// Catalog / usage
+	GetModelBySlug(ctx context.Context, slug string) (store.ModelRoute, error)
+	InsertUsageLog(ctx context.Context, p store.UsageParams) (string, error)
+	UsageSummary(ctx context.Context, userID string) (models.UsageSummary, error)
+	ListUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) ([]models.UsageLog, error)
+	CountUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) (int64, error)
+
+	// Pricing
+	GetMarginMultiplier(ctx context.Context) (float64, error)
+
+	// RBAC
+	HasRole(ctx context.Context, userID, slug string) (bool, error)
+	UserRoles(ctx context.Context, userID string) ([]string, error)
+	AssignRole(ctx context.Context, userID, slug string) error
+	RevokeRole(ctx context.Context, userID, slug string) error
+
+	// Admin: users, wallet credit, catalog, settings, analytics, audit
+	ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error)
+	GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error)
+	UpdateUserStatus(ctx context.Context, id, status string) error
+	CreditWallet(ctx context.Context, p store.CreditParams) (models.WalletTransaction, error)
+	ListProviders(ctx context.Context) ([]models.Provider, error)
+	UpdateProvider(ctx context.Context, id string, u store.ProviderUpdate) error
+	ListModels(ctx context.Context) ([]models.Model, error)
+	UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error
+	UpsertModelPricing(ctx context.Context, modelID string, inputCost, outputCost float64) error
+	ListSettings(ctx context.Context) ([]models.Setting, error)
+	SetSetting(ctx context.Context, key string, value json.RawMessage) error
+	AdminStats(ctx context.Context) (models.AdminStats, error)
+	InsertAudit(ctx context.Context, p store.AuditParams) error
+	ListAudit(ctx context.Context, limit, offset int) ([]models.AuditLog, error)
+
+	// Dashboard
+	CountActiveAPIKeys(ctx context.Context, userID string) (int64, error)
+	RecentUsage(ctx context.Context, userID string, limit int) ([]models.UsageLog, error)
+	TopModels(ctx context.Context, userID string, limit int) ([]models.ModelUsage, error)
+
+	// Payments
+	GetUSDToCreditRate(ctx context.Context) (float64, error)
+	CreatePayment(ctx context.Context, p store.CreatePaymentParams) (models.Payment, error)
+	SetPaymentExternalID(ctx context.Context, id, externalID string) error
+	GetPaymentByID(ctx context.Context, id string) (models.Payment, error)
+	GetUserPayment(ctx context.Context, userID, id string) (models.Payment, error)
+	ListUserPayments(ctx context.Context, userID string, limit, offset int) ([]models.Payment, error)
+	ListPayments(ctx context.Context, limit, offset int) ([]models.Payment, error)
+	RecordPaymentEvent(ctx context.Context, paymentID, providerEventID, eventType string, payload json.RawMessage) (bool, error)
+	SettlePayment(ctx context.Context, paymentID string) (bool, error)
+
+	// Referrals
+	RecordReferral(ctx context.Context, referrerCode, referredUserID string) error
+	RewardReferralOnFirstTopUp(ctx context.Context, referredUserID string, reward float64) (bool, error)
+	ReferralOverview(ctx context.Context, userID string) (models.ReferralOverview, error)
+	GetReferralReward(ctx context.Context) (float64, error)
+
+	// Support tickets
+	CreateTicket(ctx context.Context, userID, subject, body string) (models.Ticket, error)
+	ListUserTickets(ctx context.Context, userID string) ([]models.Ticket, error)
+	ListAllTickets(ctx context.Context, limit, offset int) ([]models.Ticket, error)
+	GetTicket(ctx context.Context, ticketID, userID string) (models.Ticket, error)
+	AddTicketMessage(ctx context.Context, ticketID, authorID, body string, isStaff bool) error
+	UpdateTicketStatus(ctx context.Context, ticketID, status string) error
+}

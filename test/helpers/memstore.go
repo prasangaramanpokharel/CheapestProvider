@@ -1,0 +1,1221 @@
+// Package helpers provides reusable test fixtures and an in-memory datastore so
+// handler/middleware unit tests run with no database or network.
+package helpers
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/prasanga/ai-gateway/internal/models"
+	"github.com/prasanga/ai-gateway/internal/store"
+)
+
+// MemStore is an in-memory implementation of the api/v1 Datastore interface.
+// It is safe for concurrent use and supports fault injection for negative tests.
+type MemStore struct {
+	mu sync.Mutex
+
+	seq      int
+	users    map[string]models.User // id -> user
+	emailIdx map[string]string      // email -> id
+	wallets  map[string]models.Wallet
+	ledger   []models.WalletTransaction
+	keys     map[string]models.APIKey // id -> key
+	keyHash  map[string]string        // key_hash -> id
+	refresh  map[string]refreshRow    // token_hash -> row
+	catalog  map[string]store.ModelRoute
+	usage    []store.UsageParams
+	roles    map[string]map[string]bool // userID -> set of role slugs
+	audit    []store.AuditParams
+	settings map[string]string // key -> raw JSON value
+	payments map[string]models.Payment
+	payEvent map[string]bool // paymentID+":"+eventID -> recorded
+	rate     float64         // usd_to_credit_rate
+	tickets  map[string]models.Ticket
+
+	codeToUser map[string]string   // referral_code -> userID
+	referrals  map[string]referral // referredUserID -> referral
+	refReward  float64             // referral_reward_credits
+
+	// Fault injection.
+	FailPing bool  // Ping returns an error
+	ForceErr error // if set, most methods return it
+
+	margin float64 // markup multiplier; defaults to 1.0
+}
+
+type refreshRow struct {
+	userID  string
+	expires time.Time
+	revoked bool
+}
+
+// NewMemStore returns an empty in-memory store.
+func NewMemStore() *MemStore {
+	return &MemStore{
+		users:    map[string]models.User{},
+		emailIdx: map[string]string{},
+		wallets:  map[string]models.Wallet{},
+		keys:     map[string]models.APIKey{},
+		keyHash:  map[string]string{},
+		refresh:  map[string]refreshRow{},
+		catalog:  map[string]store.ModelRoute{},
+		roles:    map[string]map[string]bool{},
+		settings: map[string]string{},
+		payments:   map[string]models.Payment{},
+		payEvent:   map[string]bool{},
+		tickets:    map[string]models.Ticket{},
+		codeToUser: map[string]string{},
+		referrals:  map[string]referral{},
+		margin:     1.0,
+		rate:       1.0,
+		refReward:  5.0,
+	}
+}
+
+type referral struct {
+	referrerID string
+	status     string
+	reward     float64
+}
+
+func (m *MemStore) id(prefix string) string {
+	m.seq++
+	return fmt.Sprintf("%s-%08d", prefix, m.seq)
+}
+
+// guard checks context + injected error before an operation.
+func (m *MemStore) guard(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	return m.ForceErr
+}
+
+func (m *MemStore) Ping(ctx context.Context) error {
+	if m.FailPing {
+		return fmt.Errorf("ping failed")
+	}
+	return ctx.Err()
+}
+
+// --- users ---
+
+func (m *MemStore) CreateUser(ctx context.Context, email, passwordHash string, name *string) (models.User, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.User{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.emailIdx[email]; ok {
+		return models.User{}, store.ErrDuplicate
+	}
+	now := time.Now()
+	code := "FRE-" + m.id("ref")
+	u := models.User{ID: m.id("user"), Email: email, Name: name, Status: "active", PasswordHash: passwordHash, ReferralCode: code, CreatedAt: now, UpdatedAt: now}
+	m.users[u.ID] = u
+	m.emailIdx[email] = u.ID
+	m.codeToUser[code] = u.ID
+	m.wallets[u.ID] = models.Wallet{ID: m.id("wallet"), UserID: u.ID, CreatedAt: now, UpdatedAt: now}
+	return u, nil
+}
+
+func (m *MemStore) GetUserByEmail(ctx context.Context, email string) (models.User, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.User{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, ok := m.emailIdx[email]
+	if !ok {
+		return models.User{}, store.ErrNotFound
+	}
+	return m.users[id], nil
+}
+
+func (m *MemStore) GetUserByID(ctx context.Context, id string) (models.User, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.User{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[id]
+	if !ok || u.Status == "deleted" {
+		return models.User{}, store.ErrNotFound
+	}
+	return u, nil
+}
+
+func (m *MemStore) UpdateUserName(ctx context.Context, id string, name *string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[id]
+	if !ok {
+		return store.ErrNotFound
+	}
+	u.Name = name
+	u.UpdatedAt = time.Now()
+	m.users[id] = u
+	return nil
+}
+
+func (m *MemStore) DeleteUser(ctx context.Context, id string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[id]
+	if !ok || u.Status == "deleted" {
+		return store.ErrNotFound
+	}
+	u.Status = "deleted"
+	m.users[id] = u
+	return nil
+}
+
+// --- refresh tokens ---
+
+func (m *MemStore) SaveRefreshToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.refresh[tokenHash] = refreshRow{userID: userID, expires: expiresAt}
+	return nil
+}
+
+func (m *MemStore) GetValidRefreshToken(ctx context.Context, tokenHash string) (string, error) {
+	if err := m.guard(ctx); err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.refresh[tokenHash]
+	if !ok || row.revoked || time.Now().After(row.expires) {
+		return "", store.ErrNotFound
+	}
+	return row.userID, nil
+}
+
+func (m *MemStore) RevokeRefreshToken(ctx context.Context, tokenHash string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if row, ok := m.refresh[tokenHash]; ok {
+		row.revoked = true
+		m.refresh[tokenHash] = row
+	}
+	return nil
+}
+
+// --- api keys ---
+
+func (m *MemStore) CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string) (models.APIKey, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.APIKey{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	k := models.APIKey{ID: m.id("key"), UserID: userID, Name: name, KeyPrefix: prefix, Type: keyType, CreatedAt: now, UpdatedAt: now}
+	m.keys[k.ID] = k
+	m.keyHash[hash] = k.ID
+	return k, nil
+}
+
+func (m *MemStore) ListAPIKeys(ctx context.Context, userID string) ([]models.APIKey, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.APIKey{}
+	for _, k := range m.keys {
+		if k.UserID == userID {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) GetAPIKey(ctx context.Context, userID, id string) (models.APIKey, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.APIKey{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k, ok := m.keys[id]
+	if !ok || k.UserID != userID {
+		return models.APIKey{}, store.ErrNotFound
+	}
+	return k, nil
+}
+
+func (m *MemStore) UpdateAPIKeyName(ctx context.Context, userID, id string, name *string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k, ok := m.keys[id]
+	if !ok || k.UserID != userID {
+		return store.ErrNotFound
+	}
+	k.Name = name
+	m.keys[id] = k
+	return nil
+}
+
+func (m *MemStore) SetAPIKeyRevoked(ctx context.Context, userID, id string, revoked bool) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k, ok := m.keys[id]
+	if !ok || k.UserID != userID {
+		return store.ErrNotFound
+	}
+	if revoked {
+		now := time.Now()
+		k.RevokedAt = &now
+	} else {
+		k.RevokedAt = nil
+	}
+	m.keys[id] = k
+	return nil
+}
+
+func (m *MemStore) RotateAPIKeySecret(ctx context.Context, userID, id, prefix, hash string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k, ok := m.keys[id]
+	if !ok || k.UserID != userID {
+		return store.ErrNotFound
+	}
+	// Drop the old hash mapping.
+	for h, kid := range m.keyHash {
+		if kid == id {
+			delete(m.keyHash, h)
+		}
+	}
+	k.KeyPrefix = prefix
+	k.RevokedAt = nil
+	m.keys[id] = k
+	m.keyHash[hash] = id
+	return nil
+}
+
+func (m *MemStore) DeleteAPIKey(ctx context.Context, userID, id string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k, ok := m.keys[id]
+	if !ok || k.UserID != userID {
+		return store.ErrNotFound
+	}
+	delete(m.keys, id)
+	return nil
+}
+
+func (m *MemStore) AuthenticateAPIKey(ctx context.Context, keyHash string) (models.User, models.APIKey, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.User{}, models.APIKey{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	id, ok := m.keyHash[keyHash]
+	if !ok {
+		return models.User{}, models.APIKey{}, store.ErrNotFound
+	}
+	k := m.keys[id]
+	if k.RevokedAt != nil {
+		return models.User{}, models.APIKey{}, store.ErrNotFound
+	}
+	if k.ExpiresAt != nil && time.Now().After(*k.ExpiresAt) {
+		return models.User{}, models.APIKey{}, store.ErrNotFound
+	}
+	u := m.users[k.UserID]
+	if u.Status != "active" {
+		return models.User{}, models.APIKey{}, store.ErrNotFound
+	}
+	return u, k, nil
+}
+
+// --- wallet / ledger ---
+
+func (m *MemStore) GetWalletByUser(ctx context.Context, userID string) (models.Wallet, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Wallet{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w, ok := m.wallets[userID]
+	if !ok {
+		return models.Wallet{}, store.ErrNotFound
+	}
+	return w, nil
+}
+
+func (m *MemStore) ListWalletTransactions(ctx context.Context, userID string, limit, offset int) ([]models.WalletTransaction, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w, ok := m.wallets[userID]
+	if !ok {
+		return nil, store.ErrNotFound
+	}
+	var all []models.WalletTransaction
+	for i := len(m.ledger) - 1; i >= 0; i-- { // newest first
+		if m.ledger[i].WalletID == w.ID {
+			all = append(all, m.ledger[i])
+		}
+	}
+	if offset >= len(all) {
+		return []models.WalletTransaction{}, nil
+	}
+	end := offset + limit
+	if end > len(all) {
+		end = len(all)
+	}
+	return all[offset:end], nil
+}
+
+func (m *MemStore) DebitWallet(ctx context.Context, p store.DebitParams) (models.WalletTransaction, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.WalletTransaction{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w, ok := m.wallets[p.UserID]
+	if !ok {
+		return models.WalletTransaction{}, store.ErrNotFound
+	}
+	if w.Balance < p.Amount {
+		return models.WalletTransaction{}, store.ErrInsufficientFunds
+	}
+	w.Balance -= p.Amount
+	w.LifetimeSpent += p.Amount
+	w.UpdatedAt = time.Now()
+	m.wallets[p.UserID] = w
+
+	desc := p.Description
+	t := models.WalletTransaction{
+		ID: m.id("txn"), WalletID: w.ID, TransactionType: p.Type,
+		Amount: -p.Amount, BalanceAfter: w.Balance,
+		ReferenceType: p.ReferenceType, ReferenceID: p.ReferenceID,
+		CreatedAt: time.Now(),
+	}
+	if desc != "" {
+		t.Description = &desc
+	}
+	m.ledger = append(m.ledger, t)
+	return t, nil
+}
+
+// --- catalog / usage ---
+
+func (m *MemStore) GetModelBySlug(ctx context.Context, slug string) (store.ModelRoute, error) {
+	if err := m.guard(ctx); err != nil {
+		return store.ModelRoute{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.catalog[slug]
+	if !ok {
+		return store.ModelRoute{}, store.ErrNotFound
+	}
+	return r, nil
+}
+
+func (m *MemStore) InsertUsageLog(ctx context.Context, p store.UsageParams) (string, error) {
+	if err := m.guard(ctx); err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.usage = append(m.usage, p)
+	return m.id("usage"), nil
+}
+
+// GetMarginMultiplier returns the configured markup (default 1.0).
+func (m *MemStore) GetMarginMultiplier(ctx context.Context) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.margin, nil
+}
+
+// UsageSummary aggregates recorded usage for a user.
+func (m *MemStore) UsageSummary(ctx context.Context, userID string) (models.UsageSummary, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.UsageSummary{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var u models.UsageSummary
+	var latSum, latCount int64
+	for _, p := range m.usage {
+		if p.UserID != userID {
+			continue
+		}
+		u.Requests++
+		u.PromptTokens += int64(p.PromptTokens)
+		u.CompletionTokens += int64(p.CompletionTokens)
+		u.TotalTokens += int64(p.PromptTokens + p.CompletionTokens)
+		u.CacheReadTokens += int64(p.CacheReadTokens)
+		u.CacheWriteTokens += int64(p.CacheWriteTokens)
+		u.CreditsSpent += p.CreditsCharged
+		u.EstimatedCost += p.EstimatedCost
+		if p.LatencyMs > 0 {
+			latSum += int64(p.LatencyMs)
+			latCount++
+		}
+		switch p.RequestStatus {
+		case "success":
+			u.SuccessCount++
+		case "error":
+			u.ErrorCount++
+		}
+	}
+	if latCount > 0 {
+		u.AvgLatencyMs = float64(latSum) / float64(latCount)
+	}
+	return u, nil
+}
+
+// --- RBAC ---
+
+func (m *MemStore) HasRole(ctx context.Context, userID, slug string) (bool, error) {
+	if err := m.guard(ctx); err != nil {
+		return false, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.roles[userID][slug], nil
+}
+
+func (m *MemStore) UserRoles(ctx context.Context, userID string) ([]string, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []string{}
+	for slug, ok := range m.roles[userID] {
+		if ok {
+			out = append(out, slug)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) AssignRole(ctx context.Context, userID, slug string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.roles[userID] == nil {
+		m.roles[userID] = map[string]bool{}
+	}
+	m.roles[userID][slug] = true
+	return nil
+}
+
+func (m *MemStore) RevokeRole(ctx context.Context, userID, slug string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	delete(m.roles[userID], slug)
+	return nil
+}
+
+// --- admin: users ---
+
+func (m *MemStore) ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.AdminUser{}
+	for id, u := range m.users {
+		a := models.AdminUser{User: u, Balance: m.wallets[id].Balance}
+		for slug, ok := range m.roles[id] {
+			if ok {
+				a.Roles = append(a.Roles, slug)
+			}
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+func (m *MemStore) GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.User{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[id]
+	if !ok {
+		return models.User{}, store.ErrNotFound
+	}
+	return u, nil
+}
+
+func (m *MemStore) UpdateUserStatus(ctx context.Context, id, status string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[id]
+	if !ok {
+		return store.ErrNotFound
+	}
+	u.Status = status
+	m.users[id] = u
+	return nil
+}
+
+func (m *MemStore) CreditWallet(ctx context.Context, p store.CreditParams) (models.WalletTransaction, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.WalletTransaction{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	w, ok := m.wallets[p.UserID]
+	if !ok {
+		return models.WalletTransaction{}, store.ErrNotFound
+	}
+	w.Balance += p.Amount
+	w.LifetimeEarned += p.Amount
+	m.wallets[p.UserID] = w
+	t := models.WalletTransaction{
+		ID: m.id("txn"), WalletID: w.ID, TransactionType: p.Type,
+		Amount: p.Amount, BalanceAfter: w.Balance, CreatedAt: time.Now(),
+	}
+	m.ledger = append(m.ledger, t)
+	return t, nil
+}
+
+// --- admin: catalog (minimal stubs — real CRUD is integration-tested) ---
+
+func (m *MemStore) ListProviders(ctx context.Context) ([]models.Provider, error) {
+	return []models.Provider{}, m.guard(ctx)
+}
+func (m *MemStore) UpdateProvider(ctx context.Context, id string, u store.ProviderUpdate) error {
+	return m.guard(ctx)
+}
+func (m *MemStore) ListModels(ctx context.Context) ([]models.Model, error) {
+	return []models.Model{}, m.guard(ctx)
+}
+func (m *MemStore) UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error {
+	return m.guard(ctx)
+}
+func (m *MemStore) UpsertModelPricing(ctx context.Context, modelID string, in, out float64) error {
+	return m.guard(ctx)
+}
+
+// --- admin: settings ---
+
+func (m *MemStore) ListSettings(ctx context.Context) ([]models.Setting, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.Setting{}
+	for k, v := range m.settings {
+		out = append(out, models.Setting{Key: k, Value: json.RawMessage(v)})
+	}
+	return out, nil
+}
+
+func (m *MemStore) SetSetting(ctx context.Context, key string, value json.RawMessage) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.settings[key] = string(value)
+	return nil
+}
+
+// --- admin: analytics + audit ---
+
+func (m *MemStore) AdminStats(ctx context.Context) (models.AdminStats, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.AdminStats{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var a models.AdminStats
+	a.TotalUsers = int64(len(m.users))
+	for _, u := range m.users {
+		if u.Status == "active" {
+			a.ActiveUsers++
+		}
+	}
+	for _, p := range m.usage {
+		a.Revenue.Requests++
+		a.Revenue.TotalCharged += p.CreditsCharged
+		a.Revenue.TotalCost += p.EstimatedCost
+	}
+	a.Revenue.GrossRevenue = a.Revenue.TotalCharged - a.Revenue.TotalCost
+	return a, nil
+}
+
+func (m *MemStore) InsertAudit(ctx context.Context, p store.AuditParams) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.audit = append(m.audit, p)
+	return nil
+}
+
+func (m *MemStore) ListAudit(ctx context.Context, limit, offset int) ([]models.AuditLog, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.AuditLog{}
+	for i := len(m.audit) - 1; i >= 0; i-- {
+		p := m.audit[i]
+		out = append(out, models.AuditLog{
+			ActorUserID: p.ActorUserID, Action: p.Action,
+			TargetType: p.TargetType, TargetID: p.TargetID, CreatedAt: time.Now(),
+		})
+	}
+	return out, nil
+}
+
+// --- dashboard ---
+
+func (m *MemStore) CountActiveAPIKeys(ctx context.Context, userID string) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, k := range m.keys {
+		if k.UserID == userID && k.RevokedAt == nil {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemStore) RecentUsage(ctx context.Context, userID string, limit int) ([]models.UsageLog, error) {
+	return m.ListUsageLogs(ctx, userID, store.UsageLogFilter{Limit: limit})
+}
+
+func (m *MemStore) ListUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) ([]models.UsageLog, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	limit := f.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	search := strings.ToLower(f.Search)
+	out := []models.UsageLog{}
+	skipped := 0
+	for i := len(m.usage) - 1; i >= 0 && len(out) < limit; i-- {
+		p := m.usage[i]
+		if p.UserID != userID {
+			continue
+		}
+		if f.Status != "" && p.RequestStatus != f.Status {
+			continue
+		}
+		model := ""
+		if p.ModelID != nil {
+			model = *p.ModelID
+		}
+		if f.Model != "" && model != f.Model {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(model+" "+p.RequestRef+" "+p.RequestPath), search) {
+			continue
+		}
+		if skipped < f.Offset {
+			skipped++
+			continue
+		}
+		out = append(out, models.UsageLog{
+			Model: p.ModelID, PromptTokens: p.PromptTokens, CompletionTok: p.CompletionTokens,
+			TotalTokens: p.PromptTokens + p.CompletionTokens, CacheReadTokens: p.CacheReadTokens,
+			CacheWriteTokens: p.CacheWriteTokens, EstimatedCost: p.EstimatedCost, CreditsCharged: p.CreditsCharged,
+			RequestStatus: p.RequestStatus, CreatedAt: time.Now(),
+		})
+	}
+	return out, nil
+}
+
+func (m *MemStore) CountUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	search := strings.ToLower(f.Search)
+	var n int64
+	for _, p := range m.usage {
+		if p.UserID != userID {
+			continue
+		}
+		if f.Status != "" && p.RequestStatus != f.Status {
+			continue
+		}
+		model := ""
+		if p.ModelID != nil {
+			model = *p.ModelID
+		}
+		if f.Model != "" && model != f.Model {
+			continue
+		}
+		if search != "" && !strings.Contains(strings.ToLower(model+" "+p.RequestRef+" "+p.RequestPath), search) {
+			continue
+		}
+		n++
+	}
+	return n, nil
+}
+
+func (m *MemStore) TopModels(ctx context.Context, userID string, limit int) ([]models.ModelUsage, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	agg := map[string]*models.ModelUsage{}
+	for _, p := range m.usage {
+		if p.UserID != userID {
+			continue
+		}
+		key := "unknown"
+		if p.ModelID != nil {
+			key = *p.ModelID
+		}
+		if agg[key] == nil {
+			agg[key] = &models.ModelUsage{Model: key}
+		}
+		agg[key].Requests++
+		agg[key].Tokens += int64(p.PromptTokens + p.CompletionTokens)
+		agg[key].Credits += p.CreditsCharged
+	}
+	out := []models.ModelUsage{}
+	for _, v := range agg {
+		out = append(out, *v)
+		if len(out) >= limit {
+			break
+		}
+	}
+	return out, nil
+}
+
+// --- payments ---
+
+func (m *MemStore) GetUSDToCreditRate(ctx context.Context) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.rate, nil
+}
+
+func (m *MemStore) CreatePayment(ctx context.Context, p store.CreatePaymentParams) (models.Payment, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Payment{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pm := models.Payment{
+		ID: m.id("pay"), UserID: p.UserID, Provider: p.ProviderSlug, Amount: p.Amount,
+		Currency: p.Currency, CreditsAwarded: p.CreditsAwarded, Status: "pending", CreatedAt: time.Now(),
+	}
+	m.payments[pm.ID] = pm
+	return pm, nil
+}
+
+func (m *MemStore) SetPaymentExternalID(ctx context.Context, id, externalID string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pm, ok := m.payments[id]
+	if !ok {
+		return store.ErrNotFound
+	}
+	pm.ExternalPaymentID = &externalID
+	m.payments[id] = pm
+	return nil
+}
+
+func (m *MemStore) GetPaymentByID(ctx context.Context, id string) (models.Payment, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Payment{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pm, ok := m.payments[id]
+	if !ok {
+		return models.Payment{}, store.ErrNotFound
+	}
+	return pm, nil
+}
+
+func (m *MemStore) GetUserPayment(ctx context.Context, userID, id string) (models.Payment, error) {
+	pm, err := m.GetPaymentByID(ctx, id)
+	if err != nil {
+		return pm, err
+	}
+	if pm.UserID != userID {
+		return models.Payment{}, store.ErrNotFound
+	}
+	return pm, nil
+}
+
+func (m *MemStore) ListUserPayments(ctx context.Context, userID string, limit, offset int) ([]models.Payment, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.Payment{}
+	for _, pm := range m.payments {
+		if pm.UserID == userID {
+			out = append(out, pm)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) ListPayments(ctx context.Context, limit, offset int) ([]models.Payment, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.Payment{}
+	for _, pm := range m.payments {
+		out = append(out, pm)
+	}
+	return out, nil
+}
+
+func (m *MemStore) RecordPaymentEvent(ctx context.Context, paymentID, providerEventID, eventType string, payload json.RawMessage) (bool, error) {
+	if err := m.guard(ctx); err != nil {
+		return false, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	key := paymentID + ":" + providerEventID
+	if m.payEvent[key] {
+		return false, nil
+	}
+	m.payEvent[key] = true
+	return true, nil
+}
+
+func (m *MemStore) SettlePayment(ctx context.Context, paymentID string) (bool, error) {
+	if err := m.guard(ctx); err != nil {
+		return false, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pm, ok := m.payments[paymentID]
+	if !ok {
+		return false, store.ErrNotFound
+	}
+	if pm.Status == "completed" {
+		return false, nil
+	}
+	pm.Status = "completed"
+	m.payments[paymentID] = pm
+	if w, ok := m.wallets[pm.UserID]; ok {
+		w.Balance += pm.CreditsAwarded
+		w.LifetimeEarned += pm.CreditsAwarded
+		m.wallets[pm.UserID] = w
+		m.ledger = append(m.ledger, models.WalletTransaction{
+			ID: m.id("txn"), WalletID: w.ID, TransactionType: "deposit",
+			Amount: pm.CreditsAwarded, BalanceAfter: w.Balance, CreatedAt: time.Now(),
+		})
+	}
+	return true, nil
+}
+
+// --- referrals ---
+
+func (m *MemStore) GetReferralReward(ctx context.Context) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.refReward, nil
+}
+
+func (m *MemStore) RecordReferral(ctx context.Context, referrerCode, referredUserID string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if referrerCode == "" {
+		return nil
+	}
+	referrerID, ok := m.codeToUser[referrerCode]
+	if !ok || referrerID == referredUserID {
+		return nil
+	}
+	if _, exists := m.referrals[referredUserID]; exists {
+		return nil
+	}
+	m.referrals[referredUserID] = referral{referrerID: referrerID, status: "pending"}
+	return nil
+}
+
+func (m *MemStore) RewardReferralOnFirstTopUp(ctx context.Context, referredUserID string, reward float64) (bool, error) {
+	if err := m.guard(ctx); err != nil {
+		return false, err
+	}
+	if reward <= 0 {
+		return false, nil
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.referrals[referredUserID]
+	if !ok || r.status != "pending" {
+		return false, nil
+	}
+	m.creditLocked(r.referrerID, reward)
+	m.creditLocked(referredUserID, reward)
+	r.status = "rewarded"
+	r.reward = reward
+	m.referrals[referredUserID] = r
+	return true, nil
+}
+
+// creditLocked adds credits + a ledger row (caller holds the lock).
+func (m *MemStore) creditLocked(userID string, amount float64) {
+	w, ok := m.wallets[userID]
+	if !ok {
+		return
+	}
+	w.Balance += amount
+	w.LifetimeEarned += amount
+	m.wallets[userID] = w
+	m.ledger = append(m.ledger, models.WalletTransaction{
+		ID: m.id("txn"), WalletID: w.ID, TransactionType: "referral_bonus",
+		Amount: amount, BalanceAfter: w.Balance, CreatedAt: time.Now(),
+	})
+}
+
+func (m *MemStore) ReferralOverview(ctx context.Context, userID string) (models.ReferralOverview, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.ReferralOverview{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[userID]
+	if !ok {
+		return models.ReferralOverview{}, store.ErrNotFound
+	}
+	o := models.ReferralOverview{Code: u.ReferralCode, Recent: []models.ReferralEntry{}}
+	for referredID, r := range m.referrals {
+		if r.referrerID != userID {
+			continue
+		}
+		o.FriendsSignedUp++
+		if r.status == "pending" {
+			o.Pending++
+		} else {
+			o.CreditsEarned += r.reward
+		}
+		o.Recent = append(o.Recent, models.ReferralEntry{
+			Friend: m.users[referredID].Email, Status: r.status, Credit: r.reward, CreatedAt: time.Now(),
+		})
+	}
+	return o, nil
+}
+
+// --- support tickets ---
+
+func (m *MemStore) CreateTicket(ctx context.Context, userID, subject, body string) (models.Ticket, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Ticket{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	t := models.Ticket{
+		ID: m.id("tkt"), UserID: userID, Subject: subject, Status: "open",
+		CreatedAt: now, UpdatedAt: now,
+		Messages: []models.TicketMessage{{ID: m.id("tmsg"), Body: body, AuthorUserID: &userID, CreatedAt: now}},
+	}
+	m.tickets[t.ID] = t
+	return t, nil
+}
+
+func (m *MemStore) ListUserTickets(ctx context.Context, userID string) ([]models.Ticket, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.Ticket{}
+	for _, t := range m.tickets {
+		if t.UserID == userID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) ListAllTickets(ctx context.Context, limit, offset int) ([]models.Ticket, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.Ticket{}
+	for _, t := range m.tickets {
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+func (m *MemStore) GetTicket(ctx context.Context, ticketID, userID string) (models.Ticket, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Ticket{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tickets[ticketID]
+	if !ok || (userID != "" && t.UserID != userID) {
+		return models.Ticket{}, store.ErrNotFound
+	}
+	return t, nil
+}
+
+func (m *MemStore) AddTicketMessage(ctx context.Context, ticketID, authorID, body string, isStaff bool) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tickets[ticketID]
+	if !ok {
+		return store.ErrNotFound
+	}
+	aid := authorID
+	t.Messages = append(t.Messages, models.TicketMessage{
+		ID: m.id("tmsg"), TicketID: ticketID, AuthorUserID: &aid, Body: body, IsStaff: isStaff, CreatedAt: time.Now(),
+	})
+	t.UpdatedAt = time.Now()
+	m.tickets[ticketID] = t
+	return nil
+}
+
+func (m *MemStore) UpdateTicketStatus(ctx context.Context, ticketID, status string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	t, ok := m.tickets[ticketID]
+	if !ok {
+		return store.ErrNotFound
+	}
+	t.Status = status
+	m.tickets[ticketID] = t
+	return nil
+}
+
+// --- test control helpers ---
+
+// AddModel registers a model route (for /messages routing + pricing).
+func (m *MemStore) AddModel(slug, providerSlug string, inputCost, outputCost float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.catalog[slug] = store.ModelRoute{
+		ModelID: m.id("model"), ProviderID: m.id("provider"),
+		ProviderSlug: providerSlug, Enabled: true,
+		InputCost: inputCost, OutputCost: outputCost,
+	}
+}
+
+// SetMargin sets the markup multiplier used by GetMarginMultiplier.
+func (m *MemStore) SetMargin(f float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.margin = f
+}
+
+// LastUsage returns the most recently recorded usage params (for assertions).
+func (m *MemStore) LastUsage() (store.UsageParams, bool) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.usage) == 0 {
+		return store.UsageParams{}, false
+	}
+	return m.usage[len(m.usage)-1], true
+}
+
+// SetBalance sets a user's wallet balance directly.
+func (m *MemStore) SetBalance(userID string, balance float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if w, ok := m.wallets[userID]; ok {
+		w.Balance = balance
+		m.wallets[userID] = w
+	}
+}
+
+// UsageCount returns how many usage rows were recorded.
+func (m *MemStore) UsageCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.usage)
+}
+
+// LedgerCount returns how many ledger rows were recorded.
+func (m *MemStore) LedgerCount() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.ledger)
+}

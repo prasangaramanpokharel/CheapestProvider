@@ -1,0 +1,106 @@
+package middleware
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"strings"
+
+	"github.com/prasanga/ai-gateway/internal/auth"
+	"github.com/prasanga/ai-gateway/internal/models"
+	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/httpx"
+)
+
+// APIKeyStore is the auth surface RequireAPIKey needs. *store.Store and test
+// fakes both satisfy it.
+type APIKeyStore interface {
+	AuthenticateAPIKey(ctx context.Context, keyHash string) (models.User, models.APIKey, error)
+}
+
+// RoleChecker is the auth surface RequireRole needs.
+type RoleChecker interface {
+	HasRole(ctx context.Context, userID, slug string) (bool, error)
+}
+
+// RequireRole enforces that the JWT-authenticated user holds the given role.
+// Chain it AFTER RequireJWT: RequireJWT(RequireRole(store, "admin")(handler)).
+func RequireRole(s RoleChecker, slug string) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			userID := UserID(r.Context())
+			if userID == "" {
+				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "authentication required")
+				return
+			}
+			ok, err := s.HasRole(r.Context(), userID, slug)
+			if err != nil {
+				httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "authorization check failed")
+				return
+			}
+			if !ok {
+				httpx.WriteError(w, http.StatusForbidden, "forbidden", "requires the "+slug+" role")
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// RequireJWT authenticates dashboard requests via a Bearer access token.
+func RequireJWT(tm *auth.TokenManager) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			token := bearerToken(r)
+			if token == "" {
+				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "missing bearer token")
+				return
+			}
+			userID, err := tm.ParseAccess(token)
+			if err != nil {
+				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid or expired token")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(withUserID(r.Context(), userID)))
+		})
+	}
+}
+
+// RequireAPIKey authenticates data-plane requests via the x-api-key header.
+func RequireAPIKey(s APIKeyStore) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			key := apiKeyFromRequest(r)
+			if key == "" {
+				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "missing api key")
+				return
+			}
+			user, _, err := s.AuthenticateAPIKey(r.Context(), auth.HashAPIKey(key))
+			if errors.Is(err, store.ErrNotFound) {
+				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid api key")
+				return
+			}
+			if err != nil {
+				httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "auth failed")
+				return
+			}
+			next.ServeHTTP(w, r.WithContext(withUserID(r.Context(), user.ID)))
+		})
+	}
+}
+
+func bearerToken(r *http.Request) string {
+	h := r.Header.Get("Authorization")
+	if after, ok := strings.CutPrefix(h, "Bearer "); ok {
+		return strings.TrimSpace(after)
+	}
+	return ""
+}
+
+// apiKeyFromRequest reads the key from x-api-key (Anthropic-style) or a Bearer header.
+func apiKeyFromRequest(r *http.Request) string {
+	if k := r.Header.Get("x-api-key"); k != "" {
+		return strings.TrimSpace(k)
+	}
+	return bearerToken(r)
+}

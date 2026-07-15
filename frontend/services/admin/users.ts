@@ -1,0 +1,103 @@
+import { api } from "@/services/http"
+import type {
+  AdminUser,
+  AdminUserDetail,
+  LogsPage,
+  Transaction,
+} from "@/services/types"
+
+export const listUsers = (token: string, limit?: number, offset?: number, search?: string) => {
+  const params = new URLSearchParams()
+  if (limit) params.set("limit", String(limit))
+  if (offset) params.set("offset", String(offset))
+  if (search) params.set("search", search)
+  const qs = params.toString()
+  return api<{ data: AdminUser[] }>(
+    `/admin/users${qs ? `?${qs}` : ""}`,
+    { token },
+  )
+}
+
+export const getUser = (token: string, id: string) =>
+  api<AdminUserDetail>(`/admin/users/${id}`, { token })
+
+export const getUserLogs = (
+  token: string,
+  id: string,
+  limit?: number,
+  offset?: number,
+) => {
+  const params = new URLSearchParams()
+  if (limit) params.set("limit", String(limit))
+  if (offset) params.set("offset", String(offset))
+  const qs = params.toString()
+  return api<LogsPage>(`/admin/users/${id}/logs${qs ? `?${qs}` : ""}`, { token })
+}
+
+export const getUserTransactions = (
+  token: string,
+  id: string,
+  limit?: number,
+  offset?: number,
+) => {
+  const params = new URLSearchParams()
+  if (limit) params.set("limit", String(limit))
+  if (offset) params.set("offset", String(offset))
+  const qs = params.toString()
+  return api<{ data: Transaction[] }>(
+    `/admin/users/${id}/transactions${qs ? `?${qs}` : ""}`,
+    { token },
+  )
+}
+
+export const updateUser = (token: string, id: string, status: string) =>
+  api<AdminUser>(`/admin/users/${id}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify({ status }),
+  })
+
+export const assignRole = (token: string, id: string, role: string) =>
+  api<AdminUser>(`/admin/users/${id}/roles`, {
+    method: "POST",
+    token,
+    body: JSON.stringify({ role }),
+  })
+
+export const revokeRole = (token: string, id: string, slug: string) =>
+  api<{ status: string }>(`/admin/users/${id}/roles/${slug}`, {
+    method: "DELETE",
+    token,
+  })
+
+export const grantCredit = (
+  token: string,
+  userId: string,
+  amount: number,
+  type?: string,
+  description?: string,
+) =>
+  api<{ status: string }>("/admin/credits", {
+    method: "POST",
+    token,
+    body: JSON.stringify({ user_id: userId, amount, type, description }),
+  })
+
+export const getUsage = (token: string) =>
+  api<{
+    total_users: number
+    active_users: number
+    revenue: {
+      requests: number
+      total_charged: number
+      total_cost: number
+      gross_revenue: number
+    }
+  }>("/admin/usage", { token })
+
+export const getHealth = (token: string) =>
+  api<{
+    database: { ok: boolean }
+    providers: unknown[]
+    stats: unknown
+  }>("/admin/health", { token })

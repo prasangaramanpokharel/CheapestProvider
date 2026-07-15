@@ -1,0 +1,98 @@
+// Package core holds the shared dependencies and helpers used by every
+// api/v1 resource subpackage.
+package core
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	"github.com/prasanga/ai-gateway/internal/auth"
+	"github.com/prasanga/ai-gateway/internal/config"
+	"github.com/prasanga/ai-gateway/internal/payment"
+	"github.com/prasanga/ai-gateway/internal/provider/registry"
+	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/httpx"
+)
+
+// Deps carries everything handlers need. Built once in v1.NewRouter.
+type Deps struct {
+	Store           Datastore
+	Registry        *registry.Registry
+	Tokens          *auth.TokenManager
+	Config          config.Config
+	Logger          *slog.Logger
+	DefaultProvider string
+	Payments        payment.Provider
+	PublicBaseURL   string
+	MarginTTL       time.Duration // margin cache TTL; 0 = 30s, negative = no cache
+
+	marginMu  sync.Mutex
+	margin    float64
+	marginExp time.Time
+}
+
+// Margin returns the platform margin multiplier, cached for MarginTTL.
+// Falls back to 1.0 (with a warning) when the setting is unavailable.
+func (d *Deps) Margin(ctx context.Context) float64 {
+	d.marginMu.Lock()
+	defer d.marginMu.Unlock()
+	if d.MarginTTL >= 0 && time.Now().Before(d.marginExp) {
+		return d.margin
+	}
+	m, err := d.Store.GetMarginMultiplier(ctx)
+	if err != nil || m <= 0 {
+		d.Logger.Warn("margin multiplier unavailable; defaulting to 1.0", "error", err)
+		m = 1.0
+	}
+	ttl := d.MarginTTL
+	if ttl == 0 {
+		ttl = 30 * time.Second
+	}
+	d.margin, d.marginExp = m, time.Now().Add(ttl)
+	return m
+}
+
+// Pagination reads limit/offset query params, clamped to sane bounds.
+func Pagination(r *http.Request, def int) (limit, offset int) {
+	limit = QueryInt(r, "limit", def)
+	if limit <= 0 || limit > 200 {
+		limit = def
+	}
+	offset = QueryInt(r, "offset", 0)
+	if offset < 0 {
+		offset = 0
+	}
+	return limit, offset
+}
+
+// QueryInt reads an integer query param, returning def when absent or invalid.
+func QueryInt(r *http.Request, key string, def int) int {
+	if v := r.URL.Query().Get(key); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return def
+}
+
+// WriteStoreError maps store errors to HTTP responses.
+func WriteStoreError(w http.ResponseWriter, err error) {
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		httpx.WriteError(w, http.StatusNotFound, "not_found", "resource not found")
+	case errors.Is(err, store.ErrDuplicate):
+		httpx.WriteError(w, http.StatusConflict, "conflict", "resource already exists")
+	case errors.Is(err, store.ErrInsufficientFunds):
+		httpx.WriteError(w, http.StatusPaymentRequired, "insufficient_funds", "insufficient credits")
+	default:
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+	}
+}
+
+// Ptr returns a pointer to v.
+func Ptr[T any](v T) *T { return &v }

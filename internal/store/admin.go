@@ -1,0 +1,197 @@
+package store
+
+import (
+	"context"
+	"errors"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/prasanga/ai-gateway/internal/models"
+)
+
+// ListUsers returns users (with roles + balance) for the admin console.
+// A non-empty search filters by email (case-insensitive substring).
+func (s *Store) ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT u.id, u.email, u.name, u.status, u.email_verified_at, u.created_at, u.updated_at,
+		        COALESCE(w.balance, 0),
+		        COALESCE(array_agg(r.slug) FILTER (WHERE r.slug IS NOT NULL), '{}')
+		   FROM users u
+		   LEFT JOIN wallets w ON w.user_id = u.id
+		   LEFT JOIN user_roles ur ON ur.user_id = u.id
+		   LEFT JOIN roles r ON r.id = ur.role_id
+		  WHERE ($3 = '' OR u.email ILIKE '%' || $3 || '%')
+		  GROUP BY u.id, w.balance
+		  ORDER BY u.created_at DESC
+		  LIMIT $1 OFFSET $2`, limit, offset, search)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.AdminUser, 0)
+	for rows.Next() {
+		var a models.AdminUser
+		if err := rows.Scan(&a.ID, &a.Email, &a.Name, &a.Status, &a.EmailVerifiedAt,
+			&a.CreatedAt, &a.UpdatedAt, &a.Balance, &a.Roles); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
+}
+
+// UpdateUserStatus sets a user's status (active/suspended/deleted).
+func (s *Store) UpdateUserStatus(ctx context.Context, id, status string) error {
+	return s.execOwned(ctx, `UPDATE users SET status = $2 WHERE id = $1`, id, status)
+}
+
+// --- providers ---
+
+// ListProviders returns all AI providers.
+func (s *Store) ListProviders(ctx context.Context) ([]models.Provider, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT id, slug, display_name, enabled, priority, region, health_status, created_at, updated_at
+		   FROM providers ORDER BY priority, slug`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]models.Provider, 0)
+	for rows.Next() {
+		var p models.Provider
+		if err := rows.Scan(&p.ID, &p.Slug, &p.DisplayName, &p.Enabled, &p.Priority,
+			&p.Region, &p.HealthStatus, &p.CreatedAt, &p.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ProviderUpdate carries optional provider fields to change.
+type ProviderUpdate struct {
+	Enabled      *bool
+	Priority     *int
+	HealthStatus *string
+	Region       *string
+}
+
+// UpdateProvider applies a partial update to a provider.
+func (s *Store) UpdateProvider(ctx context.Context, id string, u ProviderUpdate) error {
+	return s.execOwned(ctx,
+		`UPDATE providers SET
+		    enabled       = COALESCE($2, enabled),
+		    priority      = COALESCE($3, priority),
+		    health_status = COALESCE($4, health_status),
+		    region        = COALESCE($5, region)
+		  WHERE id = $1`,
+		id, u.Enabled, u.Priority, u.HealthStatus, u.Region)
+}
+
+// --- models ---
+
+// ListModels returns all AI models with provider slug and active pricing.
+func (s *Store) ListModels(ctx context.Context) ([]models.Model, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT m.id, m.provider_id, p.slug, m.slug, m.display_name,
+		        m.supports_stream, m.supports_tools, m.supports_images,
+		        m.context_window, m.enabled, pr.input_cost, pr.output_cost,
+		        m.created_at, m.updated_at
+		   FROM models m
+		   JOIN providers p ON p.id = m.provider_id
+		   LEFT JOIN model_pricing pr ON pr.model_id = m.id AND pr.effective_to IS NULL
+		  ORDER BY p.slug, m.slug`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]models.Model, 0)
+	for rows.Next() {
+		var m models.Model
+		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ProviderSlug, &m.Slug, &m.DisplayName,
+			&m.SupportsStream, &m.SupportsTools, &m.SupportsImages, &m.ContextWindow,
+			&m.Enabled, &m.InputCost, &m.OutputCost, &m.CreatedAt, &m.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+// ModelUpdate carries optional model fields to change.
+type ModelUpdate struct {
+	Enabled     *bool
+	DisplayName *string
+}
+
+// UpdateModel applies a partial update to a model.
+func (s *Store) UpdateModel(ctx context.Context, id string, u ModelUpdate) error {
+	return s.execOwned(ctx,
+		`UPDATE models SET
+		    enabled      = COALESCE($2, enabled),
+		    display_name = COALESCE($3, display_name)
+		  WHERE id = $1`,
+		id, u.Enabled, u.DisplayName)
+}
+
+// UpsertModelPricing closes the current active price and inserts a new one,
+// preserving pricing history (time-versioned). Costs are credits per 1M tokens.
+func (s *Store) UpsertModelPricing(ctx context.Context, modelID string, inputCost, outputCost float64) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	var exists bool
+	if err := tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM models WHERE id=$1)`, modelID).Scan(&exists); err != nil {
+		return err
+	}
+	if !exists {
+		return ErrNotFound
+	}
+
+	if _, err := tx.Exec(ctx,
+		`UPDATE model_pricing SET effective_to = now() WHERE model_id = $1 AND effective_to IS NULL`,
+		modelID); err != nil {
+		return err
+	}
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO model_pricing (model_id, input_cost, output_cost) VALUES ($1, $2, $3)`,
+		modelID, inputCost, outputCost); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
+}
+
+// --- analytics / payments ---
+
+// AdminStats returns the platform overview (counts + revenue).
+func (s *Store) AdminStats(ctx context.Context) (models.AdminStats, error) {
+	var a models.AdminStats
+	if err := s.pool.QueryRow(ctx,
+		`SELECT count(*), count(*) FILTER (WHERE status='active') FROM users`).
+		Scan(&a.TotalUsers, &a.ActiveUsers); err != nil {
+		return a, err
+	}
+	rev, err := s.PlatformRevenue(ctx)
+	if err != nil {
+		return a, err
+	}
+	a.Revenue = rev
+	return a, nil
+}
+
+// GetUserByIDForAdmin is a convenience returning a user regardless of status.
+func (s *Store) GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error) {
+	var u models.User
+	var pw *string
+	err := s.pool.QueryRow(ctx,
+		`SELECT id, email, name, status, password_hash, email_verified_at, created_at, updated_at
+		   FROM users WHERE id = $1`, id).
+		Scan(&u.ID, &u.Email, &u.Name, &u.Status, &pw, &u.EmailVerifiedAt, &u.CreatedAt, &u.UpdatedAt)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return models.User{}, ErrNotFound
+	}
+	return u, err
+}

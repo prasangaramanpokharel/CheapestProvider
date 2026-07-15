@@ -1,0 +1,46 @@
+import { clsx, type ClassValue } from "clsx"
+import { twMerge } from "tailwind-merge"
+
+export function cn(...inputs: ClassValue[]) {
+  return twMerge(clsx(inputs))
+}
+
+// formatBalance renders a credit/USD value with full 8-decimal precision, so
+// tiny per-request costs (e.g. 0.00003835) stay visible instead of rounding to 0.00.
+export function formatBalance(v: number | null | undefined): string {
+  return (v ?? 0).toFixed(8)
+}
+
+// formatUsd renders a rounded 2-decimal dollar value for headline summaries.
+export function formatUsd(v: number | null | undefined): string {
+  return (v ?? 0).toFixed(2)
+}
+
+// formatCost picks precision by magnitude: sub-cent values show 8 decimals,
+// larger totals show 2 — keeps both micro-costs and big balances readable.
+export function formatCost(v: number | null | undefined): string {
+  const n = v ?? 0
+  if (n !== 0 && Math.abs(n) < 0.01) return n.toFixed(8)
+  return n.toFixed(2)
+}
+
+// formatTokens adds thousands separators (e.g. 24,270).
+export function formatTokens(v: number | null | undefined): string {
+  return (v ?? 0).toLocaleString()
+}
+
+// formatLatency renders ms as seconds with one decimal when >= 1s.
+export function formatLatency(ms: number | null | undefined): string {
+  const n = ms ?? 0
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}s`
+  return `${Math.round(n)}ms`
+}
+
+// formatTime renders a wall-clock time like "09:45:33 PM".
+export function formatTime(iso: string): string {
+  return new Date(iso).toLocaleTimeString(undefined, {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+  })
+}
