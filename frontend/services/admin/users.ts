@@ -1,4 +1,4 @@
-import { api } from "@/services/http"
+import { api, cachedGet } from "@/services/http"
 import type {
   AdminUser,
   AdminUserDetail,
@@ -84,20 +84,30 @@ export const grantCredit = (
   })
 
 export const getUsage = (token: string) =>
-  api<{
-    total_users: number
-    active_users: number
-    revenue: {
-      requests: number
-      total_charged: number
-      total_cost: number
-      gross_revenue: number
-    }
-  }>("/admin/usage", { token })
+  cachedGet(
+    "admin-usage",
+    () =>
+      api<{
+        total_users: number
+        active_users: number
+        revenue: {
+          requests: number
+          total_charged: number
+          total_cost: number
+          gross_revenue: number
+        }
+      }>("/admin/usage", { token }),
+    20_000,
+  )
 
 export const getHealth = (token: string) =>
-  api<{
-    database: { ok: boolean }
-    providers: unknown[]
-    stats: unknown
-  }>("/admin/health", { token })
+  cachedGet(
+    "admin-health",
+    () =>
+      api<{
+        database: { ok: boolean }
+        providers: unknown[]
+        stats: unknown
+      }>("/admin/health", { token }),
+    20_000,
+  )

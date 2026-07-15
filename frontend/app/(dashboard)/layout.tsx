@@ -1,5 +1,7 @@
 import { AppSidebar } from "@/components/sidebar/app-sidebar"
 import { AuthGuard } from "@/components/auth/auth-guard"
+import { ThemeToggle } from "@/components/theme-toggle"
+import { HeaderUser } from "@/components/header-user"
 import {
   Breadcrumb,
   BreadcrumbItem,
@@ -36,6 +38,10 @@ export default function DashboardLayout({
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
+            <div className="ml-auto flex items-center gap-1">
+              <ThemeToggle />
+              <HeaderUser />
+            </div>
           </header>
           <div className="flex flex-1 flex-col gap-4 p-4">{children}</div>
         </SidebarInset>

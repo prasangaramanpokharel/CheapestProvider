@@ -7,6 +7,19 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table"
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip"
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -21,17 +34,10 @@ import {
   File01Icon,
   Search01Icon,
   RefreshIcon,
-  Clock01Icon,
 } from "@hugeicons/core-free-icons"
 import type { LogsPage, UsageLog } from "@/services/types"
 import { getLogs } from "@/services/logs/logs"
-import {
-  cn,
-  formatCost,
-  formatTokens,
-  formatLatency,
-  formatTime,
-} from "@/lib/utils"
+import { cn, formatCost, formatTokens, formatLatency, formatTime } from "@/lib/utils"
 
 const PAGE_SIZE = 25
 
@@ -150,11 +156,11 @@ export function LogsPageView() {
       <Card>
         <CardContent className="p-0">
           {loading ? (
-            <div className="space-y-px">
+            <div className="space-y-px p-2">
               {Array.from({ length: 8 }).map((_, i) => (
-                <div key={i} className="flex items-center gap-4 px-4 py-3">
+                <div key={i} className="flex items-center gap-4 px-2 py-3">
                   <Skeleton className="h-4 w-20" />
-                  <Skeleton className="h-4 w-40" />
+                  <Skeleton className="h-4 w-16" />
                   <Skeleton className="h-4 flex-1" />
                   <Skeleton className="h-4 w-16" />
                 </div>
@@ -173,28 +179,46 @@ export function LogsPageView() {
               </p>
             </div>
           ) : (
-            <div className="divide-y">
-              <div className="hidden grid-cols-[90px_1fr_130px_120px_80px_70px_60px_28px] gap-3 px-4 py-2 text-xs font-medium uppercase tracking-wide text-muted-foreground md:grid">
-                <span>Time</span>
-                <span>Model</span>
-                <span className="text-right">Tokens</span>
-                <span className="text-right">Cache</span>
-                <span className="text-right">Cost</span>
-                <span className="text-right">Latency</span>
-                <span className="text-right">Status</span>
-                <span />
-              </div>
-              {rows.map((row) => (
-                <LogRow
-                  key={row.id}
-                  row={row}
-                  open={expanded === row.id}
-                  onToggle={() =>
-                    setExpanded((cur) => (cur === row.id ? null : row.id))
-                  }
-                />
-              ))}
-            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Time
+                  </TableHead>
+                  <TableHead className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Method
+                  </TableHead>
+                  <TableHead className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Model
+                  </TableHead>
+                  <TableHead className="text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Tokens (in / out / c·r / c·w)
+                  </TableHead>
+                  <TableHead className="text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Cost
+                  </TableHead>
+                  <TableHead className="text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Latency
+                  </TableHead>
+                  <TableHead className="text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    Status
+                  </TableHead>
+                  <TableHead className="w-10" />
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {rows.map((row) => (
+                  <LogRow
+                    key={row.id}
+                    row={row}
+                    open={expanded === row.id}
+                    onToggle={() =>
+                      setExpanded((cur) => (cur === row.id ? null : row.id))
+                    }
+                  />
+                ))}
+              </TableBody>
+            </Table>
           )}
         </CardContent>
       </Card>
@@ -239,55 +263,72 @@ function LogRow({
 }) {
   const style =
     STATUS_STYLE[row.request_status] ?? "bg-muted text-muted-foreground border-border"
-  const cache = row.cache_read_tokens + row.cache_write_tokens
+  const cacheR = row.cache_read_tokens
+  const cacheW = row.cache_write_tokens
 
   return (
-    <div className="text-sm">
-      <button
+    <>
+      <TableRow
+        aria-expanded={open}
         onClick={onToggle}
-        className="grid w-full grid-cols-[1fr_28px] items-center gap-3 px-4 py-3 text-left transition-colors hover:bg-muted/50 md:grid-cols-[90px_1fr_130px_120px_80px_70px_60px_28px]"
+        className="cursor-pointer"
       >
-        <span className="flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
-          <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} className="size-3.5 md:hidden" />
+        <TableCell className="font-mono text-xs text-muted-foreground">
           {formatTime(row.created_at)}
-        </span>
-        <span className="flex items-center gap-2 truncate">
+        </TableCell>
+        <TableCell>
           <Badge variant="outline" className="font-mono text-[10px]">
             {row.request_method ?? "POST"}
           </Badge>
-          <span className="truncate font-medium">{row.model ?? "unknown"}</span>
-        </span>
-        <span className="hidden text-right font-mono text-xs tabular-nums md:block">
-          <span className="text-muted-foreground">↑</span>
-          {formatTokens(row.prompt_tokens)}{" "}
-          <span className="text-muted-foreground">↓</span>
-          {formatTokens(row.completion_tokens)}
-        </span>
-        <span className="hidden text-right font-mono text-xs tabular-nums text-muted-foreground md:block">
-          {cache > 0 ? formatTokens(cache) : "—"}
-        </span>
-        <span className="hidden text-right font-mono text-xs font-medium tabular-nums md:block">
+        </TableCell>
+        <TableCell className="font-medium">{row.model ?? "unknown"}</TableCell>
+        <TableCell className="text-right font-mono text-xs tabular-nums">
+          <span className="text-muted-foreground">in</span> {formatTokens(row.prompt_tokens)}{" "}
+          <span className="text-muted-foreground">out</span> {formatTokens(row.completion_tokens)}{" "}
+          <span className="text-muted-foreground">c·r</span> {formatTokens(cacheR)}{" "}
+          <span className="text-muted-foreground">c·w</span> {formatTokens(cacheW)}
+        </TableCell>
+        <TableCell className="text-right font-mono text-xs font-medium tabular-nums">
           ${formatCost(row.credits_charged)}
-        </span>
-        <span className="hidden text-right font-mono text-xs tabular-nums text-muted-foreground md:block">
+        </TableCell>
+        <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
           {row.latency_ms ? formatLatency(row.latency_ms) : "—"}
-        </span>
-        <span className="hidden justify-end md:flex">
+        </TableCell>
+        <TableCell className="text-right">
           <Badge variant="outline" className={cn("font-mono text-[10px]", style)}>
             {statusCode(row.request_status)}
           </Badge>
-        </span>
-        <span className="flex justify-end text-muted-foreground">
-          <HugeiconsIcon
-            icon={open ? ArrowDown01Icon : ArrowRight01Icon}
-            strokeWidth={2}
-            className="size-4"
-          />
-        </span>
-      </button>
-
-      {open && <CostBreakdown row={row} />}
-    </div>
+        </TableCell>
+        <TableCell className="text-right">
+          <Tooltip>
+            <TooltipTrigger>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  onToggle()
+                }}
+              >
+                <HugeiconsIcon
+                  icon={open ? ArrowDown01Icon : ArrowRight01Icon}
+                  strokeWidth={2}
+                  className="size-4"
+                />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>{open ? "Hide breakdown" : "Cost breakdown"}</TooltipContent>
+          </Tooltip>
+        </TableCell>
+      </TableRow>
+      {open && (
+        <TableRow className="hover:bg-transparent">
+          <TableCell colSpan={8} className="p-0">
+            <CostBreakdown row={row} />
+          </TableCell>
+        </TableRow>
+      )}
+    </>
   )
 }
 

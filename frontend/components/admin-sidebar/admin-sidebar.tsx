@@ -80,18 +80,18 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
         <SidebarMenu>
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" render={<Link href="/admin" />}>
-              <div className="flex aspect-square size-8 items-center justify-center rounded-lg">
+              <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10">
                 <Image
                   src="/images/logo/logo.png"
-                  alt="AI Gateway"
+                  alt="CheapestModel"
                   width={32}
                   height={32}
-                  className="size-8"
+                  className="size-full scale-150 object-cover"
                 />
               </div>
               <div className="flex flex-col gap-0.5 leading-none">
                 <span className="font-medium">Admin Panel</span>
-                <span className="text-xs">AI Gateway</span>
+                <span className="text-xs">CheapestModel</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
