@@ -42,6 +42,8 @@ type Server struct {
 	Payments        payment.Provider // crypto payment gateway (OxaPay); may be nil if unconfigured
 	PublicBaseURL   string           // used to build payment callback/return URLs
 	MarginTTL       time.Duration    // margin cache TTL (0 = 30s, negative = no cache)
+	Cache           core.ResponseCache // exact-match response cache; nil disables caching
+	CacheTTL        time.Duration    // response cache TTL (0 = 5m)
 }
 
 // NewRouter builds the full route table with middleware applied.
@@ -50,6 +52,7 @@ func (s *Server) NewRouter() http.Handler {
 		Store: s.Store, Registry: s.Registry, Tokens: s.Tokens, Config: s.Config,
 		Logger: s.Logger, DefaultProvider: s.DefaultProvider, Payments: s.Payments,
 		PublicBaseURL: s.PublicBaseURL, MarginTTL: s.MarginTTL,
+		Cache: s.Cache, CacheTTL: s.CacheTTL,
 	}
 
 	mux := http.NewServeMux()

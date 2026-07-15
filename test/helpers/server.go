@@ -30,8 +30,9 @@ type TestEnv struct {
 
 // NewTestEnv builds an httptest server backed by the in-memory store and a mock
 // provider registered as "openai". No database or network is used. Accepts
-// testing.TB so it works from both tests and benchmarks.
-func NewTestEnv(t testing.TB) *TestEnv {
+// testing.TB so it works from both tests and benchmarks. Optional opts mutate
+// the v1.Server before the router is built (e.g. to inject a response cache).
+func NewTestEnv(t testing.TB, opts ...func(*v1.Server)) *TestEnv {
 	t.Helper()
 	st := NewMemStore()
 	mock := &MockProvider{
@@ -55,6 +56,9 @@ func NewTestEnv(t testing.TB) *TestEnv {
 		DefaultProvider: "openai",
 		Payments:        pay,
 		PublicBaseURL:   "http://test.local",
+	}
+	for _, opt := range opts {
+		opt(srv)
 	}
 	ts := httptest.NewServer(srv.NewRouter())
 	t.Cleanup(ts.Close)

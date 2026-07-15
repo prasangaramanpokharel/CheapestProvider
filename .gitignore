@@ -6,7 +6,8 @@
 # Binaries
 /bin/
 /dist/
-gateway
+/gateway
+cmd/gateway/gateway
 *.exe
 
 # Go

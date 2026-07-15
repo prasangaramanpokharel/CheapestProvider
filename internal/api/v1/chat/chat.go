@@ -6,14 +6,22 @@ package chat
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
+	"github.com/prasanga/ai-gateway/internal/cache"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/internal/store"
 )
+
+// providerFlight collapses concurrent identical provider calls into one upstream
+// request; each caller still bills and logs independently.
+var providerFlight singleflight.Group
 
 // Error carries an HTTP status + code so all entrypoints map failures the same way.
 type Error struct {
@@ -59,17 +67,74 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "wallet lookup failed")
 	}
 
+	// Exact-match response cache. Streams are never cached.
+	cacheable := d.Cache != nil && !req.Stream
+	var cacheKey string
+	if cacheable {
+		cacheKey = cache.ResponseKey(req)
+		if raw, ok := d.Cache.Get(ctx, cacheKey); ok {
+			var cached provider.ChatResponse
+			if json.Unmarshal([]byte(raw), &cached) == nil {
+				return bill(ctx, d, userID, req, rt, cached, meta, true)
+			}
+		}
+	}
+
 	start := time.Now()
-	resp, err := prov.CreateMessage(ctx, req)
+	resp, err := createMessage(ctx, prov, req, cacheable, cacheKey)
 	latencyMs := int(time.Since(start).Milliseconds())
 	if err != nil {
-		logUsage(d, ctx, "error", userID, nil, rt, provider.ChatResponse{}, 0, 0, latencyMs, meta)
+		logUsage(d, ctx, "error", userID, nil, rt, provider.ChatResponse{}, 0, 0, latencyMs, 0, 0, meta)
 		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_error", err.Error())
 	}
 
-	providerCost := float64(resp.Usage.PromptTokens)/1e6*rt.inputCost +
+	if cacheable {
+		if raw, mErr := json.Marshal(resp); mErr == nil {
+			d.Cache.Set(ctx, cacheKey, string(raw), d.ResponseCacheTTL())
+		}
+	}
+
+	// A miss that we cached counts its prompt tokens as a cache write.
+	cacheWrite := 0
+	if cacheable {
+		cacheWrite = resp.Usage.PromptTokens
+	}
+	out, berr := billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, 0, cacheWrite)
+	return out, berr
+}
+
+// createMessage calls the provider, collapsing concurrent identical cacheable
+// requests into a single upstream call via singleflight.
+func createMessage(ctx context.Context, prov provider.Provider, req provider.ChatRequest, dedupe bool, key string) (provider.ChatResponse, error) {
+	if !dedupe {
+		return prov.CreateMessage(ctx, req)
+	}
+	v, err, _ := providerFlight.Do(key, func() (any, error) {
+		return prov.CreateMessage(ctx, req)
+	})
+	if err != nil {
+		return provider.ChatResponse{}, err
+	}
+	return v.(provider.ChatResponse), nil
+}
+
+// bill charges the wallet and logs usage for a cache hit (no provider latency).
+// The user pays the full metered price while recorded provider cost is zero, so
+// the entire charge is profit; the prompt tokens count as a cache read.
+func bill(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool) (provider.ChatResponse, *Error) {
+	return billLatency(ctx, d, userID, req, rt, resp, meta, cached, 0, resp.Usage.PromptTokens, 0)
+}
+
+func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int) (provider.ChatResponse, *Error) {
+	meteredCost := float64(resp.Usage.PromptTokens)/1e6*rt.inputCost +
 		float64(resp.Usage.CompletionTokens)/1e6*rt.outputCost
-	charged := providerCost * d.Margin(ctx)
+	charged := meteredCost * d.Margin(ctx)
+
+	// On a cache hit there is no provider spend: charge full price, record cost 0.
+	providerCost := meteredCost
+	if cached {
+		providerCost = 0
+	}
 
 	var walletTxnID *string
 	if charged > 0 {
@@ -78,7 +143,7 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 			ReferenceType: core.Ptr("usage"), Description: "AI request: " + req.Model,
 		})
 		if derr != nil {
-			logUsage(d, ctx, "error", userID, nil, rt, resp, providerCost, 0, latencyMs, meta)
+			logUsage(d, ctx, "error", userID, nil, rt, resp, providerCost, 0, latencyMs, cacheRead, cacheWrite, meta)
 			if errors.Is(derr, store.ErrInsufficientFunds) {
 				return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds", "insufficient credits")
 			}
@@ -87,14 +152,15 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		walletTxnID = core.Ptr(txn.ID)
 	}
 
-	logUsage(d, ctx, "success", userID, walletTxnID, rt, resp, providerCost, charged, latencyMs, meta)
+	logUsage(d, ctx, "success", userID, walletTxnID, rt, resp, providerCost, charged, latencyMs, cacheRead, cacheWrite, meta)
 	return resp, nil
 }
 
-func logUsage(d *core.Deps, ctx context.Context, status, userID string, txnID *string, rt modelRoute, resp provider.ChatResponse, cost, charged float64, latencyMs int, meta Meta) {
+func logUsage(d *core.Deps, ctx context.Context, status, userID string, txnID *string, rt modelRoute, resp provider.ChatResponse, cost, charged float64, latencyMs, cacheRead, cacheWrite int, meta Meta) {
 	if _, err := d.Store.InsertUsageLog(ctx, store.UsageParams{
 		UserID: userID, WalletTxnID: txnID, ProviderID: rt.providerID, ModelID: rt.modelID,
 		PromptTokens: resp.Usage.PromptTokens, CompletionTokens: resp.Usage.CompletionTokens,
+		CacheReadTokens: cacheRead, CacheWriteTokens: cacheWrite,
 		EstimatedCost: cost, CreditsCharged: charged, LatencyMs: latencyMs, RequestStatus: status,
 		RequestMethod: meta.Method, RequestPath: meta.Path, RequestRef: meta.Ref,
 	}); err != nil {

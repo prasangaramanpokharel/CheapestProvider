@@ -96,15 +96,19 @@ func (s *Store) SetSetting(ctx context.Context, key string, value json.RawMessag
 	return err
 }
 
-// PlatformRevenue returns gross revenue across all usage (admin analytics).
+// PlatformRevenue returns gross revenue and cache effectiveness across all
+// usage (admin analytics).
 func (s *Store) PlatformRevenue(ctx context.Context) (models.RevenueStats, error) {
 	var r models.RevenueStats
 	err := s.pool.QueryRow(ctx,
 		`SELECT count(*),
 		        COALESCE(sum(credits_charged), 0),
 		        COALESCE(sum(estimated_cost), 0),
-		        COALESCE(sum(credits_charged - estimated_cost), 0)
+		        COALESCE(sum(credits_charged - estimated_cost), 0),
+		        COALESCE(count(*) FILTER (WHERE cache_read_tokens > 0), 0),
+		        COALESCE(sum(cache_read_tokens), 0)
 		   FROM usage_logs`).
-		Scan(&r.Requests, &r.TotalCharged, &r.TotalCost, &r.GrossRevenue)
+		Scan(&r.Requests, &r.TotalCharged, &r.TotalCost, &r.GrossRevenue,
+			&r.CacheHits, &r.CacheReadTokens)
 	return r, err
 }

@@ -19,6 +19,14 @@ import (
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
+// ResponseCache is the port for the exact-match response cache (Redis-backed).
+// A nil Cache disables caching; every method must be safe on a nil Redis blip
+// (Get returns a miss, Set is best-effort).
+type ResponseCache interface {
+	Get(ctx context.Context, key string) (string, bool)
+	Set(ctx context.Context, key, val string, ttl time.Duration)
+}
+
 // Deps carries everything handlers need. Built once in v1.NewRouter.
 type Deps struct {
 	Store           Datastore
@@ -30,10 +38,20 @@ type Deps struct {
 	Payments        payment.Provider
 	PublicBaseURL   string
 	MarginTTL       time.Duration // margin cache TTL; 0 = 30s, negative = no cache
+	Cache           ResponseCache // exact-match response cache; nil disables caching
+	CacheTTL        time.Duration // response cache TTL; 0 = 5m
 
 	marginMu  sync.Mutex
 	margin    float64
 	marginExp time.Time
+}
+
+// ResponseCacheTTL returns the configured response-cache TTL, defaulting to 5m.
+func (d *Deps) ResponseCacheTTL() time.Duration {
+	if d.CacheTTL <= 0 {
+		return 5 * time.Minute
+	}
+	return d.CacheTTL
 }
 
 // Margin returns the platform margin multiplier, cached for MarginTTL.

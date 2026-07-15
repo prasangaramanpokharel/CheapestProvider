@@ -41,6 +41,15 @@ type ReferralEntry struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
+// AdminReferralInfo is the referral trace shown on the admin user drill-down:
+// who invited this user, how many they have invited, and credits earned.
+type AdminReferralInfo struct {
+	ReferredByEmail string  `json:"referred_by_email,omitempty"`
+	ReferredByCode  string  `json:"referred_by_code,omitempty"`
+	FriendsReferred int64   `json:"friends_referred"`
+	CreditsEarned   float64 `json:"credits_earned"`
+}
+
 // AdminUser is a user row enriched with roles and wallet balance for the admin list.
 type AdminUser struct {
 	User
@@ -219,10 +228,12 @@ type UsageSummary struct {
 
 // RevenueStats is platform-wide gross revenue (admin analytics).
 type RevenueStats struct {
-	Requests     int64   `json:"requests"`
-	TotalCharged float64 `json:"total_charged"` // credits users paid
-	TotalCost    float64 `json:"total_cost"`    // provider cost
-	GrossRevenue float64 `json:"gross_revenue"` // charged − cost
+	Requests        int64   `json:"requests"`
+	TotalCharged    float64 `json:"total_charged"`     // credits users paid
+	TotalCost       float64 `json:"total_cost"`        // provider cost
+	GrossRevenue    float64 `json:"gross_revenue"`     // charged − cost
+	CacheHits       int64   `json:"cache_hits"`        // requests served from cache
+	CacheReadTokens int64   `json:"cache_read_tokens"` // tokens served from cache (saved)
 }
 
 // APIKey is a gateway credential. The secret itself is never stored.

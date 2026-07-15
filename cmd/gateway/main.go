@@ -1,0 +1,130 @@
+// Command gateway is the entrypoint for the AI Gateway server.
+//
+// It boots configuration, datastores, the provider registry, and the
+// Anthropic-compatible HTTP API. See AGENTS.md and ARCHITECTURE.md for the
+// overall design.
+package main
+
+import (
+	"context"
+	"errors"
+	"log"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
+	"github.com/prasanga/ai-gateway/internal/auth"
+	"github.com/prasanga/ai-gateway/internal/cache"
+	"github.com/prasanga/ai-gateway/internal/config"
+	"github.com/prasanga/ai-gateway/internal/database"
+	"github.com/prasanga/ai-gateway/internal/payment/oxapay"
+	"github.com/prasanga/ai-gateway/internal/provider/anthropic"
+	"github.com/prasanga/ai-gateway/internal/provider/openai"
+	"github.com/prasanga/ai-gateway/internal/provider/registry"
+	"github.com/prasanga/ai-gateway/internal/store"
+)
+
+func main() {
+	ctx := context.Background()
+	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
+	cfg := config.Load()
+
+	log.Println("ai-gateway: starting...")
+
+	// Postgres (Neon). Prefer the pooled endpoint for the stateless API server.
+	db, err := database.New(ctx, database.DefaultConfig(cfg.AppDatabaseURL()))
+	if err != nil {
+		log.Fatalf("ai-gateway: %v", err)
+	}
+	defer db.Close()
+	log.Println("ai-gateway: postgres ok")
+
+	// Redis (Upstash). Optional: if unset or unreachable, the gateway runs
+	// without the response cache rather than failing to boot.
+	var respCache *cache.ResponseCache
+	if cfg.RedisURL != "" {
+		rdb, rerr := cache.New(ctx, cfg.RedisURL)
+		if rerr != nil {
+			logger.Warn("redis unavailable; response cache disabled", "error", rerr)
+		} else {
+			defer rdb.Close()
+			respCache = cache.NewResponseCache(rdb, logger)
+			log.Println("ai-gateway: redis ok (response cache enabled)")
+		}
+	} else {
+		logger.Warn("REDIS_URL not set; response cache disabled")
+	}
+
+	// Provider registry.
+	reg := registry.New()
+	if cfg.GPTAPIKey != "" {
+		reg.Register(openai.New(cfg.GPTAPIKey, cfg.OpenAIBaseURL))
+	}
+	if cfg.AnthropicAPIKey != "" {
+		reg.Register(anthropic.New(cfg.AnthropicAPIKey, cfg.AnthropicBaseURL))
+	}
+	log.Printf("ai-gateway: providers registered: %v", reg.List())
+
+	// Payment provider (OxaPay). Nil-safe: payment endpoints report 503 if unset.
+	var payments *oxapay.Client
+	if cfg.OxaPayAPIKey != "" {
+		payments = oxapay.New(cfg.OxaPayAPIKey, cfg.OxaPayBaseURL)
+		log.Println("ai-gateway: oxapay payments enabled")
+	}
+
+	// Default provider = the first registered one (prefer openai for GPT testing).
+	defaultProvider := "openai"
+	if _, ok := reg.Get("openai"); !ok {
+		if list := reg.List(); len(list) > 0 {
+			defaultProvider = list[0]
+		}
+	}
+
+	// HTTP API.
+	srv := &v1.Server{
+		Store:           store.New(db.Pool),
+		Registry:        reg,
+		Tokens:          auth.NewTokenManager(cfg.JWTSecret, 1*time.Hour, 30*24*time.Hour),
+		Config:          cfg,
+		Logger:          logger,
+		DefaultProvider: defaultProvider,
+		PublicBaseURL:   cfg.PublicBaseURL,
+		CacheTTL:        cfg.CacheTTL,
+	}
+	if respCache != nil {
+		srv.Cache = respCache
+	}
+	if payments != nil {
+		srv.Payments = payments
+	}
+
+	httpSrv := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           srv.NewRouter(),
+		ReadHeaderTimeout: 10 * time.Second,
+	}
+
+	// Graceful shutdown.
+	go func() {
+		log.Printf("ai-gateway: listening on :%s", cfg.Port)
+		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			log.Fatalf("ai-gateway: http server: %v", err)
+		}
+	}()
+
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
+	<-stop
+	log.Println("ai-gateway: shutting down...")
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
+		log.Printf("ai-gateway: shutdown error: %v", err)
+	}
+	log.Println("ai-gateway: stopped")
+}

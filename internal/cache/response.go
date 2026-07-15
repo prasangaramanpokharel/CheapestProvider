@@ -1,0 +1,76 @@
+// Response cache: exact-match caching of provider responses keyed by the
+// canonical request. Backed by Redis; all operations are best-effort so a
+// Redis outage degrades to "no cache" rather than failing the request.
+package cache
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"log/slog"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/prasanga/ai-gateway/internal/provider"
+)
+
+// ResponseCache wraps a Redis client with request-keyed get/set. All operations
+// are best-effort: a Redis error degrades to a cache miss, never a request error.
+type ResponseCache struct {
+	rdb    *Client
+	logger *slog.Logger
+}
+
+// NewResponseCache builds a response cache over the given Redis client.
+func NewResponseCache(rdb *Client, logger *slog.Logger) *ResponseCache {
+	return &ResponseCache{rdb: rdb, logger: logger}
+}
+
+// Get returns the cached value for key, or ("", false) on miss or any error.
+func (c *ResponseCache) Get(ctx context.Context, key string) (string, bool) {
+	if c == nil || c.rdb == nil {
+		return "", false
+	}
+	v, err := c.rdb.Get(ctx, key).Result()
+	if err != nil {
+		if c.logger != nil {
+			c.logger.Debug("response cache miss", "key", key, "error", err)
+		}
+		return "", false
+	}
+	return v, true
+}
+
+// Set stores val under key with the given TTL. Errors are logged and ignored.
+func (c *ResponseCache) Set(ctx context.Context, key, val string, ttl time.Duration) {
+	if c == nil || c.rdb == nil {
+		return
+	}
+	if err := c.rdb.Set(ctx, key, val, ttl).Err(); err != nil && c.logger != nil {
+		c.logger.Debug("response cache set failed", "key", key, "error", err)
+	}
+}
+
+// ResponseKey derives a deterministic cache key from the billable request
+// fields. Streaming requests must never be cached by the caller.
+func ResponseKey(req provider.ChatRequest) string {
+	var b strings.Builder
+	b.WriteString(req.Model)
+	b.WriteByte(0)
+	b.WriteString(req.System)
+	b.WriteByte(0)
+	for _, m := range req.Messages {
+		b.WriteString(m.Role)
+		b.WriteByte(1)
+		b.WriteString(m.Content)
+		b.WriteByte(0)
+	}
+	b.WriteString(strconv.Itoa(req.MaxTokens))
+	b.WriteByte(0)
+	if req.Temperature != nil {
+		b.WriteString(strconv.FormatFloat(*req.Temperature, 'f', -1, 64))
+	}
+	sum := sha256.Sum256([]byte(b.String()))
+	return "resp:v1:" + hex.EncodeToString(sum[:])
+}

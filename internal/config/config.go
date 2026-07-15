@@ -3,7 +3,9 @@ package config
 
 import (
 	"os"
+	"strconv"
 	"strings"
+	"time"
 )
 
 // Config holds runtime configuration.
@@ -13,6 +15,7 @@ type Config struct {
 	DatabaseURL       string // direct endpoint (migrations, workers)
 	DatabaseURLPooled string // -pooler endpoint (app server)
 	RedisURL          string
+	CacheTTL          time.Duration // response cache TTL (0 = 5m default)
 	GPTAPIKey         string
 	OpenAIBaseURL     string // optional override (tests point at a mock)
 	AnthropicAPIKey   string
@@ -33,6 +36,7 @@ func Load() Config {
 		DatabaseURL:       os.Getenv("DATABASE_URL"),
 		DatabaseURLPooled: os.Getenv("DATABASE_URL_POOLED"),
 		RedisURL:          os.Getenv("REDIS_URL"),
+		CacheTTL:          envDuration("CACHE_TTL", 5*time.Minute),
 		GPTAPIKey:         os.Getenv("GPT_API_KEY"),
 		OpenAIBaseURL:     os.Getenv("OPENAI_BASE_URL"),
 		AnthropicAPIKey:   os.Getenv("ANTHROPIC_API_KEY"),
@@ -69,6 +73,22 @@ func (c Config) AppDatabaseURL() string {
 func env(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
+	}
+	return def
+}
+
+// envDuration reads a duration setting. It accepts a Go duration string
+// (e.g. "5m", "30s") or a bare integer meaning seconds; falls back to def.
+func envDuration(key string, def time.Duration) time.Duration {
+	v := os.Getenv(key)
+	if v == "" {
+		return def
+	}
+	if d, err := time.ParseDuration(v); err == nil {
+		return d
+	}
+	if n, err := strconv.Atoi(v); err == nil {
+		return time.Duration(n) * time.Second
 	}
 	return def
 }
