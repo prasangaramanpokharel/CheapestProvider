@@ -37,6 +37,7 @@ type Deps struct {
 	DefaultProvider string
 	Payments        payment.Provider
 	PublicBaseURL   string
+	FrontendBaseURL string
 	MarginTTL       time.Duration // margin cache TTL; 0 = 30s, negative = no cache
 	Cache           ResponseCache // exact-match response cache; nil disables caching
 	CacheTTL        time.Duration // response cache TTL; 0 = 5m

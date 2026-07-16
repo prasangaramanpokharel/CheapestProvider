@@ -1,4 +1,5 @@
 import Image from "next/image"
+import { Suspense } from "react"
 import { SignupForm } from "@/components/auth/signup-form"
 
 export default function SignupPage() {
@@ -8,7 +9,9 @@ export default function SignupPage() {
         <div className="flex justify-center mb-8">
           <Image src="/images/logo/logo.png" alt="CheapestModel" width={48} height={48} className="size-12" />
         </div>
-        <SignupForm />
+        <Suspense>
+          <SignupForm />
+        </Suspense>
       </div>
     </div>
   )

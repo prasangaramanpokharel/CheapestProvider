@@ -20,7 +20,13 @@ func (h Handlers) Overview(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
-	o.InviteLink = h.PublicBaseURL + "/invite/" + o.Code
+	// Invite link points at the web signup so it opens the app (not the gateway),
+	// prefilling the referral code via ?ref=.
+	base := h.FrontendBaseURL
+	if base == "" {
+		base = h.PublicBaseURL
+	}
+	o.InviteLink = base + "/signup?ref=" + o.Code
 	if reward, err := h.Store.GetReferralReward(r.Context()); err == nil {
 		o.RewardEach = reward
 	} else {

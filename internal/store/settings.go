@@ -56,9 +56,20 @@ func (s *Store) GetUSDToCreditRate(ctx context.Context) (float64, error) {
 	return v, err
 }
 
-// GetReferralReward returns the credits awarded to each side of a referral.
-func (s *Store) GetReferralReward(ctx context.Context) (float64, error) {
+// GetUSDToNPR returns the Nepali rupees per 1 USD used for NPR payment pricing.
+func (s *Store) GetUSDToNPR(ctx context.Context) (float64, error) {
 	var v float64
+	err := s.pool.QueryRow(ctx,
+		`SELECT (value #>> '{}')::float8 FROM platform_settings WHERE key = 'usd_to_npr'`).
+		Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, ErrNotFound
+	}
+	return v, err
+}
+
+// GetReferralReward returns the credits awarded to each side of a referral.
+func (s *Store) GetReferralReward(ctx context.Context) (float64, error) {	var v float64
 	err := s.pool.QueryRow(ctx,
 		`SELECT (value #>> '{}')::float8 FROM platform_settings WHERE key = 'referral_reward_credits'`).
 		Scan(&v)

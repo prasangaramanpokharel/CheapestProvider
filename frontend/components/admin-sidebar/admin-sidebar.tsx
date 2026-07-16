@@ -4,8 +4,8 @@ import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter, usePathname } from "next/navigation"
-import { createAvatar } from "@dicebear/core"
-import { adventurer } from "@dicebear/collection"
+import { useTranslations } from "next-intl"
+import { personas } from "@dicebear/collection"
 import { getToken, clearTokens } from "@/services/token"
 import { me } from "@/services/auth/auth"
 import {
@@ -42,21 +42,23 @@ import {
   ArrowLeft01Icon,
 } from "@hugeicons/core-free-icons"
 import type { User } from "@/services/types"
+import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
 
 const adminItems = [
-  { title: "Overview", url: "/admin", icon: Settings01Icon },
-  { title: "Users", url: "/admin/users", icon: UserGroupIcon },
-  { title: "Models", url: "/admin/models", icon: CpuIcon },
-  { title: "Providers", url: "/admin/providers", icon: ShieldIcon },
-  { title: "Payments", url: "/admin/payments", icon: CreditCardIcon },
-  { title: "Audit", url: "/admin/audit", icon: DocumentValidationIcon },
-  { title: "Settings", url: "/admin/settings", icon: SlidersVerticalIcon },
-  { title: "Tickets", url: "/admin/tickets", icon: Ticket02Icon },
+  { title: "overview", url: "/admin", icon: Settings01Icon },
+  { title: "users", url: "/admin/users", icon: UserGroupIcon },
+  { title: "models", url: "/admin/models", icon: CpuIcon },
+  { title: "providers", url: "/admin/providers", icon: ShieldIcon },
+  { title: "payments", url: "/admin/payments", icon: CreditCardIcon },
+  { title: "audit", url: "/admin/audit", icon: DocumentValidationIcon },
+  { title: "settings", url: "/admin/settings", icon: SlidersVerticalIcon },
+  { title: "tickets", url: "/admin/tickets", icon: Ticket02Icon },
 ]
 
 export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter()
   const pathname = usePathname()
+  const t = useTranslations()
   const [user, setUser] = useState<User | null>(null)
 
   useEffect(() => {
@@ -65,8 +67,8 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
     me(token).then(setUser).catch(() => {})
   }, [])
 
-  const avatarSvg = user?.email
-    ? createAvatar(adventurer, { seed: user.email }).toString()
+  const avatar = user?.email
+    ? `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(user.email)}`
     : null
 
   function handleLogout() {
@@ -90,8 +92,8 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                 />
               </div>
               <div className="flex flex-col gap-0.5 leading-none">
-                <span className="font-medium">Admin Panel</span>
-                <span className="text-xs">CheapestModel</span>
+                <span className="font-medium">{t("admin.panel")}</span>
+                <span className="text-xs">{t("common.appName")}</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -99,7 +101,7 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
       </SidebarHeader>
       <SidebarContent>
         <SidebarGroup>
-          <SidebarGroupLabel>Admin</SidebarGroupLabel>
+          <SidebarGroupLabel>{t("sidebar.admin")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
               {adminItems.map((item) => (
@@ -107,10 +109,10 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                   <SidebarMenuButton
                     isActive={pathname === item.url}
                     render={<Link href={item.url} />}
-                    tooltip={item.title}
+                    tooltip={t(`admin.${item.title}`)}
                   >
                     <HugeiconsIcon icon={item.icon} strokeWidth={1.5} className="size-4" />
-                    <span>{item.title}</span>
+                    <span>{t(`admin.${item.title}`)}</span>
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
@@ -121,9 +123,9 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
           <SidebarGroupContent>
             <SidebarMenu>
               <SidebarMenuItem>
-                <SidebarMenuButton render={<Link href="/" />} tooltip="Back to Dashboard">
+                <SidebarMenuButton render={<Link href="/" />} tooltip={t("nav.backToDashboard")}>
                   <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={1.5} className="size-4" />
-                  <span>Back to Dashboard</span>
+                  <span>{t("nav.backToDashboard")}</span>
                 </SidebarMenuButton>
               </SidebarMenuItem>
             </SidebarMenu>
@@ -135,19 +137,20 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<SidebarMenuButton tooltip="Account" />}>
+              <DropdownMenuTrigger render={<SidebarMenuButton tooltip={t("nav.account")} />}>
                 <div className="flex items-center gap-3 w-full">
-                  {avatarSvg ? (
-                    <div
-                      className="size-8 rounded-full overflow-hidden shrink-0"
-                      dangerouslySetInnerHTML={{ __html: avatarSvg }}
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt=""
+                      className="size-8 rounded-full shrink-0"
                     />
                   ) : (
                     <div className="size-8 rounded-full bg-muted shrink-0" />
                   )}
                   <div className="flex flex-col items-start text-left min-w-0">
                     <span className="text-sm font-medium truncate w-full">
-                      {user?.name || user?.email || "Admin"}
+                      {user?.name || user?.email || t("admin.panel")}
                     </span>
                     <span className="text-xs text-muted-foreground truncate w-full">
                       {user?.email || ""}
@@ -156,13 +159,14 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                 </div>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-56">
+                <LanguageMenuSection />
                 <DropdownMenuItem render={<Link href="/profile" />}>
                   <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} className="size-4" />
-                  Profile
+                  {t("nav.profile")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleLogout}>
                   <HugeiconsIcon icon={Logout03Icon} strokeWidth={2} className="size-4" />
-                  Logout
+                  {t("nav.logout")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

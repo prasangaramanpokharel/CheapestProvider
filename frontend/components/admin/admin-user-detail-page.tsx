@@ -4,6 +4,7 @@ import * as React from "react"
 import { useCallback, useEffect, useState } from "react"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
@@ -53,6 +54,9 @@ import {
 export function AdminUserDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
+  const t = useTranslations("admin.userDetail")
+  const tc = useTranslations("common")
+  const tt = useTranslations("table")
   const id = params.id
   const [detail, setDetail] = useState<AdminUserDetail | null>(null)
   const [txns, setTxns] = useState<Transaction[]>([])
@@ -84,13 +88,13 @@ export function AdminUserDetailPage() {
   async function handleGrant() {
     const num = Number(amount)
     if (!num) {
-      toast.error("Enter a non-zero amount")
+      toast.error(t("enterAmount"))
       return
     }
     setGranting(true)
     try {
       await grantCredit(token, id, num)
-      toast.success(num > 0 ? `Granted ${num} credits` : `Debited ${-num} credits`)
+      toast.success(num > 0 ? t("granted", { n: num }) : t("debited", { n: -num }))
       setAmount("")
       load()
     } catch (err) {
@@ -104,7 +108,7 @@ export function AdminUserDetailPage() {
     try {
       if (isAdmin) await revokeRole(token, id, "admin")
       else await assignRole(token, id, "admin")
-      toast.success(isAdmin ? "Admin revoked" : "Admin granted")
+      toast.success(isAdmin ? t("adminRevoked") : t("adminGranted"))
       load()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
@@ -114,7 +118,7 @@ export function AdminUserDetailPage() {
   async function toggleStatus(active: boolean) {
     try {
       await updateUser(token, id, active ? "suspended" : "active")
-      toast.success(active ? "User suspended" : "User activated")
+      toast.success(active ? t("userSuspended") : t("userActivated"))
       load()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
@@ -138,9 +142,9 @@ export function AdminUserDetailPage() {
   if (!detail) {
     return (
       <div className="flex flex-col items-center justify-center py-16 text-center">
-        <p className="text-lg font-medium text-muted-foreground">User not found</p>
+        <p className="text-lg font-medium text-muted-foreground">{t("userNotFound")}</p>
         <Button variant="outline" className="mt-4" onClick={() => router.push("/admin/users")}>
-          Back to users
+          {t("backToUsers")}
         </Button>
       </div>
     )
@@ -163,7 +167,7 @@ export function AdminUserDetailPage() {
         </Avatar>
         <div className="flex-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-bold tracking-tight">{u.name || "Unnamed"}</h2>
+            <h2 className="text-2xl font-bold tracking-tight">{u.name || t("unnamed")}</h2>
             <Badge variant={active ? "default" : "destructive"} className="capitalize">
               {u.status}
             </Badge>
@@ -180,24 +184,24 @@ export function AdminUserDetailPage() {
 
       <div className="grid gap-4 md:grid-cols-4">
         <StatCard
-          label="Balance"
+          label={t("balance")}
           value={`$${formatBalance(detail.wallet?.balance)}`}
           icon={Wallet02Icon}
           mono
         />
         <StatCard
-          label="Requests"
+          label={t("requests")}
           value={formatTokens(detail.usage?.requests)}
           icon={ChartBarLineIcon}
         />
         <StatCard
-          label="Spent"
+          label={t("spent")}
           value={`$${formatCost(detail.usage?.credits_spent)}`}
           icon={Wallet02Icon}
           mono
         />
         <StatCard
-          label="Active Keys"
+          label={t("activeKeys")}
           value={String(detail.active_api_keys ?? 0)}
           icon={ApiIcon}
         />
@@ -205,32 +209,32 @@ export function AdminUserDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Account & Referrals</CardTitle>
+          <CardTitle className="text-lg">{t("accountReferrals")}</CardTitle>
         </CardHeader>
         <CardContent className="grid gap-x-4 gap-y-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
-          <InfoRow label="User ID" value={u.id} mono />
-          <InfoRow label="Joined" value={formatTime(u.created_at)} />
-          <InfoRow label="Referral code" value={u.referral_code || "—"} mono />
+          <InfoRow label={t("userId")} value={u.id} mono />
+          <InfoRow label={t("joined")} value={formatTime(u.created_at)} />
+          <InfoRow label={t("referralCode")} value={u.referral_code || "—"} mono />
           <InfoRow
-            label="Referred by"
-            value={detail.referral?.referred_by_email || "Organic signup"}
+            label={t("referredBy")}
+            value={detail.referral?.referred_by_email || t("organic")}
           />
           <InfoRow
-            label="Friends referred"
+            label={t("friendsReferred")}
             value={String(detail.referral?.friends_referred ?? 0)}
           />
           <InfoRow
-            label="Referral credits"
+            label={t("referralCredits")}
             value={`$${formatCost(detail.referral?.credits_earned)}`}
             mono
           />
           <InfoRow
-            label="Lifetime earned"
+            label={t("lifetimeEarned")}
             value={`$${formatCost(detail.wallet?.lifetime_earned)}`}
             mono
           />
           <InfoRow
-            label="Lifetime spent"
+            label={t("lifetimeSpent")}
             value={`$${formatCost(detail.wallet?.lifetime_spent)}`}
             mono
           />
@@ -240,34 +244,34 @@ export function AdminUserDetailPage() {
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Controls</CardTitle>
+            <CardTitle className="text-lg">{t("controls")}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <p className="mb-2 text-sm font-medium">Adjust credits</p>
+              <p className="mb-2 text-sm font-medium">{t("adjustCredits")}</p>
               <div className="flex items-center gap-2">
                 <Input
                   type="number"
-                  placeholder="Amount (negative to debit)"
+                  placeholder={t("amountPlaceholder")}
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
                   className="flex-1"
                 />
                 <Button onClick={handleGrant} disabled={granting}>
-                  {granting ? "…" : "Apply"}
+                  {granting ? "…" : t("apply")}
                 </Button>
               </div>
             </div>
             <div className="flex flex-wrap gap-2 border-t pt-4">
               <Button size="sm" variant={isAdmin ? "outline" : "default"} onClick={() => toggleAdmin(isAdmin)}>
-                {isAdmin ? "Revoke Admin" : "Grant Admin"}
+                {isAdmin ? t("revokeAdmin") : t("grantAdmin")}
               </Button>
               <Button
                 size="sm"
                 variant={active ? "destructive" : "default"}
                 onClick={() => toggleStatus(active)}
               >
-                {active ? "Suspend" : "Activate"}
+                {active ? t("suspend") : t("activate")}
               </Button>
             </div>
           </CardContent>
@@ -275,41 +279,43 @@ export function AdminUserDetailPage() {
 
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Recent Transactions</CardTitle>
+            <CardTitle className="text-lg">{t("recentTransactions")}</CardTitle>
           </CardHeader>
           <CardContent className="p-0">
             {txns.length === 0 ? (
               <p className="px-6 py-8 text-center text-sm text-muted-foreground">
-                No transactions
+                {t("noTransactions")}
               </p>
             ) : (
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Type</TableHead>
-                    <TableHead className="text-right">Amount</TableHead>
-                    <TableHead className="text-right">Balance</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {txns.map((t) => (
-                    <TableRow key={t.id}>
-                      <TableCell className="capitalize">
-                        {t.transaction_type.replace("_", " ")}
-                      </TableCell>
-                      <TableCell
-                        className={`text-right font-mono tabular-nums ${t.amount < 0 ? "text-destructive" : "text-green-600"}`}
-                      >
-                        {t.amount > 0 ? "+" : ""}
-                        {formatCost(t.amount)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
-                        ${formatCost(t.balance_after)}
-                      </TableCell>
+              <div className="max-h-80 overflow-auto">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{tc("type")}</TableHead>
+                      <TableHead className="text-right">{tc("amount")}</TableHead>
+                      <TableHead className="text-right">{tt("balance")}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {txns.map((tx) => (
+                      <TableRow key={tx.id}>
+                        <TableCell className="capitalize">
+                          {tx.transaction_type.replace("_", " ")}
+                        </TableCell>
+                        <TableCell
+                          className={`text-right font-mono tabular-nums ${tx.amount < 0 ? "text-destructive" : "text-green-600"}`}
+                        >
+                          {tx.amount > 0 ? "+" : ""}
+                          {formatCost(tx.amount)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums text-muted-foreground">
+                          ${formatCost(tx.balance_after)}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             )}
           </CardContent>
         </Card>
@@ -317,54 +323,56 @@ export function AdminUserDetailPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Recent Requests</CardTitle>
+          <CardTitle className="text-lg">{t("recentRequests")}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {detail.recent_requests.length === 0 ? (
-            <p className="px-6 py-8 text-center text-sm text-muted-foreground">No requests yet</p>
+            <p className="px-6 py-8 text-center text-sm text-muted-foreground">{t("noRequests")}</p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Time</TableHead>
-                  <TableHead>Model</TableHead>
-                  <TableHead className="text-right">Tokens</TableHead>
-                  <TableHead className="text-right">Cost</TableHead>
-                  <TableHead className="text-right">Latency</TableHead>
-                  <TableHead className="text-right">Status</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {detail.recent_requests.map((r: UsageLog) => (
-                  <TableRow key={r.id}>
-                    <TableCell className="font-mono text-xs text-muted-foreground">
-                      <span className="flex items-center gap-1.5">
-                        <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} className="size-3.5" />
-                        {formatTime(r.created_at)}
-                      </span>
-                    </TableCell>
-                    <TableCell className="font-medium">{r.model ?? "unknown"}</TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums">
-                      {formatTokens(r.total_tokens)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums">
-                      ${formatCost(r.credits_charged)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
-                      {r.latency_ms ? formatLatency(r.latency_ms) : "—"}
-                    </TableCell>
-                    <TableCell className="text-right">
-                      <Badge
-                        variant={r.request_status === "success" ? "default" : "destructive"}
-                        className="text-[10px]"
-                      >
-                        {r.request_status}
-                      </Badge>
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>{tt("time")}</TableHead>
+                    <TableHead>{tt("model")}</TableHead>
+                    <TableHead className="text-right">{tt("tokens")}</TableHead>
+                    <TableHead className="text-right">{tt("cost")}</TableHead>
+                    <TableHead className="text-right">{tt("latency")}</TableHead>
+                    <TableHead className="text-right">{tc("status")}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {detail.recent_requests.map((r: UsageLog) => (
+                    <TableRow key={r.id}>
+                      <TableCell className="font-mono text-xs text-muted-foreground">
+                        <span className="flex items-center gap-1.5">
+                          <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} className="size-3.5" />
+                          {formatTime(r.created_at)}
+                        </span>
+                      </TableCell>
+                      <TableCell className="font-medium">{r.model ?? tt("unknown")}</TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">
+                        {formatTokens(r.total_tokens)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums">
+                        ${formatCost(r.credits_charged)}
+                      </TableCell>
+                      <TableCell className="text-right font-mono text-xs tabular-nums text-muted-foreground">
+                        {r.latency_ms ? formatLatency(r.latency_ms) : "—"}
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <Badge
+                          variant={r.request_status === "success" ? "default" : "destructive"}
+                          className="text-[10px]"
+                        >
+                          {r.request_status}
+                        </Badge>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

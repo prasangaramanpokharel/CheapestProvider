@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
@@ -11,18 +12,19 @@ import { Badge } from "@/components/ui/badge"
 import type { ReferralEntry } from "@/services/referrals/referrals"
 
 export function RecentReferrals({ items }: { items: ReferralEntry[] }) {
+  const t = useTranslations("referral")
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Recent referrals</CardTitle>
+        <CardTitle>{t("recentReferrals")}</CardTitle>
       </CardHeader>
       <CardContent>
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>Date</TableHead>
-              <TableHead>Friend</TableHead>
-              <TableHead className="text-right">Credit</TableHead>
+              <TableHead>{t("colDate")}</TableHead>
+              <TableHead>{t("colFriend")}</TableHead>
+              <TableHead className="text-right">{t("colCredit")}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -32,7 +34,7 @@ export function RecentReferrals({ items }: { items: ReferralEntry[] }) {
                   colSpan={3}
                   className="text-muted-foreground text-center"
                 >
-                  No referrals yet — share your link to get started.
+                  {t("noReferrals")}
                 </TableCell>
               </TableRow>
             ) : (
@@ -46,7 +48,7 @@ export function RecentReferrals({ items }: { items: ReferralEntry[] }) {
                     {r.status === "rewarded" ? (
                       `+$${r.credit.toFixed(2)}`
                     ) : (
-                      <Badge variant="secondary">Pending</Badge>
+                      <Badge variant="secondary">{t("pending")}</Badge>
                     )}
                   </TableCell>
                 </TableRow>

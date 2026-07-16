@@ -1,7 +1,8 @@
 "use client"
 
 import { useState } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
@@ -23,7 +24,10 @@ import { register } from "@/services/auth/auth"
 import { ApiError } from "@/services/http"
 
 export function SignupForm({ ...props }: React.ComponentProps<"div">) {
+  const t = useTranslations("auth")
+  const tc = useTranslations("common")
   const router = useRouter()
+  const refCode = useSearchParams().get("ref") ?? ""
   const [loading, setLoading] = useState(false)
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -45,7 +49,7 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
       if (err instanceof ApiError) {
         toast.error(err.message)
       } else {
-        toast.error("Something went wrong")
+        toast.error(tc("error"))
       }
     } finally {
       setLoading(false)
@@ -56,20 +60,20 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
     <div className="flex flex-col gap-6" {...props}>
       <Card>
         <CardHeader>
-          <CardTitle>Create an account</CardTitle>
+          <CardTitle>{t("signupTitle")}</CardTitle>
           <CardDescription>
-            Enter your information below to create your account
+            {t("signupDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form onSubmit={onSubmit}>
             <FieldGroup>
               <Field>
-                <FieldLabel htmlFor="name">Full Name</FieldLabel>
+                <FieldLabel htmlFor="name">{t("fullName")}</FieldLabel>
                 <Input id="name" name="name" type="text" placeholder="John Doe" required />
               </Field>
               <Field>
-                <FieldLabel htmlFor="email">Email</FieldLabel>
+                <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
                 <Input
                   id="email"
                   name="email"
@@ -78,31 +82,31 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
                   required
                 />
                 <FieldDescription>
-                  We&apos;ll use this to contact you.
+                  {t("emailHint")}
                 </FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="password">Password</FieldLabel>
+                <FieldLabel htmlFor="password">{t("password")}</FieldLabel>
                 <Input id="password" name="password" type="password" required />
                 <FieldDescription>
-                  Must be at least 8 characters long.
+                  {t("passwordHint")}
                 </FieldDescription>
               </Field>
               <Field>
-                <FieldLabel htmlFor="referral_code">Referral Code (optional)</FieldLabel>
-                <Input id="referral_code" name="referral_code" type="text" placeholder="FRE-..." />
+                <FieldLabel htmlFor="referral_code">{t("referralCode")}</FieldLabel>
+                <Input id="referral_code" name="referral_code" type="text" placeholder="FRE-..." defaultValue={refCode} />
                 <FieldDescription>
-                  Enter a referral code to earn credits on first top-up
+                  {t("referralHint")}
                 </FieldDescription>
               </Field>
               <Field>
                 <Button type="submit" disabled={loading} className="w-full">
-                  {loading ? "Creating account..." : "Create Account"}
+                  {loading ? t("creatingAccount") : t("createAccount")}
                 </Button>
                 <FieldDescription className="text-center">
-                  Already have an account?{" "}
+                  {t("haveAccount")}{" "}
                   <a href="/login" className="underline underline-offset-2">
-                    Sign in
+                    {t("signIn")}
                   </a>
                 </FieldDescription>
               </Field>

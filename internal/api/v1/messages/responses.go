@@ -25,9 +25,10 @@ type responsesRequest struct {
 }
 
 type responsesInputItem struct {
-	Type    string          `json:"type"`    // "message" (others ignored)
+	Type    string          `json:"type"`    // "message" | "function_call_output" (others ignored)
 	Role    string          `json:"role"`    // user | assistant | system | developer
 	Content json.RawMessage `json:"content"` // string OR array of content parts
+	Output  json.RawMessage `json:"output"`  // function_call_output result (string or parts)
 }
 
 // Responses handles POST /v1/responses.
@@ -87,6 +88,13 @@ func parseResponsesInput(raw json.RawMessage) []provider.Message {
 	}
 	out := make([]provider.Message, 0, len(items))
 	for _, it := range items {
+		// Tool results feed back as a user turn so tool-loop requests stay valid.
+		if it.Type == "function_call_output" {
+			if text := textFrom(it.Output); text != "" {
+				out = append(out, provider.Message{Role: "user", Content: text})
+			}
+			continue
+		}
 		if it.Type != "" && it.Type != "message" {
 			continue // skip tool calls, reasoning, etc.
 		}

@@ -4,6 +4,7 @@ import * as React from "react"
 import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { useSearchParams } from "next/navigation"
+import { useTranslations } from "next-intl"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -25,6 +26,7 @@ const POLL_MS = 3000
 const MAX_POLLS = 40 // ~2 minutes
 
 export function PaymentReturnPage() {
+  const t = useTranslations("paymentReturn")
   const params = useSearchParams()
   const id = params.get("id") || ""
   const [phase, setPhase] = useState<Phase>("loading")
@@ -85,10 +87,9 @@ export function PaymentReturnPage() {
               <span className="flex size-16 items-center justify-center rounded-full bg-amber-500/10 text-amber-500">
                 <HugeiconsIcon icon={Clock01Icon} strokeWidth={2} className="size-8 animate-pulse" />
               </span>
-              <h2 className="text-xl font-bold">Waiting for confirmation</h2>
+              <h2 className="text-xl font-bold">{t("waitingTitle")}</h2>
               <p className="text-sm text-muted-foreground">
-                Your payment is being confirmed on-chain. This page updates automatically —
-                you can safely leave and check the Billing page later.
+                {t("waitingDesc")}
               </p>
               {payment && (
                 <p className="font-mono text-sm text-muted-foreground">
@@ -103,18 +104,18 @@ export function PaymentReturnPage() {
               <span className="flex size-16 items-center justify-center rounded-full bg-green-500/10 text-green-600">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} className="size-8" />
               </span>
-              <h2 className="text-xl font-bold">Payment successful</h2>
+              <h2 className="text-xl font-bold">{t("successTitle")}</h2>
               <p className="text-sm text-muted-foreground">
                 {payment
-                  ? `${payment.credits_awarded} credits have been added to your wallet.`
-                  : "Your credits have been added to your wallet."}
+                  ? t("successWithCredits", { credits: payment.credits_awarded })
+                  : t("successGeneric")}
               </p>
               <div className="mt-2 flex gap-2">
                 <Button render={<Link href="/wallet" />}>
                   <HugeiconsIcon icon={Wallet02Icon} strokeWidth={2} className="mr-2 size-4" />
-                  View wallet
+                  {t("viewWallet")}
                 </Button>
-                <Button variant="outline" render={<Link href="/billing" />}>Billing</Button>
+                <Button variant="outline" render={<Link href="/billing" />}>{t("billing")}</Button>
               </div>
             </>
           )}
@@ -125,13 +126,13 @@ export function PaymentReturnPage() {
                 <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-8" />
               </span>
               <h2 className="text-xl font-bold">
-                Payment {phase === "cancelled" ? "cancelled" : "failed"}
+                {phase === "cancelled" ? t("cancelledTitle") : t("failedTitle")}
               </h2>
               <p className="text-sm text-muted-foreground">
-                No credits were charged. You can try again from the Billing page.
+                {t("failedDesc")}
               </p>
               <Button variant="outline" className="mt-2" render={<Link href="/billing" />}>
-                Back to Billing
+                {t("backToBilling")}
               </Button>
             </>
           )}
@@ -141,12 +142,12 @@ export function PaymentReturnPage() {
               <span className="flex size-16 items-center justify-center rounded-full bg-destructive/10 text-destructive">
                 <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-8" />
               </span>
-              <h2 className="text-xl font-bold">Payment not found</h2>
+              <h2 className="text-xl font-bold">{t("notFoundTitle")}</h2>
               <p className="text-sm text-muted-foreground">
-                We couldn&apos;t load this payment. Check the Billing page for its status.
+                {t("notFoundDesc")}
               </p>
               <Button variant="outline" className="mt-2" render={<Link href="/billing" />}>
-                Back to Billing
+                {t("backToBilling")}
               </Button>
             </>
           )}

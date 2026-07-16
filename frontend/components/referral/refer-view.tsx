@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import { useTranslations } from "next-intl"
 
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -16,6 +17,7 @@ import { ReferralStats } from "@/components/referral/referral-stats"
 import { RecentReferrals } from "@/components/referral/recent-referrals"
 
 export function ReferView() {
+  const t = useTranslations("referral")
   const [data, setData] = useState<ReferralOverview | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
@@ -23,17 +25,17 @@ export function ReferView() {
   useEffect(() => {
     const token = getToken()
     if (!token) {
-      setError("Please sign in to view your referrals.")
+      setError(t("signInRequired"))
       setLoading(false)
       return
     }
     getReferralOverview(token)
       .then(setData)
       .catch((e) =>
-        setError(e instanceof ApiError ? e.message : "Failed to load referrals"),
+        setError(e instanceof ApiError ? e.message : t("loadError")),
       )
       .finally(() => setLoading(false))
-  }, [])
+  }, [t])
 
   if (loading) {
     return (
@@ -47,7 +49,7 @@ export function ReferView() {
   if (error) {
     return (
       <Alert variant="destructive">
-        <AlertTitle>Couldn&apos;t load referrals</AlertTitle>
+        <AlertTitle>{t("loadErrorTitle")}</AlertTitle>
         <AlertDescription>{error}</AlertDescription>
       </Alert>
     )

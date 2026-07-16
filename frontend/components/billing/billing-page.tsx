@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -36,6 +37,8 @@ import { createPayment, listPayments } from "@/services/payments/payments"
 import { ApiError } from "@/services/http"
 
 export function BillingPage() {
+  const t = useTranslations("billing")
+  const tc = useTranslations("common")
   const [payments, setPayments] = useState<Payment[]>([])
   const [loading, setLoading] = useState(true)
   const [amount, setAmount] = useState("")
@@ -59,12 +62,12 @@ export function BillingPage() {
     try {
       const payment = await createPayment(token, parseFloat(amount))
       if (payment.payment_url) {
-        toast.success("Redirecting to OxaPay…")
+        toast.success(t("redirectingToast"))
         window.location.href = payment.payment_url
         return
       }
       setPaymentUrl("")
-      toast.success("Payment created")
+      toast.success(t("paymentCreated"))
       const res = await listPayments(token)
       setPayments(res.data)
       setOpen(false)
@@ -89,21 +92,21 @@ export function BillingPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Billing</h2>
-          <p className="text-sm text-muted-foreground">Top up your credits via crypto</p>
+          <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button />}>
             <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
-            Buy Credits
+            {t("buyCredits")}
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Buy Credits</DialogTitle>
-              <DialogDescription>Enter the amount in USD to purchase via crypto (OxaPay).</DialogDescription>
+              <DialogTitle>{t("buyCredits")}</DialogTitle>
+              <DialogDescription>{t("buyCreditsDesc")}</DialogDescription>
             </DialogHeader>
             <div className="py-4 space-y-3">
-              <label className="text-sm font-medium block">Amount (USD)</label>
+              <label className="text-sm font-medium block">{t("amountUsd")}</label>
               <div className="flex flex-wrap gap-2">
                 {presets.map((v) => (
                   <Button
@@ -126,21 +129,21 @@ export function BillingPage() {
                 onChange={(e) => setAmount(e.target.value)}
               />
               <p className="text-xs text-muted-foreground">
-                You&apos;ll be redirected to OxaPay to pay with crypto, then returned here automatically.
+                {t("redirectNote")}
               </p>
               {paymentUrl && (
                 <div className="mt-2 p-3 bg-muted rounded-md">
-                  <p className="text-sm font-medium mb-2">Pay via OxaPay</p>
+                  <p className="text-sm font-medium mb-2">{t("payViaOxapay")}</p>
                   <a href={paymentUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline inline-flex items-center gap-1">
-                    Open payment page <HugeiconsIcon icon={ExternalLinkIcon} strokeWidth={2} className="size-3" />
+                    {t("openPaymentPage")} <HugeiconsIcon icon={ExternalLinkIcon} strokeWidth={2} className="size-3" />
                   </a>
                 </div>
               )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setOpen(false); setPaymentUrl("") }}>Cancel</Button>
+              <Button variant="outline" onClick={() => { setOpen(false); setPaymentUrl("") }}>{tc("cancel")}</Button>
               <Button onClick={handleCreate} disabled={creating || !amount}>
-                {creating ? "Redirecting…" : "Continue to Payment"}
+                {creating ? t("redirecting") : t("continueToPayment")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -149,7 +152,7 @@ export function BillingPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Payment History</CardTitle>
+          <CardTitle className="text-lg">{t("paymentHistory")}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
@@ -159,17 +162,17 @@ export function BillingPage() {
           ) : payments.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <HugeiconsIcon icon={CreditCardIcon} strokeWidth={1} className="size-12 text-muted-foreground/30 mb-4" />
-              <p className="text-lg font-medium text-muted-foreground">No payments yet</p>
-              <p className="text-sm text-muted-foreground/60 mt-1">Buy credits to start using the API</p>
+              <p className="text-lg font-medium text-muted-foreground">{t("noPayments")}</p>
+              <p className="text-sm text-muted-foreground/60 mt-1">{t("noPaymentsHint")}</p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Amount</TableHead>
-                  <TableHead>Credits</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Date</TableHead>
+                  <TableHead>{t("colAmount")}</TableHead>
+                  <TableHead>{t("colCredits")}</TableHead>
+                  <TableHead>{t("colStatus")}</TableHead>
+                  <TableHead>{t("colDate")}</TableHead>
                   <TableHead className="text-right"></TableHead>
                 </TableRow>
               </TableHeader>
@@ -189,7 +192,7 @@ export function BillingPage() {
                           variant="outline"
                           render={<a href={p.payment_url} target="_blank" rel="noopener noreferrer" />}
                         >
-                          Pay
+                          {t("pay")}
                           <HugeiconsIcon icon={ExternalLinkIcon} strokeWidth={2} className="ml-1 size-3" />
                         </Button>
                       )}

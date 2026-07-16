@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
+import { useTranslations } from "next-intl"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -53,6 +54,8 @@ import { listKeys, createKey, deleteKey, rotateKey, disableKey } from "@/service
 import { ApiError } from "@/services/http"
 
 export function ApiKeysPage() {
+  const t = useTranslations("apiKeys")
+  const tc = useTranslations("common")
   const [keys, setKeys] = useState<ApiKey[]>([])
   const [loading, setLoading] = useState(true)
   const [creating, setCreating] = useState(false)
@@ -80,7 +83,7 @@ export function ApiKeysPage() {
     try {
       const key = await createKey(token, newKeyName || undefined, newKeyType)
       setNewKeyResult(key)
-      toast.success("API key created")
+      toast.success(t("keyCreatedToast"))
       const res = await listKeys(token)
       setKeys(res.data)
     } catch (err) {
@@ -94,7 +97,7 @@ export function ApiKeysPage() {
     if (!token) { setLoading(false); return }
     try {
       await deleteKey(token, id)
-      toast.success("Key deleted")
+      toast.success(t("keyDeleted"))
       const res = await listKeys(token)
       setKeys(res.data)
     } catch (err) {
@@ -118,7 +121,7 @@ export function ApiKeysPage() {
     if (!token) { setLoading(false); return }
     try {
       await disableKey(token, id)
-      toast.success("Key disabled")
+      toast.success(t("keyDisabled"))
       const res = await listKeys(token)
       setKeys(res.data)
     } catch (err) {
@@ -138,21 +141,21 @@ export function ApiKeysPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">API Keys</h2>
-          <p className="text-sm text-muted-foreground">Manage your gateway API keys</p>
+          <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button />}>
             <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
-            Create Key
+            {t("createKey")}
           </DialogTrigger>
           <DialogContent>
             {newKeyResult ? (
               <>
                 <DialogHeader>
-                  <DialogTitle>Key Created</DialogTitle>
+                  <DialogTitle>{t("keyCreated")}</DialogTitle>
                   <DialogDescription>
-                    Copy this key now — you won&apos;t be able to see it again.
+                    {t("keyCreatedDesc")}
                   </DialogDescription>
                 </DialogHeader>
                 <div className="flex items-center gap-2 p-3 bg-muted rounded-md">
@@ -162,7 +165,7 @@ export function ApiKeysPage() {
                     size="icon-sm"
                     onClick={() => {
                       navigator.clipboard?.writeText(newKeyResult.plain || "")
-                      toast.success("Copied to clipboard")
+                      toast.success(t("copied"))
                     }}
                   >
                     <HugeiconsIcon icon={Copy01Icon} strokeWidth={2} className="size-4" />
@@ -170,45 +173,45 @@ export function ApiKeysPage() {
                 </div>
                 <DialogFooter>
                   <Button onClick={() => { setNewKeyResult(null); setOpen(false); setNewKeyName("") }}>
-                    Done
+                    {t("done")}
                   </Button>
                 </DialogFooter>
               </>
             ) : (
               <>
                 <DialogHeader>
-                  <DialogTitle>Create API Key</DialogTitle>
-                  <DialogDescription>Give your key a name and type</DialogDescription>
+                  <DialogTitle>{t("createApiKey")}</DialogTitle>
+                  <DialogDescription>{t("createApiKeyDesc")}</DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4 py-4">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Name</label>
+                    <label className="text-sm font-medium">{t("name")}</label>
                     <Input
-                      placeholder="My Key"
+                      placeholder={t("namePlaceholder")}
                       value={newKeyName}
                       onChange={(e) => setNewKeyName(e.target.value)}
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium">Type</label>
+                    <label className="text-sm font-medium">{t("type")}</label>
                     <Select value={newKeyType} onValueChange={(v) => { if (v) setNewKeyType(v) }}>
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="personal">Personal</SelectItem>
-                        <SelectItem value="project">Project</SelectItem>
-                        <SelectItem value="temporary">Temporary</SelectItem>
-                        <SelectItem value="read_only">Read Only</SelectItem>
-                        <SelectItem value="admin">Admin</SelectItem>
+                        <SelectItem value="personal">{t("typePersonal")}</SelectItem>
+                        <SelectItem value="project">{t("typeProject")}</SelectItem>
+                        <SelectItem value="temporary">{t("typeTemporary")}</SelectItem>
+                        <SelectItem value="read_only">{t("typeReadOnly")}</SelectItem>
+                        <SelectItem value="admin">{t("typeAdmin")}</SelectItem>
                       </SelectContent>
                     </Select>
                   </div>
                 </div>
                 <DialogFooter>
-                  <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                  <Button variant="outline" onClick={() => setOpen(false)}>{tc("cancel")}</Button>
                   <Button onClick={handleCreate} disabled={creating}>
-                    {creating ? "Creating..." : "Create"}
+                    {creating ? t("creating") : t("create")}
                   </Button>
                 </DialogFooter>
               </>
@@ -228,24 +231,24 @@ export function ApiKeysPage() {
           ) : keys.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <HugeiconsIcon icon={KeyIcon} strokeWidth={1} className="size-12 text-muted-foreground/30 mb-4" />
-              <p className="text-lg font-medium text-muted-foreground">No API keys</p>
-              <p className="text-sm text-muted-foreground/60 mt-1">Create your first key to get started</p>
+              <p className="text-lg font-medium text-muted-foreground">{t("noKeys")}</p>
+              <p className="text-sm text-muted-foreground/60 mt-1">{t("noKeysHint")}</p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Key Prefix</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead className="w-[140px]">Actions</TableHead>
+                  <TableHead>{t("colName")}</TableHead>
+                  <TableHead>{t("colPrefix")}</TableHead>
+                  <TableHead>{t("colType")}</TableHead>
+                  <TableHead>{t("colCreated")}</TableHead>
+                  <TableHead className="w-[140px]">{t("colActions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {keys.map((key) => (
                   <TableRow key={key.id}>
-                    <TableCell className="font-medium">{key.name || "Unnamed"}</TableCell>
+                    <TableCell className="font-medium">{key.name || t("unnamed")}</TableCell>
                     <TableCell>
                       <code className="text-xs bg-muted px-1.5 py-0.5 rounded">{key.key_prefix}...</code>
                     </TableCell>
@@ -265,7 +268,7 @@ export function ApiKeysPage() {
                               <HugeiconsIcon icon={LockIcon} strokeWidth={2} className="size-4" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Disable key</TooltipContent>
+                          <TooltipContent>{t("disableKey")}</TooltipContent>
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger>
@@ -273,7 +276,7 @@ export function ApiKeysPage() {
                               <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="size-4" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Rotate key</TooltipContent>
+                          <TooltipContent>{t("rotateKey")}</TooltipContent>
                         </Tooltip>
                         <Tooltip>
                           <TooltipTrigger>
@@ -281,7 +284,7 @@ export function ApiKeysPage() {
                               <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} className="size-4 text-destructive" />
                             </Button>
                           </TooltipTrigger>
-                          <TooltipContent>Delete key</TooltipContent>
+                          <TooltipContent>{t("deleteKey")}</TooltipContent>
                         </Tooltip>
                       </div>
                     </TableCell>
@@ -296,15 +299,15 @@ export function ApiKeysPage() {
       <Dialog open={!!revealKey} onOpenChange={(o) => { if (!o) setRevealKey(null) }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>{revealKey?.rotated ? "Key Rotated" : "New Key"}</DialogTitle>
+            <DialogTitle>{revealKey?.rotated ? t("keyRotated") : t("newKey")}</DialogTitle>
             <DialogDescription>
-              Copy this key now — for security you won&apos;t be able to see it again.
-              {revealKey?.rotated ? " The old key is now revoked." : ""}
+              {t("revealDesc")}
+              {revealKey?.rotated ? t("oldKeyRevoked") : ""}
             </DialogDescription>
           </DialogHeader>
-          <KeyReveal plain={revealKey?.plain || ""} />
+          <KeyReveal plain={revealKey?.plain || ""} copiedLabel={t("copied")} />
           <DialogFooter>
-            <Button onClick={() => setRevealKey(null)}>Done</Button>
+            <Button onClick={() => setRevealKey(null)}>{t("done")}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -312,7 +315,7 @@ export function ApiKeysPage() {
   )
 }
 
-function KeyReveal({ plain }: { plain: string }) {
+function KeyReveal({ plain, copiedLabel }: { plain: string; copiedLabel: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="flex items-center gap-2 rounded-md bg-muted p-3">
@@ -323,7 +326,7 @@ function KeyReveal({ plain }: { plain: string }) {
         onClick={() => {
           navigator.clipboard?.writeText(plain)
           setCopied(true)
-          toast.success("Copied to clipboard")
+          toast.success(copiedLabel)
           setTimeout(() => setCopied(false), 2000)
         }}
       >

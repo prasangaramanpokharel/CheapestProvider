@@ -51,7 +51,7 @@ func (s *Server) NewRouter() http.Handler {
 	d := &core.Deps{
 		Store: s.Store, Registry: s.Registry, Tokens: s.Tokens, Config: s.Config,
 		Logger: s.Logger, DefaultProvider: s.DefaultProvider, Payments: s.Payments,
-		PublicBaseURL: s.PublicBaseURL, MarginTTL: s.MarginTTL,
+		PublicBaseURL: s.PublicBaseURL, FrontendBaseURL: s.Config.FrontendBaseURL, MarginTTL: s.MarginTTL,
 		Cache: s.Cache, CacheTTL: s.CacheTTL,
 	}
 

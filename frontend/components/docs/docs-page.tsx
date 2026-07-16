@@ -78,13 +78,30 @@ export function DocsPage() {
   -d '{"model":"claude-3-5-sonnet","max_tokens":64,
        "messages":[{"role":"user","content":"Hello"}]}'`
 
+  // Official @openai/codex CLI. It speaks the Responses API, so the provider
+  // must set wire_api = "responses" and base_url must include /v1.
+  const codexAuth = `{
+  "OPENAI_API_KEY": "sk-gw-your-gateway-key"
+}`
+
+  const codexConfig = `model_provider = "cheapestmodel"
+model = "gpt-5.5"
+model_reasoning_effort = "xhigh"
+disable_response_storage = true
+preferred_auth_method = "apikey"
+
+[model_providers.cheapestmodel]
+name = "cheapestmodel"
+base_url = "${ROOT}/v1"
+wire_api = "responses"`
+
   const codexEnv = `export OPENAI_BASE_URL="${ROOT}/v1"
 export OPENAI_API_KEY="sk-gw-your-gateway-key"`
 
   const codexCurl = `curl -X POST ${ROOT}/v1/chat/completions \\
   -H "Authorization: Bearer sk-gw-your-gateway-key" \\
   -H "content-type: application/json" \\
-  -d '{"model":"gpt-4o-mini",
+  -d '{"model":"gpt-5.5-mini",
        "messages":[{"role":"user","content":"Hello"}]}'`
 
   const steps = [
@@ -186,7 +203,36 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
           <TabsContent value="codex" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Codex / Cursor / OpenAI SDK</CardTitle>
+                <CardTitle className="text-base">Codex CLI (official @openai/codex)</CardTitle>
+                <CardDescription>
+                  Install with <code>npm i -g @openai/codex</code>, then point Codex at the gateway.
+                  It speaks the Responses API (<code>{ROOT}/v1/responses</code>).
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div>
+                  <p className="text-muted-foreground mb-1 text-xs font-medium">
+                    1. Add your key to <code>~/.codex/auth.json</code>
+                  </p>
+                  <CodeBlock code={codexAuth} label="auth.json" />
+                </div>
+                <div>
+                  <p className="text-muted-foreground mb-1 text-xs font-medium">
+                    2. Configure the provider in <code>~/.codex/config.toml</code>
+                  </p>
+                  <CodeBlock code={codexConfig} label="config.toml" />
+                </div>
+                <p className="text-muted-foreground text-xs">
+                  Run <code>codex</code> and it routes through the gateway. Set{" "}
+                  <code>model</code> to any catalog id (e.g. <code>gpt-5.5</code>,{" "}
+                  <code>gpt-5.5-mini</code>). <code>GET /v1/models</code> lists the catalog.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Cursor / OpenAI SDK</CardTitle>
                 <CardDescription>
                   OpenAI clients call <code>{ROOT}/v1/chat/completions</code>. Set these env vars
                   (note the <code>/v1</code> suffix on the base URL).

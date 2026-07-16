@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -11,6 +12,7 @@ import { listSettings, updateSettings } from "@/services/admin/settings"
 import { ApiError } from "@/services/http"
 
 export function AdminSettingsPage() {
+  const t = useTranslations("admin.settingsPage")
   const [settings, setSettings] = useState<Array<{ key: string; value: string; description: string }>>([])
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -36,7 +38,7 @@ export function AdminSettingsPage() {
       const data: Record<string, unknown> = {}
       settings.forEach(s => { data[s.key] = s.value })
       await updateSettings(token, data)
-      toast.success("Settings saved")
+      toast.success(t("saved"))
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -48,17 +50,17 @@ export function AdminSettingsPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Settings</h2>
-          <p className="text-sm text-muted-foreground">Platform configuration</p>
+          <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
         <Button onClick={handleSave} disabled={saving}>
-          {saving ? "Saving..." : "Save Changes"}
+          {saving ? t("saving") : t("save")}
         </Button>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Configuration</CardTitle>
+          <CardTitle className="text-lg">{t("configuration")}</CardTitle>
         </CardHeader>
         <CardContent>
           {loading ? (
@@ -71,7 +73,7 @@ export function AdminSettingsPage() {
               ))}
             </div>
           ) : settings.length === 0 ? (
-            <p className="text-sm text-muted-foreground text-center py-8">No settings available</p>
+            <p className="text-sm text-muted-foreground text-center py-8">{t("empty")}</p>
           ) : (
             <div className="space-y-6">
               {settings.map((s) => (

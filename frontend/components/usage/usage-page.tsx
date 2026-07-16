@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Tooltip,
@@ -19,6 +20,7 @@ import type { UsageSummary } from "@/services/types"
 import { getUsageSummary } from "@/services/usage/usage"
 
 export function UsagePage() {
+  const t = useTranslations("usage")
   const [data, setData] = useState<UsageSummary | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -45,20 +47,20 @@ export function UsagePage() {
   return (
     <div className="space-y-6">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Usage</h2>
-        <p className="text-sm text-muted-foreground">Your API usage summary</p>
+        <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               <span className="flex items-center gap-1">
-                Requests
+                {t("requests")}
                 <Tooltip>
                   <TooltipTrigger>
                     <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" /></span>
                   </TooltipTrigger>
-                  <TooltipContent>Total API requests made</TooltipContent>
+                  <TooltipContent>{t("requestsHint")}</TooltipContent>
                 </Tooltip>
               </span>
             </CardTitle>
@@ -72,12 +74,12 @@ export function UsagePage() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               <span className="flex items-center gap-1">
-                Prompt Tokens
+                {t("promptTokens")}
                 <Tooltip>
                   <TooltipTrigger>
                     <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" /></span>
                   </TooltipTrigger>
-                  <TooltipContent>Tokens in your requests</TooltipContent>
+                  <TooltipContent>{t("promptTokensHint")}</TooltipContent>
                 </Tooltip>
               </span>
             </CardTitle>
@@ -91,12 +93,12 @@ export function UsagePage() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               <span className="flex items-center gap-1">
-                Completion Tokens
+                {t("completionTokens")}
                 <Tooltip>
                   <TooltipTrigger>
                     <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" /></span>
                   </TooltipTrigger>
-                  <TooltipContent>Tokens in responses</TooltipContent>
+                  <TooltipContent>{t("completionTokensHint")}</TooltipContent>
                 </Tooltip>
               </span>
             </CardTitle>
@@ -110,12 +112,12 @@ export function UsagePage() {
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               <span className="flex items-center gap-1">
-                Total Tokens
+                {t("totalTokens")}
                 <Tooltip>
                   <TooltipTrigger>
                     <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" /></span>
                   </TooltipTrigger>
-                  <TooltipContent>Total tokens processed across all requests</TooltipContent>
+                  <TooltipContent>{t("totalTokensHint")}</TooltipContent>
                 </Tooltip>
               </span>
             </CardTitle>
@@ -129,11 +131,11 @@ export function UsagePage() {
       {data && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Credits Spent</CardTitle>
+            <CardTitle className="text-lg">{t("creditsSpent")}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-3xl font-bold">${data.credits_spent.toFixed(2)}</div>
-            <p className="text-xs text-muted-foreground mt-1">Total credits consumed across all models</p>
+            <p className="text-xs text-muted-foreground mt-1">{t("creditsSpentHint")}</p>
           </CardContent>
         </Card>
       )}

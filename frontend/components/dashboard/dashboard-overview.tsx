@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useEffect, useState } from "react"
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,6 +34,8 @@ interface DashboardOverviewProps {
 }
 
 export function DashboardOverview({ data: dataProp, loading: loadingProp }: DashboardOverviewProps) {
+  const t = useTranslations("dashboard")
+  const tc = useTranslations("common")
   const [fetched, setFetched] = useState<DashboardData | null>(null)
   const [selfLoading, setSelfLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
@@ -89,12 +92,12 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Overview</h2>
-          <p className="text-sm text-muted-foreground">Your usage, spend, and recent activity</p>
+          <h2 className="text-2xl font-bold tracking-tight">{t("overview")}</h2>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
         <Button variant="outline" size="sm" onClick={handleRefresh} disabled={refreshing}>
           <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className={`mr-2 size-4 ${refreshing ? "animate-spin" : ""}`} />
-          Refresh
+          {tc("refresh")}
         </Button>
       </div>
 
@@ -103,12 +106,12 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               <span className="flex items-center gap-1">
-                Wallet Balance
+                {t("walletBalance")}
                 <Tooltip>
                   <TooltipTrigger>
                     <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5 text-muted-foreground/60" /></span>
                   </TooltipTrigger>
-                  <TooltipContent>Current credit balance. 1 credit = 1 USD.</TooltipContent>
+                  <TooltipContent>{t("walletBalanceHint")}</TooltipContent>
                 </Tooltip>
               </span>
             </CardTitle>
@@ -117,20 +120,20 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
           <CardContent>
             <div className="text-2xl font-bold font-mono tabular-nums">${formatBalance(data?.wallet.balance)}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              Lifetime: ${formatBalance(data?.wallet.lifetime_earned)} earned
+              {t("lifetimeEarned", { amount: formatBalance(data?.wallet.lifetime_earned) })}
             </p>
           </CardContent>
         </Card>
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Total Requests</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">{t("totalRequests")}</CardTitle>
             <HugeiconsIcon icon={ChartBarLineIcon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatTokens(data?.usage.requests ?? 0)}</div>
             <p className="text-xs text-muted-foreground mt-1">
-              {formatTokens(data?.usage.total_tokens ?? 0)} tokens processed
+              {t("tokensProcessed", { tokens: formatTokens(data?.usage.total_tokens ?? 0) })}
             </p>
           </CardContent>
         </Card>
@@ -139,12 +142,12 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               <span className="flex items-center gap-1">
-                Active API Keys
+                {t("activeApiKeys")}
                 <Tooltip>
                   <TooltipTrigger>
                     <span className="cursor-help"><HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5 text-muted-foreground/60" /></span>
                   </TooltipTrigger>
-                  <TooltipContent>API keys currently enabled for use</TooltipContent>
+                  <TooltipContent>{t("activeApiKeysHint")}</TooltipContent>
                 </Tooltip>
               </span>
             </CardTitle>
@@ -157,7 +160,7 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
 
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
-            <CardTitle className="text-sm font-medium text-muted-foreground">Credits Spent</CardTitle>
+            <CardTitle className="text-sm font-medium text-muted-foreground">{t("creditsSpent")}</CardTitle>
             <HugeiconsIcon icon={Database01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
@@ -168,17 +171,17 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
 
       <div className="grid gap-4 sm:grid-cols-3">
         <MiniStat
-          label="Avg Latency"
+          label={t("avgLatency")}
           value={data?.usage.avg_latency_ms ? formatLatency(data.usage.avg_latency_ms) : "—"}
           icon={Clock01Icon}
         />
         <MiniStat
-          label="Success Rate"
+          label={t("successRate")}
           value={successRate(data)}
           icon={ChartBarLineIcon}
         />
         <MiniStat
-          label="Cache Reads"
+          label={t("cacheReads")}
           value={formatTokens(data?.usage.cache_read_tokens ?? 0)}
           icon={Database01Icon}
         />
@@ -187,7 +190,7 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
       {data?.top_models && data.top_models.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Top Models</CardTitle>
+            <CardTitle className="text-lg">{t("topModels")}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -195,11 +198,11 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
                 <div key={m.model} className="flex items-center justify-between">
                   <div>
                     <p className="font-medium text-sm">{m.model}</p>
-                    <p className="text-xs text-muted-foreground">{m.requests} requests</p>
+                    <p className="text-xs text-muted-foreground">{t("requests", { count: m.requests })}</p>
                   </div>
                   <div className="text-right">
                     <p className="text-sm font-medium font-mono tabular-nums">${formatCost(m.credits)}</p>
-                    <p className="text-xs text-muted-foreground">{formatTokens(m.tokens)} tokens</p>
+                    <p className="text-xs text-muted-foreground">{t("tokens", { tokens: formatTokens(m.tokens) })}</p>
                   </div>
                 </div>
               ))}
@@ -211,7 +214,7 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
       {data?.recent_requests && data.recent_requests.length > 0 && (
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Recent Requests</CardTitle>
+            <CardTitle className="text-lg">{t("recentRequests")}</CardTitle>
           </CardHeader>
           <CardContent>
             <div className="space-y-3">
@@ -224,7 +227,7 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
                     <div>
                       <p className="text-sm">{r.model}</p>
                       <p className="text-xs text-muted-foreground">
-                        {formatTokens(r.total_tokens)} tokens
+                        {t("tokens", { tokens: formatTokens(r.total_tokens) })}
                         {r.latency_ms ? ` · ${formatLatency(r.latency_ms)}` : ""}
                         {` · ${formatTime(r.created_at)}`}
                       </p>
@@ -242,8 +245,8 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
         <Card>
           <CardContent className="flex flex-col items-center justify-center py-12 text-center">
             <HugeiconsIcon icon={Database01Icon} strokeWidth={1} className="size-12 text-muted-foreground/30 mb-4" />
-            <p className="text-lg font-medium text-muted-foreground">No activity yet</p>
-            <p className="text-sm text-muted-foreground/60 mt-1">Make your first API request to see data here</p>
+            <p className="text-lg font-medium text-muted-foreground">{t("noActivity")}</p>
+            <p className="text-sm text-muted-foreground/60 mt-1">{t("noActivityHint")}</p>
           </CardContent>
         </Card>
       )}

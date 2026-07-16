@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
+import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -37,6 +38,8 @@ import { createTicket, listTickets } from "@/services/support/tickets"
 import { ApiError } from "@/services/http"
 
 export function SupportPage() {
+  const t = useTranslations("support")
+  const tc = useTranslations("common")
   const [tickets, setTickets] = useState<Ticket[]>([])
   const [loading, setLoading] = useState(true)
   const [subject, setSubject] = useState("")
@@ -59,7 +62,7 @@ export function SupportPage() {
     setCreating(true)
     try {
       await createTicket(token, subject, message)
-      toast.success("Ticket created")
+      toast.success(t("ticketCreated"))
       const res = await listTickets(token)
       setTickets(res.data)
       setOpen(false)
@@ -83,33 +86,33 @@ export function SupportPage() {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h2 className="text-2xl font-bold tracking-tight">Support</h2>
-          <p className="text-sm text-muted-foreground">Create and manage support tickets</p>
+          <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
         <Dialog open={open} onOpenChange={setOpen}>
           <DialogTrigger render={<Button />}>
             <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
-            New Ticket
+            {t("newTicket")}
           </DialogTrigger>
           <DialogContent>
             <DialogHeader>
-              <DialogTitle>Create Ticket</DialogTitle>
-              <DialogDescription>Describe your issue and our team will get back to you.</DialogDescription>
+              <DialogTitle>{t("createTicket")}</DialogTitle>
+              <DialogDescription>{t("createTicketDesc")}</DialogDescription>
             </DialogHeader>
             <div className="space-y-4 py-4">
               <div className="space-y-2">
-                <label className="text-sm font-medium">Subject</label>
-                <Input placeholder="Brief description" value={subject} onChange={(e) => setSubject(e.target.value)} />
+                <label className="text-sm font-medium">{t("subject")}</label>
+                <Input placeholder={t("subjectPlaceholder")} value={subject} onChange={(e) => setSubject(e.target.value)} />
               </div>
               <div className="space-y-2">
-                <label className="text-sm font-medium">Message</label>
-                <Textarea placeholder="Describe your issue in detail" value={message} onChange={(e) => setMessage(e.target.value)} rows={4} />
+                <label className="text-sm font-medium">{t("message")}</label>
+                <Textarea placeholder={t("messagePlaceholder")} value={message} onChange={(e) => setMessage(e.target.value)} rows={4} />
               </div>
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+              <Button variant="outline" onClick={() => setOpen(false)}>{tc("cancel")}</Button>
               <Button onClick={handleCreate} disabled={creating || !subject || !message}>
-                {creating ? "Submitting..." : "Submit"}
+                {creating ? t("submitting") : t("submit")}
               </Button>
             </DialogFooter>
           </DialogContent>
@@ -118,7 +121,7 @@ export function SupportPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Your Tickets</CardTitle>
+          <CardTitle className="text-lg">{t("yourTickets")}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (
@@ -128,18 +131,18 @@ export function SupportPage() {
           ) : tickets.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <HugeiconsIcon icon={HeadsetIcon} strokeWidth={1} className="size-12 text-muted-foreground/30 mb-4" />
-              <p className="text-lg font-medium text-muted-foreground">No tickets</p>
-              <p className="text-sm text-muted-foreground/60 mt-1">Create a ticket if you need help</p>
+              <p className="text-lg font-medium text-muted-foreground">{t("noTickets")}</p>
+              <p className="text-sm text-muted-foreground/60 mt-1">{t("noTicketsHint")}</p>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Subject</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Messages</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Updated</TableHead>
+                  <TableHead>{t("colSubject")}</TableHead>
+                  <TableHead>{t("colStatus")}</TableHead>
+                  <TableHead>{t("colMessages")}</TableHead>
+                  <TableHead>{t("colCreated")}</TableHead>
+                  <TableHead>{t("colUpdated")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>

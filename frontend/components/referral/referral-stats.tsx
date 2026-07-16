@@ -1,3 +1,4 @@
+import { useTranslations } from "next-intl"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { Coins01Icon, GiftIcon, UserGroupIcon } from "@hugeicons/core-free-icons"
 
@@ -11,23 +12,24 @@ import {
 import type { ReferralOverview } from "@/services/referrals/referrals"
 
 export function ReferralStats({ data }: { data: ReferralOverview }) {
+  const t = useTranslations("referral")
   const stats = [
     {
-      label: "Credits earned",
+      label: t("creditsEarned"),
       value: `$${data.credits_earned.toFixed(2)}`,
-      hint: "Lifetime",
+      hint: t("lifetime"),
       icon: Coins01Icon,
     },
     {
-      label: "Pending unlock",
+      label: t("pendingUnlock"),
       value: `$${(data.pending * data.reward_each).toFixed(2)}`,
-      hint: "Released on their first top-up",
+      hint: t("pendingHint"),
       icon: GiftIcon,
     },
     {
-      label: "Friends signed up",
+      label: t("friendsSignedUp"),
       value: String(data.friends_signed_up),
-      hint: `$${data.reward_each} each`,
+      hint: t("rewardEach", { reward: data.reward_each }),
       icon: UserGroupIcon,
     },
   ]

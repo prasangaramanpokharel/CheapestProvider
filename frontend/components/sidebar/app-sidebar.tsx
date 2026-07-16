@@ -4,8 +4,7 @@ import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter, usePathname } from "next/navigation"
-import { createAvatar } from "@dicebear/core"
-import { adventurer } from "@dicebear/collection"
+import { useTranslations } from "next-intl"
 import { clearTokens, getToken } from "@/services/token"
 import { me } from "@/services/auth/auth"
 import {
@@ -41,9 +40,9 @@ import {
   Logout03Icon,
   Settings01Icon,
   File01Icon,
-
 } from "@hugeicons/core-free-icons"
 import type { User } from "@/services/types"
+import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
 
 interface NavItem {
   title: string
@@ -53,27 +52,27 @@ interface NavItem {
 
 const groups: { label: string; items: NavItem[] }[] = [
   {
-    label: "Main",
+    label: "main",
     items: [
-      { title: "Dashboard", url: "/", icon: Home09Icon },
-      { title: "API Keys", url: "/api-keys", icon: ApiIcon },
-      { title: "Usage", url: "/usage", icon: ChartBarLineIcon },
-      { title: "Logs", url: "/logs", icon: File01Icon },
-      { title: "Support", url: "/support", icon: HeadsetIcon },
+      { title: "dashboard", url: "/", icon: Home09Icon },
+      { title: "apiKeys", url: "/api-keys", icon: ApiIcon },
+      { title: "usage", url: "/usage", icon: ChartBarLineIcon },
+      { title: "logs", url: "/logs", icon: File01Icon },
+      { title: "support", url: "/support", icon: HeadsetIcon },
     ],
   },
   {
-    label: "Finance",
+    label: "finance",
     items: [
-      { title: "Wallet", url: "/wallet", icon: Wallet02Icon },
-      { title: "Billing", url: "/billing", icon: CreditCardIcon },
+      { title: "wallet", url: "/wallet", icon: Wallet02Icon },
+      { title: "billing", url: "/billing", icon: CreditCardIcon },
     ],
   },
   {
-    label: "Resources",
+    label: "resources",
     items: [
-      { title: "Docs", url: "/docs", icon: BookOpen01Icon },
-      { title: "Affiliate", url: "/refer", icon: UserMultipleIcon },
+      { title: "docs", url: "/docs", icon: BookOpen01Icon },
+      { title: "affiliate", url: "/refer", icon: UserMultipleIcon },
     ],
   },
 ]
@@ -81,16 +80,19 @@ const groups: { label: string; items: NavItem[] }[] = [
 export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter()
   const pathname = usePathname()
+  const t = useTranslations()
   const [user, setUser] = useState<User | null>(null)
 
   useEffect(() => {
     const token = getToken()
     if (!token) return
-    me(token).then(setUser).catch(() => {})
+    me(token)
+      .then(setUser)
+      .catch(() => {})
   }, [])
 
-  const avatarSvg = user?.email
-    ? createAvatar(adventurer, { seed: user.email }).toString()
+  const avatar = user?.email
+    ? `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(user.email)}`
     : null
 
   function handleLogout() {
@@ -106,16 +108,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
             <SidebarMenuButton size="lg" render={<Link href="/" />}>
               <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10">
                 <Image
-                  src="/images/logo/logo.png"
+                  src="/images/sidebar/1.png"
                   alt="CheapestModel"
                   width={32}
                   height={32}
-                  className="size-full scale-150 object-cover"
+                  className="size-full object-contain"
                 />
               </div>
               <div className="flex flex-col gap-0.5 leading-none">
-                <span className="font-medium">CheapestModel</span>
-                <span className="text-xs">v1.0.0</span>
+                <span className="font-medium">{t("common.appName")}</span>
+                <span className="text-xs">{t("sidebar.version")}</span>
               </div>
             </SidebarMenuButton>
           </SidebarMenuItem>
@@ -124,7 +126,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarContent>
         {groups.map((group) => (
           <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{group.label}</SidebarGroupLabel>
+            <SidebarGroupLabel>{t(`sidebar.${group.label}`)}</SidebarGroupLabel>
             <SidebarGroupContent>
               <SidebarMenu>
                 {group.items.map((item) => (
@@ -132,10 +134,14 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <SidebarMenuButton
                       isActive={pathname === item.url}
                       render={<Link href={item.url} />}
-                      tooltip={item.title}
+                      tooltip={t(`nav.${item.title}`)}
                     >
-                      <HugeiconsIcon icon={item.icon} strokeWidth={1.5} className="size-4" />
-                      <span>{item.title}</span>
+                      <HugeiconsIcon
+                        icon={item.icon}
+                        strokeWidth={1.5}
+                        className="size-4"
+                      />
+                      <span>{t(`nav.${item.title}`)}</span>
                     </SidebarMenuButton>
                   </SidebarMenuItem>
                 ))}
@@ -149,34 +155,46 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
-              <DropdownMenuTrigger render={<SidebarMenuButton tooltip="Account" />}>
-                <div className="flex items-center gap-3 w-full">
-                  {avatarSvg ? (
-                    <div
-                      className="size-8 rounded-full overflow-hidden shrink-0"
-                      dangerouslySetInnerHTML={{ __html: avatarSvg }}
+              <DropdownMenuTrigger
+                render={<SidebarMenuButton tooltip={t("nav.account")} />}
+              >
+                <div className="flex w-full items-center gap-3">
+                  {avatar ? (
+                    <img
+                      src={avatar}
+                      alt=""
+                      className="size-8 shrink-0 rounded-full"
                     />
                   ) : (
-                    <div className="size-8 rounded-full bg-muted shrink-0" />
+                    <div className="size-8 shrink-0 rounded-full bg-muted" />
                   )}
-                  <div className="flex flex-col items-start text-left min-w-0">
-                    <span className="text-sm font-medium truncate w-full">
-                      {user?.name || user?.email || "User"}
+                  <div className="flex min-w-0 flex-col items-start text-left">
+                    <span className="w-full truncate text-sm font-medium">
+                      {user?.name || user?.email || t("common.name")}
                     </span>
-                    <span className="text-xs text-muted-foreground truncate w-full">
+                    <span className="w-full truncate text-xs text-muted-foreground">
                       {user?.email || ""}
                     </span>
                   </div>
                 </div>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="start" className="w-56">
+                <LanguageMenuSection />
                 <DropdownMenuItem render={<Link href="/profile" />}>
-                  <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} className="size-4" />
-                  Profile
+                  <HugeiconsIcon
+                    icon={Settings01Icon}
+                    strokeWidth={2}
+                    className="size-4"
+                  />
+                  {t("nav.profile")}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={handleLogout}>
-                  <HugeiconsIcon icon={Logout03Icon} strokeWidth={2} className="size-4" />
-                  Logout
+                  <HugeiconsIcon
+                    icon={Logout03Icon}
+                    strokeWidth={2}
+                    className="size-4"
+                  />
+                  {t("nav.logout")}
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
