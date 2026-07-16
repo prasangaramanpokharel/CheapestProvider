@@ -9,7 +9,7 @@ links related skills with `[[name]]`.
 | Skill | When to read |
 |---|---|
 | [architecture](architecture/skill.md) | Any cross-cutting change; orientation |
-| [go](go/skill.md) | Writing Go; style, errors, HTTP mux, build/verify |
+| [go](go/skill.md) | Writing Go; style, errors, HTTP mux, build/verify. Also see community skills in `.agents/skills/`: [[golang-concurrency]], [[golang-performance]], [[golang-code-style]], [[golang-security]], [[golang-error-handling]] |
 | [api](api/skill.md) | Adding/changing `/api/v1` endpoints |
 | [auth](auth/skill.md) | JWT, passwords, API keys |
 | [billing](billing/skill.md) | Wallets, ledger, pricing, usage |

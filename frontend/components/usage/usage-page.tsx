@@ -10,28 +10,30 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Progress, ProgressValue } from "@/components/ui/progress"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ChartBarLineIcon,
   Database01Icon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import type { UsageSummary } from "@/services/types"
-import { getUsageSummary } from "@/services/usage/usage"
+import type { UsageLimits, UsageSummary } from "@/services/types"
+import { getUsageLimits, getUsageSummary } from "@/services/usage/usage"
 
 export function UsagePage() {
   const t = useTranslations("usage")
   const [data, setData] = useState<UsageSummary | null>(null)
+  const [limits, setLimits] = useState<UsageLimits | null>(null)
   const [loading, setLoading] = useState(true)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
   React.useEffect(() => {
     if (!token) { setLoading(false); return }
-    getUsageSummary(token)
-      .then(setData)
-      .catch(() => {})
-      .finally(() => setLoading(false))
+    Promise.all([
+      getUsageSummary(token).then(setData).catch(() => {}),
+      getUsageLimits(token).then(setLimits).catch(() => {}),
+    ]).finally(() => setLoading(false))
   }, [token])
 
   if (loading) {
@@ -136,6 +138,41 @@ export function UsagePage() {
           <CardContent>
             <div className="text-3xl font-bold">${data.credits_spent.toFixed(2)}</div>
             <p className="text-xs text-muted-foreground mt-1">{t("creditsSpentHint")}</p>
+          </CardContent>
+        </Card>
+      )}
+      {limits && limits.windows.some((wnd) => wnd.limit_usd > 0) && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t("limitsTitle")}</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              {t("limitsSubtitle", { plan: limits.plan })}
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {limits.windows.map((wnd) => {
+              const unlimited = wnd.limit_usd <= 0
+              const pct = unlimited
+                ? 0
+                : Math.min(100, Math.round((wnd.spent_usd / wnd.limit_usd) * 100))
+              return (
+                <div key={wnd.window} className="space-y-1.5">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="font-medium">{t(`window.${wnd.window}`)}</span>
+                    <span className="text-muted-foreground tabular-nums">
+                      {unlimited
+                        ? t("unlimited")
+                        : `$${wnd.spent_usd.toFixed(2)} / $${wnd.limit_usd.toFixed(2)}`}
+                    </span>
+                  </div>
+                  {!unlimited && (
+                    <Progress value={pct}>
+                      <ProgressValue />
+                    </Progress>
+                  )}
+                </div>
+              )
+            })}
           </CardContent>
         </Card>
       )}

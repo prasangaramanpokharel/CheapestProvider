@@ -48,3 +48,10 @@ type Provider interface {
 	// IsPaid reports whether a provider status means funds were received.
 	IsPaid(status string) bool
 }
+
+// Verifier is implemented by gateways that confirm payment by server-side
+// lookup (Khalti) instead of a signed webhook (OxaPay). ref is the gateway's
+// tracking id (Khalti's pidx).
+type Verifier interface {
+	Lookup(ctx context.Context, ref string) (WebhookEvent, error)
+}

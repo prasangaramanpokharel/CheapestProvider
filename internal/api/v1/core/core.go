@@ -35,7 +35,8 @@ type Deps struct {
 	Config          config.Config
 	Logger          *slog.Logger
 	DefaultProvider string
-	Payments        payment.Provider
+	Payments        payment.Provider            // default gateway (OxaPay); may be nil if unconfigured
+	PaymentProviders map[string]payment.Provider // all configured gateways, keyed by slug
 	PublicBaseURL   string
 	FrontendBaseURL string
 	MarginTTL       time.Duration // margin cache TTL; 0 = 30s, negative = no cache
@@ -53,6 +54,15 @@ func (d *Deps) ResponseCacheTTL() time.Duration {
 		return 5 * time.Minute
 	}
 	return d.CacheTTL
+}
+
+// PaymentBySlug returns the configured gateway for slug, falling back to the
+// default Payments provider when the map is empty or the slug is unknown.
+func (d *Deps) PaymentBySlug(slug string) payment.Provider {
+	if p, ok := d.PaymentProviders[slug]; ok {
+		return p
+	}
+	return nil
 }
 
 // Margin returns the platform margin multiplier, cached for MarginTTL.

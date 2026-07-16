@@ -51,6 +51,17 @@ type Datastore interface {
 	// Pricing
 	GetMarginMultiplier(ctx context.Context) (float64, error)
 
+	// Plans / subscriptions + spend-window rate limiting
+	ListPlans(ctx context.Context, activeOnly bool) ([]models.Plan, error)
+	GetPlan(ctx context.Context, id string) (models.Plan, error)
+	GetPlanByName(ctx context.Context, name string) (models.Plan, error)
+	CreatePlan(ctx context.Context, p store.PlanParams) (models.Plan, error)
+	UpdatePlan(ctx context.Context, id string, p store.PlanParams) (models.Plan, error)
+	DeletePlan(ctx context.Context, id string) error
+	EnrollUser(ctx context.Context, userID, planID string) (models.PlanEnrollment, error)
+	GetActiveEnrollment(ctx context.Context, userID string) (models.PlanEnrollment, error)
+	WindowSpendUSD(ctx context.Context, userID string, window time.Duration) (float64, error)
+
 	// RBAC
 	HasRole(ctx context.Context, userID, slug string) (bool, error)
 	UserRoles(ctx context.Context, userID string) ([]string, error)
@@ -80,6 +91,7 @@ type Datastore interface {
 
 	// Payments
 	GetUSDToCreditRate(ctx context.Context) (float64, error)
+	GetUSDToNPR(ctx context.Context) (float64, error)
 	CreatePayment(ctx context.Context, p store.CreatePaymentParams) (models.Payment, error)
 	SetPaymentExternalID(ctx context.Context, id, externalID string) error
 	GetPaymentByID(ctx context.Context, id string) (models.Payment, error)

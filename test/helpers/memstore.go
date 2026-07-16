@@ -41,6 +41,9 @@ type MemStore struct {
 	referrals  map[string]referral // referredUserID -> referral
 	refReward  float64             // referral_reward_credits
 
+	plans       map[string]models.Plan           // id -> plan
+	enrollments map[string]models.PlanEnrollment // id -> enrollment
+
 	// Fault injection.
 	FailPing bool  // Ping returns an error
 	ForceErr error // if set, most methods return it
@@ -71,6 +74,8 @@ func NewMemStore() *MemStore {
 		tickets:    map[string]models.Ticket{},
 		codeToUser: map[string]string{},
 		referrals:  map[string]referral{},
+		plans:       map[string]models.Plan{},
+		enrollments: map[string]models.PlanEnrollment{},
 		margin:     1.0,
 		rate:       1.0,
 		refReward:  5.0,
@@ -856,6 +861,14 @@ func (m *MemStore) GetUSDToCreditRate(ctx context.Context) (float64, error) {
 	return m.rate, nil
 }
 
+// GetUSDToNPR returns a fixed test rate (Nepali rupees per USD).
+func (m *MemStore) GetUSDToNPR(ctx context.Context) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	return 152, nil
+}
+
 func (m *MemStore) CreatePayment(ctx context.Context, p store.CreatePaymentParams) (models.Payment, error) {
 	if err := m.guard(ctx); err != nil {
 		return models.Payment{}, err
@@ -1243,4 +1256,182 @@ func (m *MemStore) LedgerCount() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	return len(m.ledger)
+}
+
+// ---- Plans / subscriptions ----
+
+// SeedPlan inserts a plan directly (test helper).
+func (m *MemStore) SeedPlan(p models.Plan) models.Plan {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if p.ID == "" {
+		p.ID = m.id("plan")
+	}
+	if p.Status == "" {
+		p.Status = "active"
+	}
+	m.plans[p.ID] = p
+	return p
+}
+
+func (m *MemStore) ListPlans(ctx context.Context, activeOnly bool) ([]models.Plan, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]models.Plan, 0, len(m.plans))
+	for _, p := range m.plans {
+		if activeOnly && p.Status != "active" {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func (m *MemStore) GetPlan(ctx context.Context, id string) (models.Plan, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Plan{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.plans[id]
+	if !ok {
+		return models.Plan{}, store.ErrNotFound
+	}
+	return p, nil
+}
+
+func (m *MemStore) GetPlanByName(ctx context.Context, name string) (models.Plan, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Plan{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, p := range m.plans {
+		if p.Name == name {
+			return p, nil
+		}
+	}
+	return models.Plan{}, store.ErrNotFound
+}
+
+func (m *MemStore) CreatePlan(ctx context.Context, p store.PlanParams) (models.Plan, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Plan{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, ex := range m.plans {
+		if ex.Name == p.Name {
+			return models.Plan{}, store.ErrDuplicate
+		}
+	}
+	status := p.Status
+	if status == "" {
+		status = "active"
+	}
+	now := time.Now()
+	plan := models.Plan{
+		ID: m.id("plan"), Name: p.Name, Price: p.Price, DurationDays: p.DurationDays,
+		Description: p.Description, Limit5hUSD: p.Limit5hUSD, Limit7dUSD: p.Limit7dUSD,
+		Status: status, CreatedAt: now, UpdatedAt: now,
+	}
+	m.plans[plan.ID] = plan
+	return plan, nil
+}
+
+func (m *MemStore) UpdatePlan(ctx context.Context, id string, p store.PlanParams) (models.Plan, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.Plan{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	plan, ok := m.plans[id]
+	if !ok {
+		return models.Plan{}, store.ErrNotFound
+	}
+	plan.Name, plan.Price, plan.DurationDays = p.Name, p.Price, p.DurationDays
+	plan.Description, plan.Limit5hUSD, plan.Limit7dUSD = p.Description, p.Limit5hUSD, p.Limit7dUSD
+	if p.Status != "" {
+		plan.Status = p.Status
+	}
+	plan.UpdatedAt = time.Now()
+	m.plans[id] = plan
+	return plan, nil
+}
+
+func (m *MemStore) DeletePlan(ctx context.Context, id string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.plans[id]; !ok {
+		return store.ErrNotFound
+	}
+	delete(m.plans, id)
+	return nil
+}
+
+func (m *MemStore) EnrollUser(ctx context.Context, userID, planID string) (models.PlanEnrollment, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.PlanEnrollment{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	plan, ok := m.plans[planID]
+	if !ok || plan.Status != "active" {
+		return models.PlanEnrollment{}, store.ErrNotFound
+	}
+	for id, e := range m.enrollments {
+		if e.UserID == userID && e.Status == "active" {
+			e.Status = "cancelled"
+			m.enrollments[id] = e
+		}
+	}
+	now := time.Now()
+	e := models.PlanEnrollment{
+		ID: m.id("enroll"), UserID: userID, PlanID: planID,
+		StartedAt: now, ExpiryDate: now.Add(time.Duration(plan.DurationDays) * 24 * time.Hour),
+		Status: "active", CreatedAt: now, UpdatedAt: now,
+	}
+	m.enrollments[e.ID] = e
+	return e, nil
+}
+
+func (m *MemStore) GetActiveEnrollment(ctx context.Context, userID string) (models.PlanEnrollment, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.PlanEnrollment{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	for _, e := range m.enrollments {
+		if e.UserID == userID && e.Status == "active" && e.ExpiryDate.After(now) {
+			plan := m.plans[e.PlanID]
+			e.Plan = &plan
+			return e, nil
+		}
+	}
+	return models.PlanEnrollment{}, store.ErrNotFound
+}
+
+// WindowSpendUSD sums recorded usage charges for a user. The in-memory store
+// does not timestamp usage rows, so the window is not applied; tests seed only
+// the rows relevant to the window under test.
+func (m *MemStore) WindowSpendUSD(ctx context.Context, userID string, window time.Duration) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var spent float64
+	for _, p := range m.usage {
+		if p.UserID == userID {
+			spent += p.CreditsCharged
+		}
+	}
+	return spent, nil
 }

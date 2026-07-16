@@ -22,3 +22,15 @@ func (h Handlers) Summary(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, summary)
 }
+
+// Limits reports the caller's spend in the 5-hour and 7-day windows against
+// their active plan's caps.
+func (h Handlers) Limits(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.UserID(r.Context())
+	limits, err := h.UsageLimits(r.Context(), userID)
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, limits)
+}

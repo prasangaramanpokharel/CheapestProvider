@@ -16,11 +16,14 @@ export function formatUsd(v: number | null | undefined): string {
   return (v ?? 0).toFixed(2)
 }
 
-// formatCost picks precision by magnitude: sub-cent values show 8 decimals,
-// larger totals show 2 — keeps both micro-costs and big balances readable.
+// formatCost picks precision by magnitude: sub-cent values show up to 8 decimals
+// with trailing zeros trimmed (0.0009, not 0.00090000) so micro-costs stay
+// compact and don't wrap; larger totals show a steady 2 decimals.
 export function formatCost(v: number | null | undefined): string {
   const n = v ?? 0
-  if (n !== 0 && Math.abs(n) < 0.01) return n.toFixed(8)
+  if (n !== 0 && Math.abs(n) < 0.01) {
+    return n.toFixed(8).replace(/(\.\d*?)0+$/, "$1").replace(/\.$/, "")
+  }
   return n.toFixed(2)
 }
 

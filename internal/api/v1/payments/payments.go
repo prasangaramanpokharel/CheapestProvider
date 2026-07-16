@@ -2,6 +2,7 @@
 package payments
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"strings"
@@ -29,14 +30,27 @@ func (h Handlers) frontendURL() string {
 }
 
 type createRequest struct {
-	Amount float64 `json:"amount"` // USD
+	Amount float64 `json:"amount"`           // USD
+	Method string  `json:"method,omitempty"` // "oxapay" (default) | "khalti"
+}
+
+// provider resolves the gateway for a method slug, falling back to the default
+// Payments provider. Returns nil if nothing is configured for that method.
+func (h Handlers) provider(method string) payment.Provider {
+	if method == "" {
+		return h.Payments
+	}
+	if p := h.PaymentBySlug(method); p != nil {
+		return p
+	}
+	// Back-compat: the default provider may be registered without a map entry.
+	if h.Payments != nil && h.Payments.Name() == method {
+		return h.Payments
+	}
+	return nil
 }
 
 func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
-	if h.Payments == nil {
-		httpx.WriteError(w, http.StatusServiceUnavailable, "payments_unavailable", "no payment provider configured")
-		return
-	}
 	userID := middleware.UserID(r.Context())
 
 	var req createRequest
@@ -45,23 +59,42 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	prov := h.provider(req.Method)
+	if prov == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "payments_unavailable", "payment method not configured")
+		return
+	}
+
 	rate, err := h.Store.GetUSDToCreditRate(r.Context())
 	if err != nil || rate <= 0 {
 		rate = 1.0
 	}
 
+	// Khalti is priced in NPR; OxaPay (and default) in USD. Credits always
+	// derive from the USD amount so top-up value is provider-independent.
+	currency := "USD"
+	invoiceAmount := req.Amount
+	if prov.Name() == "khalti" {
+		npr, nerr := h.Store.GetUSDToNPR(r.Context())
+		if nerr != nil || npr <= 0 {
+			npr = 152
+		}
+		currency = "NPR"
+		invoiceAmount = req.Amount * npr
+	}
+
 	pm, err := h.Store.CreatePayment(r.Context(), store.CreatePaymentParams{
-		UserID: userID, ProviderSlug: h.Payments.Name(), Amount: req.Amount,
-		Currency: "USD", CreditsAwarded: req.Amount * rate, ExchangeRate: rate,
+		UserID: userID, ProviderSlug: prov.Name(), Amount: invoiceAmount,
+		Currency: currency, CreditsAwarded: req.Amount * rate, ExchangeRate: rate,
 	})
 	if err != nil {
 		core.WriteStoreError(w, err)
 		return
 	}
 
-	inv, err := h.Payments.CreateInvoice(r.Context(), payment.InvoiceRequest{
-		AmountUSD:   req.Amount,
-		Currency:    "USD",
+	inv, err := prov.CreateInvoice(r.Context(), payment.InvoiceRequest{
+		AmountUSD:   invoiceAmount,
+		Currency:    currency,
 		OrderID:     pm.ID,
 		Description: "Credit top-up",
 		CallbackURL: h.PublicBaseURL + "/api/v1/payments/webhook",
@@ -102,6 +135,80 @@ func (h Handlers) Get(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, pm)
 }
 
+// Verify confirms a payment by server-side lookup (Khalti has no signed
+// webhook). Owner-checked; idempotent — settling twice credits once.
+func (h Handlers) Verify(w http.ResponseWriter, r *http.Request) {
+	userID := middleware.UserID(r.Context())
+	pm, err := h.Store.GetUserPayment(r.Context(), userID, r.PathValue("id"))
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+
+	prov := h.provider(pm.Provider)
+	if prov == nil {
+		httpx.WriteError(w, http.StatusServiceUnavailable, "payments_unavailable", "payment method not configured")
+		return
+	}
+	verifier, ok := prov.(payment.Verifier)
+	if !ok {
+		// No lookup capability (e.g. OxaPay settles via webhook): return as-is.
+		httpx.WriteJSON(w, http.StatusOK, pm)
+		return
+	}
+	if pm.ExternalPaymentID == nil || *pm.ExternalPaymentID == "" {
+		httpx.WriteError(w, http.StatusConflict, "no_reference", "payment has no gateway reference yet")
+		return
+	}
+
+	event, err := verifier.Lookup(r.Context(), *pm.ExternalPaymentID)
+	if err != nil {
+		h.Logger.Warn("payment lookup failed", "error", err, "payment", pm.ID)
+		httpx.WriteError(w, http.StatusBadGateway, "provider_error", "could not verify payment")
+		return
+	}
+	if err := h.settle(r.Context(), pm.ID, pm.UserID, event, prov); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not settle payment")
+		return
+	}
+
+	updated, err := h.Store.GetUserPayment(r.Context(), userID, pm.ID)
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, updated)
+}
+
+// settle records a payment event idempotently and, when the status means paid,
+// credits the wallet once and releases the referral bonus. Shared by the
+// webhook (OxaPay) and lookup (Khalti) paths.
+func (h Handlers) settle(ctx context.Context, paymentID, payUserID string, event payment.WebhookEvent, prov payment.Provider) error {
+	eventKey := strings.ToLower(event.Status)
+	inserted, err := h.Store.RecordPaymentEvent(ctx, paymentID, eventKey, "payment."+eventKey, event.Raw)
+	if err != nil {
+		return err
+	}
+	if !inserted || !prov.IsPaid(event.Status) {
+		return nil
+	}
+	credited, err := h.Store.SettlePayment(ctx, paymentID)
+	if err != nil {
+		return err
+	}
+	// First successful top-up releases the referral bonus to both sides.
+	if credited {
+		reward, rerr := h.Store.GetReferralReward(ctx)
+		if rerr != nil || reward <= 0 {
+			reward = 5
+		}
+		if _, err := h.Store.RewardReferralOnFirstTopUp(ctx, payUserID, reward); err != nil {
+			h.Logger.Warn("referral reward failed", "error", err, "user", payUserID)
+		}
+	}
+	return nil
+}
+
 // Webhook processes an OxaPay IPN. Public, but HMAC-verified.
 // Must return 200 with body "OK" so the gateway stops retrying.
 func (h Handlers) Webhook(w http.ResponseWriter, r *http.Request) {
@@ -133,29 +240,9 @@ func (h Handlers) Webhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Idempotency: record this (payment, status) event exactly once.
-	eventKey := strings.ToLower(event.Status)
-	inserted, err := h.Store.RecordPaymentEvent(r.Context(), pm.ID, eventKey, "payment."+eventKey, event.Raw)
-	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not record event")
+	if err := h.settle(r.Context(), pm.ID, pm.UserID, event, h.Payments); err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not process webhook")
 		return
-	}
-	if inserted && h.Payments.IsPaid(event.Status) {
-		credited, err := h.Store.SettlePayment(r.Context(), pm.ID)
-		if err != nil {
-			httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not settle payment")
-			return
-		}
-		// First successful top-up releases the referral bonus to both sides.
-		if credited {
-			reward, rerr := h.Store.GetReferralReward(r.Context())
-			if rerr != nil || reward <= 0 {
-				reward = 5
-			}
-			if _, err := h.Store.RewardReferralOnFirstTopUp(r.Context(), pm.UserID, reward); err != nil {
-				h.Logger.Warn("referral reward failed", "error", err, "user", pm.UserID)
-			}
-		}
 	}
 	writeOK(w)
 }

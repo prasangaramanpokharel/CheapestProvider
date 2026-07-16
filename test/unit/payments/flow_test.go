@@ -133,3 +133,68 @@ func TestPaymentsRequireAuth(t *testing.T) {
 	status, _ := helpers.Do(t, http.MethodGet, e.URL("/api/v1/payments"), nil, nil)
 	helpers.AssertStatus(t, http.StatusUnauthorized, status, nil)
 }
+
+// createKhaltiPayment registers a user and creates a Khalti payment, returning
+// (access token, userID, paymentID).
+func createKhaltiPayment(t *testing.T, e *helpers.TestEnv, amount float64) (string, string, string) {
+	t.Helper()
+	userID, access := helpers.RegisterUser(t, e, fmt.Sprintf("khalti-%.0f@test.local", amount*1000+float64(len(t.Name()))), "password123")
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments"), helpers.Bearer(access),
+		map[string]any{"amount": amount, "method": "khalti"})
+	helpers.AssertStatus(t, http.StatusCreated, status, body)
+	var pm struct {
+		ID         string `json:"id"`
+		PaymentURL string `json:"payment_url"`
+		Provider   string `json:"provider"`
+		Currency   string `json:"currency"`
+	}
+	helpers.Decode(t, body, &pm)
+	if pm.PaymentURL == "" || pm.ID == "" {
+		t.Fatalf("missing payment url/id: %s", body)
+	}
+	if pm.Provider != "khalti" || pm.Currency != "NPR" {
+		t.Fatalf("khalti payment = %+v, want provider=khalti currency=NPR", pm)
+	}
+	return access, userID, pm.ID
+}
+
+func TestKhaltiVerifyCreditsWalletOnce(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	e.Khalti.LookupStatus = "Completed"
+	access, userID, id := createKhaltiPayment(t, e, 10) // 10 USD × rate 1 = 10 credits
+
+	// Verify → lookup returns Completed → wallet credited.
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments/"+id+"/verify"), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
+	var pm struct{ Status string }
+	helpers.Decode(t, body, &pm)
+	if pm.Status != "completed" {
+		t.Fatalf("payment status = %q, want completed", pm.Status)
+	}
+
+	w, _ := e.Store.GetWalletByUser(t.Context(), userID)
+	if w.Balance != 10 {
+		t.Fatalf("balance after verify = %v, want 10", w.Balance)
+	}
+
+	// Second verify is idempotent — no double credit.
+	status, _ = helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments/"+id+"/verify"), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, nil)
+	w, _ = e.Store.GetWalletByUser(t.Context(), userID)
+	if w.Balance != 10 {
+		t.Fatalf("balance after second verify = %v, want 10 (credited once)", w.Balance)
+	}
+}
+
+func TestKhaltiVerifyPendingDoesNotCredit(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	e.Khalti.LookupStatus = "Pending"
+	access, userID, id := createKhaltiPayment(t, e, 10)
+
+	status, _ := helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments/"+id+"/verify"), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, nil)
+	w, _ := e.Store.GetWalletByUser(t.Context(), userID)
+	if w.Balance != 0 {
+		t.Fatalf("balance = %v, want 0 (Pending must not credit)", w.Balance)
+	}
+}

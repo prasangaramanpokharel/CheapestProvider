@@ -16,7 +16,7 @@ import {
   Wallet02Icon,
 } from "@hugeicons/core-free-icons"
 import type { Payment } from "@/services/types"
-import { getPayment } from "@/services/payments/payments"
+import { getPayment, verifyPayment } from "@/services/payments/payments"
 import { invalidate } from "@/services/http"
 import { formatUsd } from "@/lib/utils"
 
@@ -29,12 +29,20 @@ export function PaymentReturnPage() {
   const t = useTranslations("paymentReturn")
   const params = useSearchParams()
   const id = params.get("id") || ""
+  // Khalti redirects back with a pidx; its status settles via server-side lookup.
+  const pidx = params.get("pidx") || ""
   const [phase, setPhase] = useState<Phase>("loading")
   const [payment, setPayment] = useState<Payment | null>(null)
   const pollsRef = useRef(0)
+  const verifiedRef = useRef(false)
 
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = React.useMemo(
+    () =>
+      typeof window !== "undefined"
+        ? localStorage.getItem("access_token") || ""
+        : "",
+    []
+  )
 
   useEffect(() => {
     if (!token || !id) {
@@ -46,7 +54,15 @@ export function PaymentReturnPage() {
 
     const tick = async () => {
       try {
-        const p = await getPayment(token, id)
+        // Khalti has no webhook: confirm once via lookup, using its settled
+        // result directly so a completed payment resolves on the first pass.
+        let p: Payment
+        if (pidx && !verifiedRef.current) {
+          verifiedRef.current = true
+          p = await verifyPayment(token, id).catch(() => getPayment(token, id))
+        } else {
+          p = await getPayment(token, id)
+        }
         if (!active) return
         setPayment(p)
         if (p.status === "completed") {
@@ -68,7 +84,7 @@ export function PaymentReturnPage() {
       active = false
       clearTimeout(timer)
     }
-  }, [token, id])
+  }, [token, id, pidx])
 
   return (
     <div className="mx-auto flex min-h-[70vh] max-w-lg items-center justify-center">

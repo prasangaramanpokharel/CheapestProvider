@@ -10,6 +10,25 @@ import { Input } from "@/components/ui/input"
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import {
+  Item,
+  ItemContent,
+  ItemMedia,
+  ItemTitle,
+} from "@/components/ui/item"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { CheckmarkBadge01Icon } from "@hugeicons/core-free-icons"
 import { toast } from "sonner"
 import { me, updateProfile, deleteAccount } from "@/services/auth/auth"
 import { getReferralOverview } from "@/services/referrals/referrals"
@@ -24,6 +43,7 @@ export function ProfilePage() {
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState("")
+  const [justSaved, setJustSaved] = useState(false)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
@@ -48,6 +68,7 @@ export function ProfilePage() {
     try {
       const updated = await updateProfile(token, name)
       setUser(updated)
+      setJustSaved(true)
       toast.success(t("profileUpdated"))
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
@@ -58,7 +79,6 @@ export function ProfilePage() {
 
   async function handleDelete() {
     if (!token) { setLoading(false); return }
-    if (!window.confirm(t("deleteConfirm"))) return
     try {
       await deleteAccount(token)
       localStorage.removeItem("access_token")
@@ -110,7 +130,7 @@ export function ProfilePage() {
               <Input
                 id="name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => { setName(e.target.value); setJustSaved(false) }}
                 placeholder={t("namePlaceholder")}
               />
             </Field>
@@ -127,6 +147,16 @@ export function ProfilePage() {
             <Button onClick={handleSave} disabled={saving}>
               {saving ? t("saving") : t("saveChanges")}
             </Button>
+            {justSaved && (
+              <Item variant="outline" size="sm" className="border-emerald-500/30">
+                <ItemMedia>
+                  <HugeiconsIcon icon={CheckmarkBadge01Icon} strokeWidth={2} className="size-5 text-emerald-600" />
+                </ItemMedia>
+                <ItemContent>
+                  <ItemTitle>{t("profileVerified")}</ItemTitle>
+                </ItemContent>
+              </Item>
+            )}
           </FieldGroup>
         </CardContent>
       </Card>
@@ -137,9 +167,23 @@ export function ProfilePage() {
           <CardDescription>{t("dangerZoneDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <Button variant="destructive" onClick={handleDelete}>
-            {t("deleteAccount")}
-          </Button>
+          <AlertDialog>
+            <AlertDialogTrigger render={<Button variant="destructive" />}>
+              {t("deleteAccount")}
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>{t("deleteConfirmTitle")}</AlertDialogTitle>
+                <AlertDialogDescription>{t("deleteConfirmDesc")}</AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={handleDelete}>
+                  {t("deleteAccount")}
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
         </CardContent>
       </Card>
     </div>

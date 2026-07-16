@@ -23,6 +23,17 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 
 import {
   Select,
@@ -45,12 +56,13 @@ import {
   Add01Icon,
   RefreshIcon,
   Delete02Icon,
-  LockIcon,
+  LockKeyIcon,
+  SquareUnlock01Icon,
   Copy01Icon,
   CheckmarkCircle01Icon,
 } from "@hugeicons/core-free-icons"
 import type { ApiKey } from "@/services/types"
-import { listKeys, createKey, deleteKey, rotateKey, disableKey } from "@/services/api-keys/api-keys"
+import { listKeys, createKey, deleteKey, rotateKey, disableKey, enableKey } from "@/services/api-keys/api-keys"
 import { ApiError } from "@/services/http"
 
 export function ApiKeysPage() {
@@ -122,6 +134,18 @@ export function ApiKeysPage() {
     try {
       await disableKey(token, id)
       toast.success(t("keyDisabled"))
+      const res = await listKeys(token)
+      setKeys(res.data)
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    }
+  }
+
+  async function handleEnable(id: string) {
+    if (!token) { setLoading(false); return }
+    try {
+      await enableKey(token, id)
+      toast.success(t("keyEnabled"))
       const res = await listKeys(token)
       setKeys(res.data)
     } catch (err) {
@@ -241,13 +265,16 @@ export function ApiKeysPage() {
                   <TableHead>{t("colName")}</TableHead>
                   <TableHead>{t("colPrefix")}</TableHead>
                   <TableHead>{t("colType")}</TableHead>
+                  <TableHead>{t("colStatus")}</TableHead>
                   <TableHead>{t("colCreated")}</TableHead>
                   <TableHead className="w-[140px]">{t("colActions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {keys.map((key) => (
-                  <TableRow key={key.id}>
+                {keys.map((key) => {
+                  const disabled = !!key.revoked_at
+                  return (
+                  <TableRow key={key.id} data-disabled={disabled} className="data-[disabled=true]:opacity-60">
                     <TableCell className="font-medium">{key.name || t("unnamed")}</TableCell>
                     <TableCell>
                       <code className="text-xs bg-muted px-1.5 py-0.5 rounded">{key.key_prefix}...</code>
@@ -257,39 +284,97 @@ export function ApiKeysPage() {
                         {key.type}
                       </Badge>
                     </TableCell>
+                    <TableCell>
+                      <Badge variant={disabled ? "destructive" : "secondary"} className="gap-1">
+                        <HugeiconsIcon
+                          icon={disabled ? LockKeyIcon : CheckmarkCircle01Icon}
+                          strokeWidth={2}
+                          className="size-3"
+                        />
+                        {disabled ? t("statusDisabled") : t("statusActive")}
+                      </Badge>
+                    </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
                       {new Date(key.created_at).toLocaleDateString()}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
                         <Tooltip>
-                          <TooltipTrigger>
-                            <Button variant="ghost" size="icon-sm" onClick={() => handleDisable(key.id)}>
-                              <HugeiconsIcon icon={LockIcon} strokeWidth={2} className="size-4" />
-                            </Button>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => (disabled ? handleEnable(key.id) : handleDisable(key.id))}
+                              />
+                            }
+                          >
+                            <HugeiconsIcon
+                              icon={disabled ? SquareUnlock01Icon : LockKeyIcon}
+                              strokeWidth={2}
+                              className={disabled ? "size-4 text-emerald-600" : "size-4"}
+                            />
                           </TooltipTrigger>
-                          <TooltipContent>{t("disableKey")}</TooltipContent>
+                          <TooltipContent>{disabled ? t("enableKey") : t("disableKey")}</TooltipContent>
                         </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger>
-                            <Button variant="ghost" size="icon-sm" onClick={() => handleRotate(key.id)}>
+
+                        <AlertDialog>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />} />
+                              }
+                            >
                               <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="size-4" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("rotateKey")}</TooltipContent>
-                        </Tooltip>
-                        <Tooltip>
-                          <TooltipTrigger>
-                            <Button variant="ghost" size="icon-sm" onClick={() => handleDelete(key.id)}>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("rotateKey")}</TooltipContent>
+                          </Tooltip>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>{t("rotateConfirmTitle")}</AlertDialogTitle>
+                              <AlertDialogDescription>{t("rotateConfirmDesc")}</AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                              <AlertDialogAction onClick={() => handleRotate(key.id)}>
+                                {t("rotateConfirm")}
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
+
+                        <AlertDialog>
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />} />
+                              }
+                            >
                               <HugeiconsIcon icon={Delete02Icon} strokeWidth={2} className="size-4 text-destructive" />
-                            </Button>
-                          </TooltipTrigger>
-                          <TooltipContent>{t("deleteKey")}</TooltipContent>
-                        </Tooltip>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("deleteKey")}</TooltipContent>
+                          </Tooltip>
+                          <AlertDialogContent>
+                            <AlertDialogHeader>
+                              <AlertDialogTitle>{t("deleteConfirmTitle")}</AlertDialogTitle>
+                              <AlertDialogDescription>{t("deleteConfirmDesc")}</AlertDialogDescription>
+                            </AlertDialogHeader>
+                            <AlertDialogFooter>
+                              <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                              <AlertDialogAction
+                                variant="destructive"
+                                onClick={() => handleDelete(key.id)}
+                              >
+                                {t("deleteConfirm")}
+                              </AlertDialogAction>
+                            </AlertDialogFooter>
+                          </AlertDialogContent>
+                        </AlertDialog>
                       </div>
                     </TableCell>
                   </TableRow>
-                ))}
+                  )
+                })}
               </TableBody>
             </Table>
           )}

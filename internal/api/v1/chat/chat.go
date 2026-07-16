@@ -67,6 +67,15 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "wallet lookup failed")
 	}
 
+	// Enforce the plan's rolling spend limits before any provider call. A user
+	// over their 5-hour or 7-day cap is rejected up front.
+	if exceeded, lerr := d.CheckSpendLimit(ctx, userID); lerr != nil {
+		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "limit check failed")
+	} else if exceeded != nil {
+		return provider.ChatResponse{}, fail(http.StatusTooManyRequests, "rate_limit_exceeded",
+			"plan spend limit reached for the "+exceeded.Window+" window; upgrade your plan or wait for it to reset")
+	}
+
 	// Exact-match response cache. Streams are never cached.
 	cacheable := d.Cache != nil && !req.Stream
 	var cacheKey string

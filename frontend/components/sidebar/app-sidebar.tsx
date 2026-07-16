@@ -40,6 +40,7 @@ import {
   Logout03Icon,
   Settings01Icon,
   File01Icon,
+  Layers01Icon,
 } from "@hugeicons/core-free-icons"
 import type { User } from "@/services/types"
 import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
@@ -65,6 +66,7 @@ const groups: { label: string; items: NavItem[] }[] = [
     label: "finance",
     items: [
       { title: "wallet", url: "/wallet", icon: Wallet02Icon },
+      { title: "plans", url: "/plans", icon: Layers01Icon },
       { title: "billing", url: "/billing", icon: CreditCardIcon },
     ],
   },

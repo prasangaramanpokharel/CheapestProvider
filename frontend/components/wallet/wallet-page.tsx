@@ -103,28 +103,16 @@ export function WalletPage() {
         </p>
       </div>
 
-      <Card className={cn("border border-border shadow-sm")}>
+      <Card>
         <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center">
           <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-            <HugeiconsIcon
-              icon={Wallet02Icon}
-              strokeWidth={2}
-              className="size-4"
-            />
+            <HugeiconsIcon icon={Wallet02Icon} strokeWidth={2} className="size-4" />
             {t("availableBalance")}
             <Tooltip>
-              <TooltipTrigger>
-                <span className="cursor-help">
-                  <HugeiconsIcon
-                    icon={InformationCircleIcon}
-                    strokeWidth={2}
-                    className="size-3.5"
-                  />
-                </span>
+              <TooltipTrigger className="cursor-help">
+                <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" />
               </TooltipTrigger>
-              <TooltipContent>
-                {t("availableBalanceHint")}
-              </TooltipContent>
+              <TooltipContent>{t("availableBalanceHint")}</TooltipContent>
             </Tooltip>
           </div>
           <div className="font-mono text-4xl font-bold tracking-tight text-primary tabular-nums sm:text-5xl">
@@ -138,54 +126,42 @@ export function WalletPage() {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
-        <Card className={cn("border border-border shadow-sm")}>
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {t("lifetimeEarned")}
             </CardTitle>
-            <HugeiconsIcon
-              icon={Coins01Icon}
-              strokeWidth={1.5}
-              className="size-4 text-muted-foreground/80"
-            />
+            <HugeiconsIcon icon={Coins01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold text-green-600 tabular-nums dark:text-green-400">
+            <div className="font-mono text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
               +${formatBalance(wallet?.lifetime_earned)}
             </div>
           </CardContent>
         </Card>
-        <Card className={cn("border border-border shadow-sm")}>
+        <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
               {t("lifetimeSpent")}
             </CardTitle>
-            <HugeiconsIcon
-              icon={ArrowDown02Icon}
-              strokeWidth={1.5}
-              className="size-4 text-muted-foreground/80"
-            />
+            <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold text-destructive tabular-nums">
+            <div className="font-mono text-2xl font-bold tabular-nums text-destructive">
               -${formatBalance(wallet?.lifetime_spent)}
             </div>
           </CardContent>
         </Card>
       </div>
 
-      <Card className={cn("border border-border shadow-sm")}>
+      <Card>
         <CardHeader>
           <CardTitle className="text-lg">{t("transactionHistory")}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {transactions.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <HugeiconsIcon
-                icon={Coins01Icon}
-                strokeWidth={1}
-                className="mb-4 size-12 text-muted-foreground/30"
-              />
+              <HugeiconsIcon icon={Coins01Icon} strokeWidth={1} className="mb-4 size-12 text-muted-foreground/30" />
               <p className="text-lg font-medium text-muted-foreground">
                 {t("noTransactions")}
               </p>
@@ -200,13 +176,13 @@ export function WalletPage() {
                   <TableHead className="text-xs tracking-wide text-muted-foreground uppercase">
                     {t("colDescription")}
                   </TableHead>
-                  <TableHead className="text-right text-xs tracking-wide text-muted-foreground uppercase">
+                  <TableHead className="text-right text-xs tracking-wide text-muted-foreground uppercase whitespace-nowrap">
                     {t("colAmount")}
                   </TableHead>
-                  <TableHead className="text-right text-xs tracking-wide text-muted-foreground uppercase">
+                  <TableHead className="text-right text-xs tracking-wide text-muted-foreground uppercase whitespace-nowrap">
                     {t("colBalanceAfter")}
                   </TableHead>
-                  <TableHead className="text-right text-xs tracking-wide text-muted-foreground uppercase">
+                  <TableHead className="text-right text-xs tracking-wide text-muted-foreground uppercase whitespace-nowrap">
                     {t("colDate")}
                   </TableHead>
                 </TableRow>
@@ -231,19 +207,19 @@ export function WalletPage() {
                       </TableCell>
                       <TableCell
                         className={cn(
-                          "text-right font-mono text-sm font-medium tabular-nums",
+                          "text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap",
                           tx.amount < 0
                             ? "text-destructive"
-                            : "text-green-600 dark:text-green-400"
+                            : "text-emerald-600 dark:text-emerald-400"
                         )}
                       >
                         {tx.amount > 0 ? "+" : ""}
                         {formatCost(tx.amount)}
                       </TableCell>
-                      <TableCell className="text-right font-mono text-sm text-foreground tabular-nums">
+                      <TableCell className="text-right font-mono text-sm text-foreground tabular-nums whitespace-nowrap">
                         ${formatCost(tx.balance_after)}
                       </TableCell>
-                      <TableCell className="text-right text-sm text-muted-foreground">
+                      <TableCell className="text-right text-sm text-muted-foreground whitespace-nowrap">
                         {new Date(tx.created_at).toLocaleString()}
                       </TableCell>
                     </TableRow>

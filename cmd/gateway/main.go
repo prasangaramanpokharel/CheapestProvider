@@ -21,6 +21,8 @@ import (
 	"github.com/prasanga/ai-gateway/internal/cache"
 	"github.com/prasanga/ai-gateway/internal/config"
 	"github.com/prasanga/ai-gateway/internal/database"
+	"github.com/prasanga/ai-gateway/internal/payment"
+	"github.com/prasanga/ai-gateway/internal/payment/khalti"
 	"github.com/prasanga/ai-gateway/internal/payment/oxapay"
 	"github.com/prasanga/ai-gateway/internal/provider/anthropic"
 	"github.com/prasanga/ai-gateway/internal/provider/openai"
@@ -69,11 +71,18 @@ func main() {
 	}
 	log.Printf("ai-gateway: providers registered: %v", reg.List())
 
-	// Payment provider (OxaPay). Nil-safe: payment endpoints report 503 if unset.
+	// Payment providers. Nil-safe: payment endpoints report 503 if none set.
+	// OxaPay (crypto/USD) stays the default; Khalti (wallet/NPR) is opt-in.
+	paymentProviders := map[string]payment.Provider{}
 	var payments *oxapay.Client
 	if cfg.OxaPayAPIKey != "" {
 		payments = oxapay.New(cfg.OxaPayAPIKey, cfg.OxaPayBaseURL)
+		paymentProviders["oxapay"] = payments
 		log.Println("ai-gateway: oxapay payments enabled")
+	}
+	if cfg.KhaltiSecretKey != "" {
+		paymentProviders["khalti"] = khalti.New(cfg.KhaltiSecretKey, cfg.KhaltiBaseURL)
+		log.Println("ai-gateway: khalti payments enabled")
 	}
 
 	// Default provider = the first registered one (prefer openai for GPT testing).
@@ -100,6 +109,9 @@ func main() {
 	}
 	if payments != nil {
 		srv.Payments = payments
+	}
+	if len(paymentProviders) > 0 {
+		srv.PaymentProviders = paymentProviders
 	}
 
 	httpSrv := &http.Server{

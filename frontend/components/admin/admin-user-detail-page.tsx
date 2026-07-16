@@ -157,7 +157,7 @@ export function AdminUserDetailPage() {
   return (
     <div className="space-y-6">
       <div className="flex items-center gap-3">
-        <Button variant="ghost" size="icon-sm" render={<Link href="/admin/users" />}>
+        <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/admin/users" />}>
           <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
         </Button>
         <Avatar className="size-12">

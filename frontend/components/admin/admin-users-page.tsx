@@ -115,14 +115,17 @@ export function AdminUsersPage() {
                     <TableCell className="text-sm font-medium">${u.balance?.toFixed(2) ?? "0.00"}</TableCell>
                     <TableCell>
                       <Tooltip>
-                        <TooltipTrigger>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            render={<Link href={`/admin/users/${u.id}`} />}
-                          >
-                            <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-4" />
-                          </Button>
+                        <TooltipTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              nativeButton={false}
+                              render={<Link href={`/admin/users/${u.id}`} />}
+                            />
+                          }
+                        >
+                          <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-4" />
                         </TooltipTrigger>
                         <TooltipContent>View details</TooltipContent>
                       </Tooltip>

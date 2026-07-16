@@ -26,7 +26,6 @@ func TestStubEndpointsReturn501(t *testing.T) {
 	for _, path := range []string{
 		"/api/v1/models",
 		"/api/v1/providers",
-		"/api/v1/billing/plans",
 		"/api/v1/usage",
 	} {
 		status, body := helpers.Do(t, http.MethodGet, e.URL(path), nil, nil)

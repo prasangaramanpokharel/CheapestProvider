@@ -18,8 +18,8 @@ export function LanguageMenuSection() {
 
   return (
     <>
-      <DropdownMenuLabel className="text-xs text-muted-foreground">{t("label")}</DropdownMenuLabel>
       <DropdownMenuRadioGroup value={locale} onValueChange={(v) => setLocale(v as Locale)}>
+        <DropdownMenuLabel className="text-xs text-muted-foreground">{t("label")}</DropdownMenuLabel>
         {locales.map((l) => (
           <DropdownMenuRadioItem key={l} value={l}>
             {localeNames[l]}

@@ -24,6 +24,8 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
 import { HugeiconsIcon } from "@hugeicons/react"
@@ -33,7 +35,7 @@ import {
   ExternalLinkIcon,
 } from "@hugeicons/core-free-icons"
 import type { Payment } from "@/services/types"
-import { createPayment, listPayments } from "@/services/payments/payments"
+import { createPayment, listPayments, type PaymentMethod } from "@/services/payments/payments"
 import { ApiError } from "@/services/http"
 
 export function BillingPage() {
@@ -42,11 +44,18 @@ export function BillingPage() {
   const [payments, setPayments] = useState<Payment[]>([])
   const [loading, setLoading] = useState(true)
   const [amount, setAmount] = useState("")
+  const [method, setMethod] = useState<PaymentMethod>("oxapay")
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState(false)
   const [paymentUrl, setPaymentUrl] = useState("")
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = React.useMemo(
+    () =>
+      typeof window !== "undefined"
+        ? localStorage.getItem("access_token") || ""
+        : "",
+    []
+  )
 
   React.useEffect(() => {
     if (!token) { setLoading(false); return }
@@ -57,10 +66,11 @@ export function BillingPage() {
   }, [token])
 
   async function handleCreate() {
-    if (!token || !amount) return
+    const value = parseFloat(amount)
+    if (!token || !Number.isFinite(value) || value < 1) return
     setCreating(true)
     try {
-      const payment = await createPayment(token, parseFloat(amount))
+      const payment = await createPayment(token, value, method)
       if (payment.payment_url) {
         toast.success(t("redirectingToast"))
         window.location.href = payment.payment_url
@@ -106,7 +116,35 @@ export function BillingPage() {
               <DialogDescription>{t("buyCreditsDesc")}</DialogDescription>
             </DialogHeader>
             <div className="py-4 space-y-3">
-              <label className="text-sm font-medium block">{t("amountUsd")}</label>
+              <label id="pay-with-label" className="text-sm font-medium block">{t("payWith")}</label>
+              <RadioGroup
+                value={method}
+                onValueChange={(v) => setMethod(v as PaymentMethod)}
+                aria-labelledby="pay-with-label"
+                className="grid-cols-1 gap-2 sm:grid-cols-2"
+              >
+                <Label
+                  htmlFor="method-oxapay"
+                  className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-data-[checked]:border-primary has-data-[checked]:bg-primary/5"
+                >
+                  <RadioGroupItem value="oxapay" id="method-oxapay" className="mt-0.5" />
+                  <span className="grid gap-0.5">
+                    <span className="text-sm font-medium">{t("methodOxapay")}</span>
+                    <span className="text-xs text-muted-foreground">{t("methodOxapayDesc")}</span>
+                  </span>
+                </Label>
+                <Label
+                  htmlFor="method-khalti"
+                  className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-data-[checked]:border-primary has-data-[checked]:bg-primary/5"
+                >
+                  <RadioGroupItem value="khalti" id="method-khalti" className="mt-0.5" />
+                  <span className="grid gap-0.5">
+                    <span className="text-sm font-medium">{t("methodKhalti")}</span>
+                    <span className="text-xs text-muted-foreground">{t("methodKhaltiDesc")}</span>
+                  </span>
+                </Label>
+              </RadioGroup>
+              <label htmlFor="amount-input" className="text-sm font-medium block">{t("amountUsd")}</label>
               <div className="flex flex-wrap gap-2">
                 {presets.map((v) => (
                   <Button
@@ -121,6 +159,7 @@ export function BillingPage() {
                 ))}
               </div>
               <Input
+                id="amount-input"
                 type="number"
                 min="1"
                 step="1"
@@ -131,6 +170,9 @@ export function BillingPage() {
               <p className="text-xs text-muted-foreground">
                 {t("redirectNote")}
               </p>
+              {method === "khalti" && (
+                <p className="text-xs text-muted-foreground">{t("nprNote")}</p>
+              )}
               {paymentUrl && (
                 <div className="mt-2 p-3 bg-muted rounded-md">
                   <p className="text-sm font-medium mb-2">{t("payViaOxapay")}</p>

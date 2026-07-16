@@ -16,6 +16,7 @@ import (
 	logsapi "github.com/prasanga/ai-gateway/internal/api/v1/logs"
 	messagesapi "github.com/prasanga/ai-gateway/internal/api/v1/messages"
 	paymentsapi "github.com/prasanga/ai-gateway/internal/api/v1/payments"
+	plansapi "github.com/prasanga/ai-gateway/internal/api/v1/plans"
 	referralsapi "github.com/prasanga/ai-gateway/internal/api/v1/referrals"
 	supportapi "github.com/prasanga/ai-gateway/internal/api/v1/support"
 	usageapi "github.com/prasanga/ai-gateway/internal/api/v1/usage"
@@ -40,6 +41,7 @@ type Server struct {
 	Logger          *slog.Logger
 	DefaultProvider string           // provider slug used when a model isn't in the catalog
 	Payments        payment.Provider // crypto payment gateway (OxaPay); may be nil if unconfigured
+	PaymentProviders map[string]payment.Provider // all configured gateways, keyed by slug
 	PublicBaseURL   string           // used to build payment callback/return URLs
 	MarginTTL       time.Duration    // margin cache TTL (0 = 30s, negative = no cache)
 	Cache           core.ResponseCache // exact-match response cache; nil disables caching
@@ -51,6 +53,7 @@ func (s *Server) NewRouter() http.Handler {
 	d := &core.Deps{
 		Store: s.Store, Registry: s.Registry, Tokens: s.Tokens, Config: s.Config,
 		Logger: s.Logger, DefaultProvider: s.DefaultProvider, Payments: s.Payments,
+		PaymentProviders: s.PaymentProviders,
 		PublicBaseURL: s.PublicBaseURL, FrontendBaseURL: s.Config.FrontendBaseURL, MarginTTL: s.MarginTTL,
 		Cache: s.Cache, CacheTTL: s.CacheTTL,
 	}
@@ -125,14 +128,26 @@ func (s *Server) NewRouter() http.Handler {
 
 	// Usage + dashboard (JWT)
 	authed("GET /api/v1/usage/summary", usageapi.New(d).Summary)
+	authed("GET /api/v1/usage/limits", usageapi.New(d).Limits)
 	authed("GET /api/v1/logs", logsapi.New(d).List)
 	authed("GET /api/v1/dashboard", dashboardapi.New(d).Overview)
+
+	// Plans / subscriptions (JWT; admin CRUD gated by role)
+	pl := plansapi.New(d)
+	authed("GET /api/v1/plans", pl.List)
+	authed("GET /api/v1/plans/current", pl.Current)
+	authed("POST /api/v1/plans/enroll", pl.Enroll)
+	admin("GET /api/v1/admin/plans", pl.AdminList)
+	admin("POST /api/v1/admin/plans", pl.AdminCreate)
+	admin("PATCH /api/v1/admin/plans/{id}", pl.AdminUpdate)
+	admin("DELETE /api/v1/admin/plans/{id}", pl.AdminDelete)
 
 	// Payments (JWT; webhook is public + HMAC-verified)
 	ph := paymentsapi.New(d)
 	authed("POST /api/v1/payments", ph.Create)
 	authed("GET /api/v1/payments", ph.List)
 	authed("GET /api/v1/payments/{id}", ph.Get)
+	authed("POST /api/v1/payments/{id}/verify", ph.Verify)
 	pub("POST /api/v1/payments/webhook", ph.Webhook)
 
 	// Referrals (JWT)
@@ -195,11 +210,6 @@ var stubRoutes = []string{
 	"GET /api/v1/providers",
 	"GET /api/v1/providers/health",
 	"GET /api/v1/providers/{id}",
-	"GET /api/v1/billing/plans",
-	"GET /api/v1/billing/subscription",
-	"POST /api/v1/billing/subscription",
-	"PATCH /api/v1/billing/subscription",
-	"DELETE /api/v1/billing/subscription",
 	"GET /api/v1/usage",
 	"GET /api/v1/usage/daily",
 	"GET /api/v1/usage/monthly",

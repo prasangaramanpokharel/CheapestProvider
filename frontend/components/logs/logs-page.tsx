@@ -301,21 +301,23 @@ function LogRow({
         </TableCell>
         <TableCell className="text-right">
           <Tooltip>
-            <TooltipTrigger>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={(e) => {
-                  e.stopPropagation()
-                  onToggle()
-                }}
-              >
-                <HugeiconsIcon
-                  icon={open ? ArrowDown01Icon : ArrowRight01Icon}
-                  strokeWidth={2}
-                  className="size-4"
+            <TooltipTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    onToggle()
+                  }}
                 />
-              </Button>
+              }
+            >
+              <HugeiconsIcon
+                icon={open ? ArrowDown01Icon : ArrowRight01Icon}
+                strokeWidth={2}
+                className="size-4"
+              />
             </TooltipTrigger>
             <TooltipContent>{open ? "Hide breakdown" : "Cost breakdown"}</TooltipContent>
           </Tooltip>

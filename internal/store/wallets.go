@@ -21,7 +21,9 @@ func (s *Store) GetWalletByUser(ctx context.Context, userID string) (models.Wall
 	return w, err
 }
 
-// ListWalletTransactions returns a user's ledger entries, newest first.
+// ListWalletTransactions returns a user's ledger entries, newest first. AI
+// usage debits are excluded — those belong on the usage/logs view, so the
+// wallet history shows only credit and non-usage movements.
 func (s *Store) ListWalletTransactions(ctx context.Context, userID string, limit, offset int) ([]models.WalletTransaction, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT t.id, t.wallet_id, t.transaction_type, t.amount, t.balance_after,
@@ -29,6 +31,7 @@ func (s *Store) ListWalletTransactions(ctx context.Context, userID string, limit
 		   FROM wallet_transactions t
 		   JOIN wallets w ON w.id = t.wallet_id
 		  WHERE w.user_id = $1
+		    AND t.transaction_type <> 'usage'
 		  ORDER BY t.created_at DESC
 		  LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {

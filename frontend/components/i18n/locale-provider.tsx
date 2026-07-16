@@ -39,7 +39,11 @@ export function LocaleProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <LocaleContext.Provider value={value}>
-      <NextIntlClientProvider locale={locale} messages={getMessages(locale)}>
+      <NextIntlClientProvider
+        locale={locale}
+        messages={getMessages(locale)}
+        timeZone="Asia/Kathmandu"
+      >
         {children}
       </NextIntlClientProvider>
     </LocaleContext.Provider>

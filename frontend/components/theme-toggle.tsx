@@ -20,19 +20,21 @@ export function ThemeToggle() {
 
   return (
     <Tooltip>
-      <TooltipTrigger>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          aria-label="Toggle theme"
-          onClick={() => setTheme(isDark ? "light" : "dark")}
-        >
-          <HugeiconsIcon
-            icon={isDark ? Sun03Icon : Moon02Icon}
-            strokeWidth={2}
-            className="size-4"
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="Toggle theme"
+            onClick={() => setTheme(isDark ? "light" : "dark")}
           />
-        </Button>
+        }
+      >
+        <HugeiconsIcon
+          icon={isDark ? Sun03Icon : Moon02Icon}
+          strokeWidth={2}
+          className="size-4"
+        />
       </TooltipTrigger>
       <TooltipContent>{isDark ? "Light mode" : "Dark mode"} · press D</TooltipContent>
     </Tooltip>

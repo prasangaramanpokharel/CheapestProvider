@@ -42,6 +42,7 @@
     "support": "Support",
     "wallet": "Wallet",
     "billing": "Billing",
+    "plans": "Plans",
     "docs": "Docs",
     "affiliate": "Affiliate",
     "profile": "Profile",
@@ -102,7 +103,8 @@
       "adminRevoked": "Admin revoked",
       "userSuspended": "User suspended",
       "userActivated": "User activated",
-      "enterAmount": "Enter a non-zero amount"
+      "enterAmount": "Enter a non-zero amount",
+      "apply": "Apply"
     },
     "settingsPage": {
       "title": "Settings",
@@ -152,7 +154,27 @@
     "totalTokens": "Total Tokens",
     "totalTokensHint": "Total tokens processed across all requests",
     "creditsSpent": "Credits Spent",
-    "creditsSpentHint": "Total credits consumed across all models"
+    "creditsSpentHint": "Total credits consumed across all models",
+    "limitsTitle": "Plan Usage Limits",
+    "limitsSubtitle": "Rolling spend on the {plan} plan",
+    "unlimited": "Unlimited",
+    "window": {
+      "5h": "5-hour window",
+      "7d": "7-day window"
+    }
+  },
+  "plans": {
+    "title": "Plans",
+    "subtitle": "Choose a subscription that fits your usage",
+    "currentBadge": "Current",
+    "currentPlan": "Current plan",
+    "perDays": "{days} days",
+    "limit5h": "5-hour limit",
+    "limit7d": "7-day limit",
+    "enroll": "Choose plan",
+    "enrolling": "Enrolling...",
+    "enrolled": "Enrolled in the {plan} plan",
+    "enrollError": "Could not enroll in this plan"
   },
   "profile": {
     "title": "Profile",
@@ -172,7 +194,11 @@
     "deleteAccount": "Delete Account",
     "deleteConfirm": "Are you sure you want to delete your account? This action cannot be undone.",
     "accountDeleted": "Account deleted",
-    "signInRequired": "Please sign in to view your profile."
+    "signInRequired": "Please sign in to view your profile.",
+    "profileVerified": "Your profile has been updated.",
+    "deleteConfirmTitle": "Delete your account?",
+    "deleteConfirmDesc": "This permanently deletes your account and all associated data. This action cannot be undone.",
+    "cancel": "Cancel"
   },
   "support": {
     "title": "Support",
@@ -233,7 +259,18 @@
     "keyRotated": "Key Rotated",
     "newKey": "New Key",
     "revealDesc": "Copy this key now — for security you won't be able to see it again.",
-    "oldKeyRevoked": " The old key is now revoked."
+    "oldKeyRevoked": " The old key is now revoked.",
+    "enableKey": "Enable key",
+    "keyEnabled": "Key enabled",
+    "statusActive": "Active",
+    "statusDisabled": "Disabled",
+    "colStatus": "Status",
+    "rotateConfirmTitle": "Rotate this key?",
+    "rotateConfirmDesc": "The current key stops working immediately and a new one is issued. Update anything using it.",
+    "rotateConfirm": "Rotate",
+    "deleteConfirmTitle": "Delete this key?",
+    "deleteConfirmDesc": "This permanently deletes the key. Any application using it will stop working. This cannot be undone.",
+    "deleteConfirm": "Delete"
   },
   "wallet": {
     "title": "Wallet",
@@ -264,6 +301,12 @@
     "buyCredits": "Buy Credits",
     "buyCreditsDesc": "Enter the amount in USD to purchase via crypto (OxaPay).",
     "amountUsd": "Amount (USD)",
+    "payWith": "Payment method",
+    "methodOxapay": "OxaPay",
+    "methodOxapayDesc": "Pay with crypto in USD",
+    "methodKhalti": "Khalti",
+    "methodKhaltiDesc": "Pay with your Khalti wallet in NPR",
+    "nprNote": "You'll be charged the equivalent amount in Nepali Rupees (NPR).",
     "redirectNote": "You'll be redirected to OxaPay to pay with crypto, then returned here automatically.",
     "payViaOxapay": "Pay via OxaPay",
     "openPaymentPage": "Open payment page",

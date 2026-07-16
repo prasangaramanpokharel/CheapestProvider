@@ -24,5 +24,12 @@ make test             # vet + unit
 ## Deps in use
 pgx/v5, go-redis/v9, golang-jwt/v5, x/crypto/bcrypt; tests: miniredis/v2.
 
+## Community skills (`.agents/skills/`)
+- [[golang-concurrency]] — goroutines, channels, sync, pipelines, leak prevention
+- [[golang-performance]] — profiling, allocation, I/O, caching, benchstat
+- [[golang-code-style]] — naming, formatting, idiomatic Go
+- [[golang-security]] — input validation, secrets, supply chain, SQLi, XSS
+- [[golang-error-handling]] — sentinel/opaque errors, wrap/unwrap, panics
+
 ## Related
 [[architecture]] [[testing]] [[logging]]

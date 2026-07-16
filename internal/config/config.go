@@ -23,6 +23,8 @@ type Config struct {
 	JWTSecret         string
 	OxaPayAPIKey      string
 	OxaPayBaseURL     string // optional override (tests point at a mock)
+	KhaltiSecretKey   string
+	KhaltiBaseURL     string // sandbox by default; prod is https://khalti.com/api/v2
 	PublicBaseURL     string // where the gateway is reachable (webhook callback URL)
 	FrontendBaseURL   string // where the web app is served (payment return URL)
 	CORSAllowedOrigins []string // browser origins allowed to call the API
@@ -44,6 +46,8 @@ func Load() Config {
 		JWTSecret:         env("GATEWAY_SECRET", "dev-insecure-secret-change-me"),
 		OxaPayAPIKey:      os.Getenv("OXAPAY_API_KEY"),
 		OxaPayBaseURL:     os.Getenv("OXAPAY_BASE_URL"),
+		KhaltiSecretKey:   os.Getenv("KHALTI_SECRET_KEY"),
+		KhaltiBaseURL:     env("KHALTI_BASE_URL", "https://dev.khalti.com/api/v2"),
 		PublicBaseURL:     env("PUBLIC_BASE_URL", "http://localhost:8080"),
 		FrontendBaseURL:   env("FRONTEND_BASE_URL", "http://localhost:3000"),
 		CORSAllowedOrigins: splitCSV(env("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),

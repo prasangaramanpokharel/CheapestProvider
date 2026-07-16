@@ -23,6 +23,7 @@ export interface ApiKey {
   type: "personal" | "project" | "temporary" | "read_only" | "admin"
   created_at: string
   updated_at: string
+  revoked_at?: string | null
   plain?: string
 }
 
@@ -59,6 +60,45 @@ export interface UsageSummary {
   avg_latency_ms: number
   success_count: number
   error_count: number
+}
+
+// UsageWindow is spend vs. the plan cap for one rolling window (5h / 7d).
+export interface UsageWindow {
+  window: string
+  spent_usd: number
+  limit_usd: number
+  remaining: number
+}
+
+// UsageLimits reports the caller's spend windows against their active plan.
+export interface UsageLimits {
+  plan: string
+  windows: UsageWindow[]
+}
+
+// Plan is one subscription tier in the catalog.
+export interface Plan {
+  id: string
+  name: string
+  price: number
+  duration_days: number
+  description?: string
+  limit_5h_usd: number
+  limit_7d_usd: number
+  status: string
+  created_at: string
+  updated_at: string
+}
+
+// PlanEnrollment is the caller's active subscription with its plan joined.
+export interface PlanEnrollment {
+  id: string
+  user_id: string
+  plan_id: string
+  started_at: string
+  expiry_date: string
+  status: string
+  plan?: Plan
 }
 
 // UsageLog is one request row for the Logs view.

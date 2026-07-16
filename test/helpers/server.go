@@ -26,6 +26,7 @@ type TestEnv struct {
 	Tokens   *auth.TokenManager
 	Provider *MockProvider
 	Payments *FakePayments
+	Khalti   *FakeKhalti
 }
 
 // NewTestEnv builds an httptest server backed by the in-memory store and a mock
@@ -47,6 +48,7 @@ func NewTestEnv(t testing.TB, opts ...func(*v1.Server)) *TestEnv {
 	tokens := auth.NewTokenManager("test-secret", time.Hour, 24*time.Hour)
 
 	pay := &FakePayments{Invoice: payment.Invoice{TrackID: "trk_test", PaymentURL: "https://pay.mock/trk_test"}}
+	khaltiPay := &FakeKhalti{Invoice: payment.Invoice{TrackID: "pidx_test", PaymentURL: "https://pay.mock/khalti/pidx_test"}}
 
 	srv := &v1.Server{
 		Store:           st,
@@ -55,7 +57,11 @@ func NewTestEnv(t testing.TB, opts ...func(*v1.Server)) *TestEnv {
 		Logger:          slog.New(slog.NewTextHandler(io.Discard, nil)),
 		DefaultProvider: "openai",
 		Payments:        pay,
-		PublicBaseURL:   "http://test.local",
+		PaymentProviders: map[string]payment.Provider{
+			"oxapay": pay,
+			"khalti": khaltiPay,
+		},
+		PublicBaseURL: "http://test.local",
 	}
 	for _, opt := range opts {
 		opt(srv)
@@ -63,7 +69,7 @@ func NewTestEnv(t testing.TB, opts ...func(*v1.Server)) *TestEnv {
 	ts := httptest.NewServer(srv.NewRouter())
 	t.Cleanup(ts.Close)
 
-	return &TestEnv{Server: ts, Store: st, Tokens: tokens, Provider: mock, Payments: pay}
+	return &TestEnv{Server: ts, Store: st, Tokens: tokens, Provider: mock, Payments: pay, Khalti: khaltiPay}
 }
 
 // FakePayments is a controllable payment.Provider for tests. VerifyWebhook
@@ -102,6 +108,39 @@ func (f *FakePayments) ParseWebhook(rawBody []byte) (payment.WebhookEvent, error
 
 func (f *FakePayments) IsPaid(status string) bool {
 	return strings.ToLower(status) == "paid"
+}
+
+// FakeKhalti is a controllable payment.Provider + payment.Verifier for tests.
+// It settles via Lookup (no signed webhook), mirroring the real Khalti flow.
+// LookupStatus controls what Lookup reports ("Completed" means paid).
+type FakeKhalti struct {
+	Invoice      payment.Invoice
+	LookupStatus string
+}
+
+func (f *FakeKhalti) Name() string { return "khalti" }
+
+func (f *FakeKhalti) CreateInvoice(ctx context.Context, req payment.InvoiceRequest) (payment.Invoice, error) {
+	return f.Invoice, nil
+}
+
+func (f *FakeKhalti) VerifyWebhook(rawBody []byte, headers http.Header) bool { return false }
+
+func (f *FakeKhalti) ParseWebhook(rawBody []byte) (payment.WebhookEvent, error) {
+	return payment.WebhookEvent{}, io.EOF
+}
+
+func (f *FakeKhalti) IsPaid(status string) bool { return strings.EqualFold(status, "Completed") }
+
+func (f *FakeKhalti) Lookup(ctx context.Context, ref string) (payment.WebhookEvent, error) {
+	status := f.LookupStatus
+	if status == "" {
+		status = "Completed"
+	}
+	return payment.WebhookEvent{
+		TrackID: ref, Status: status, Type: "epayment", Currency: "NPR",
+		Raw: []byte(`{"pidx":"` + ref + `","status":"` + status + `"}`),
+	}, nil
 }
 
 // URL returns the full URL for an API path (e.g. "/api/v1/health").

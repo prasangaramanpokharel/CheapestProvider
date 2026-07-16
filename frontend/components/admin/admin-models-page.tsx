@@ -140,15 +140,17 @@ export function AdminModelsPage() {
                     </TableCell>
                     <TableCell>
                       <Tooltip>
-                        <TooltipTrigger>
-                          <Button variant="ghost" size="icon-sm" onClick={() => {
-                            setSelectedModel(m)
-                            setInputCost("")
-                            setOutputCost("")
-                            setPricingOpen(true)
-                          }}>
-                            <HugeiconsIcon icon={Database01Icon} strokeWidth={2} className="size-4" />
-                          </Button>
+                        <TooltipTrigger
+                          render={
+                            <Button variant="ghost" size="icon-sm" onClick={() => {
+                              setSelectedModel(m)
+                              setInputCost("")
+                              setOutputCost("")
+                              setPricingOpen(true)
+                            }} />
+                          }
+                        >
+                          <HugeiconsIcon icon={Database01Icon} strokeWidth={2} className="size-4" />
                         </TooltipTrigger>
                         <TooltipContent>Set pricing</TooltipContent>
                       </Tooltip>
