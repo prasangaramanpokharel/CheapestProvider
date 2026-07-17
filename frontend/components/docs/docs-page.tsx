@@ -70,12 +70,7 @@ export function DocsPage() {
     "ANTHROPIC_API_KEY": "sk-gw-your-gateway-key",
     "ANTHROPIC_BASE_URL": "${ROOT}",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-  },
-  "permissions": {
-    "allow": [],
-    "deny": []
-  },
-  "apiKeyHelper": "echo 'sk-gw-your-gateway-key'"
+  }
 }`
 
   const claudeCurl = `curl -X POST ${ROOT}/v1/messages \\

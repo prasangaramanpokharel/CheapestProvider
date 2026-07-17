@@ -68,7 +68,14 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 		chain = slugs
 	} else {
-		chain = []string{req.Model}
+		// Explicit model: paid plans route verbatim; free plans get the open pool
+		// as failover — or as a transparent downgrade when the slug is premium.
+		var downgraded bool
+		chain, downgraded = d.ExplicitChain(ctx, userID, req.Model)
+		if downgraded {
+			d.Logger.Warn("free plan: premium model downgraded to open pool",
+				"requested", req.Model, "chain", chain)
+		}
 	}
 
 	// Fail closed: no wallet or no balance means no provider call. These checks

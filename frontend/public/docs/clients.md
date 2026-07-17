@@ -39,6 +39,9 @@ curl -X POST http://localhost:8080/v1/messages \
 Supports non-streaming and SSE streaming (`"stream": true`). Auth via `x-api-key` **or**
 `Authorization: Bearer sk-gw-…`.
 
+> **Free plan:** requests for premium models are transparently served by the open model pool
+> (with automatic failover), so Claude Code works out of the box without changing `/model`.
+
 ## Codex / Cursor / ChatGPT SDK / OpenAI-ecosystem tools
 
 OpenAI clients call `{OPENAI_BASE_URL}/chat/completions`. Set the base URL to the gateway host
