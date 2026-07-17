@@ -21,6 +21,7 @@ import (
 	referralsapi "github.com/prasanga/ai-gateway/internal/api/v1/referrals"
 	supportapi "github.com/prasanga/ai-gateway/internal/api/v1/support"
 	usageapi "github.com/prasanga/ai-gateway/internal/api/v1/usage"
+	redeemapi "github.com/prasanga/ai-gateway/internal/api/v1/redeem"
 	walletapi "github.com/prasanga/ai-gateway/internal/api/v1/wallet"
 	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/config"
@@ -127,6 +128,7 @@ func (s *Server) NewRouter() http.Handler {
 	authed("GET /api/v1/wallet", wh.Get)
 	authed("GET /api/v1/wallet/balance", wh.Balance)
 	authed("GET /api/v1/wallet/transactions", wh.Transactions)
+	authed("POST /api/v1/redeem-codes/redeem", redeemapi.New(d).Redeem)
 
 	// Usage + dashboard (JWT)
 	authed("GET /api/v1/usage/summary", usageapi.New(d).Summary)

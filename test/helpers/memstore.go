@@ -58,6 +58,7 @@ type MemStore struct {
 	plans       map[string]models.Plan           // id -> plan
 	creditPkgs  map[string]models.CreditPackage  // id -> credit package
 	enrollments map[string]models.PlanEnrollment // id -> enrollment
+	redeemCodes map[string]redeemCode            // code -> row
 
 	// Fault injection.
 	FailPing bool  // Ping returns an error
@@ -93,6 +94,7 @@ func NewMemStore() *MemStore {
 		plans:       map[string]models.Plan{},
 		creditPkgs:  map[string]models.CreditPackage{},
 		enrollments: map[string]models.PlanEnrollment{},
+		redeemCodes: map[string]redeemCode{},
 		margin:      1.0,
 		rate:        1.0,
 		refReward:   5.0,
@@ -1665,4 +1667,54 @@ func (m *MemStore) WindowSpendUSD(ctx context.Context, userID string, window tim
 		}
 	}
 	return spent, nil
+}
+
+type redeemCode struct {
+	id      string
+	credit  float64
+	status  string
+	expires *time.Time
+}
+
+// AddRedeemCode seeds a redeem code (status "active" unless overridden).
+func (m *MemStore) AddRedeemCode(code string, credit float64, status string, expires *time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if status == "" {
+		status = "active"
+	}
+	m.redeemCodes[code] = redeemCode{id: m.id("rc"), credit: credit, status: status, expires: expires}
+}
+
+func (m *MemStore) RedeemCode(ctx context.Context, userID, code string) (models.WalletTransaction, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.WalletTransaction{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	rc, ok := m.redeemCodes[code]
+	if !ok {
+		return models.WalletTransaction{}, store.ErrNotFound
+	}
+	switch {
+	case rc.status == "claimed":
+		return models.WalletTransaction{}, store.ErrCodeClaimed
+	case rc.status != "active" || (rc.expires != nil && rc.expires.Before(time.Now())):
+		return models.WalletTransaction{}, store.ErrCodeExpired
+	}
+	w, ok := m.wallets[userID]
+	if !ok {
+		return models.WalletTransaction{}, store.ErrNotFound
+	}
+	w.Balance += rc.credit
+	w.LifetimeEarned += rc.credit
+	m.wallets[userID] = w
+	rc.status = "claimed"
+	m.redeemCodes[code] = rc
+	t := models.WalletTransaction{
+		ID: m.id("txn"), WalletID: w.ID, TransactionType: "redeem_code",
+		Amount: rc.credit, BalanceAfter: w.Balance, CreatedAt: time.Now(),
+	}
+	m.ledger = append(m.ledger, t)
+	return t, nil
 }
