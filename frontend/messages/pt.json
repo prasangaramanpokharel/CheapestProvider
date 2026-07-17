@@ -208,6 +208,15 @@
       "priority": "Roteamento prioritário e limites maiores"
     }
   },
+  "redeem": {
+    "title": "Resgatar um cartão",
+    "hint": "Tem um cartão de resgate de um revendedor? Insira o código para ativar ou estender sua assinatura.",
+    "redeem": "Resgatar",
+    "redeeming": "Resgatando...",
+    "credited": "${amount} creditado na sua carteira",
+    "planActivated": "Plano {plan} ativado",
+    "error": "Não foi possível resgatar este código"
+  },
   "profile": {
     "title": "Perfil",
     "subtitle": "Gerencie as configurações da sua conta",

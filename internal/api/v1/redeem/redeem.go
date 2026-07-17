@@ -41,8 +41,6 @@ func (h Handlers) Redeem(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		core.WriteStoreError(w, err)
 	default:
-		httpx.WriteJSON(w, http.StatusOK, map[string]any{
-			"credited": txn.Amount, "balance": txn.BalanceAfter, "transaction": txn,
-		})
+		httpx.WriteJSON(w, http.StatusOK, txn)
 	}
 }

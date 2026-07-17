@@ -208,6 +208,15 @@
       "priority": "优先路由与更高限额"
     }
   },
+  "redeem": {
+    "title": "兑换卡",
+    "hint": "从经销商处获得了兑换卡？输入兑换码即可激活或延长会员资格。",
+    "redeem": "兑换",
+    "redeeming": "兑换中...",
+    "credited": "已向您的钱包充值 ${amount}",
+    "planActivated": "{plan} 套餐已激活",
+    "error": "无法兑换此代码"
+  },
   "profile": {
     "title": "个人资料",
     "subtitle": "管理您的账户设置",

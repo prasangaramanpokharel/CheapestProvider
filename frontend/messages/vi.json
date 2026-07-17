@@ -208,6 +208,15 @@
       "priority": "Định tuyến ưu tiên & giới hạn cao hơn"
     }
   },
+  "redeem": {
+    "title": "Đổi thẻ",
+    "hint": "Bạn có thẻ đổi thưởng từ đại lý? Nhập mã để kích hoạt hoặc gia hạn gói thành viên.",
+    "redeem": "Đổi mã",
+    "redeeming": "Đang đổi...",
+    "credited": "Đã cộng ${amount} vào ví của bạn",
+    "planActivated": "Đã kích hoạt gói {plan}",
+    "error": "Không thể đổi mã này"
+  },
   "profile": {
     "title": "Hồ sơ",
     "subtitle": "Quản lý cài đặt tài khoản của bạn",

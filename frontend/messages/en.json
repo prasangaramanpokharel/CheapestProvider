@@ -208,6 +208,15 @@
       "priority": "Priority routing & higher limits"
     }
   },
+  "redeem": {
+    "title": "Redeem a card",
+    "hint": "Have a redemption card from a reseller? Enter the code to activate or extend your membership.",
+    "redeem": "Redeem",
+    "redeeming": "Redeeming...",
+    "credited": "${amount} credited to your wallet",
+    "planActivated": "{plan} plan activated",
+    "error": "Could not redeem this code"
+  },
   "profile": {
     "title": "Profile",
     "subtitle": "Manage your account settings",

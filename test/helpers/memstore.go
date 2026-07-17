@@ -1673,48 +1673,79 @@ type redeemCode struct {
 	id      string
 	credit  float64
 	status  string
+	planID  string
 	expires *time.Time
 }
 
 // AddRedeemCode seeds a redeem code (status "active" unless overridden).
 func (m *MemStore) AddRedeemCode(code string, credit float64, status string, expires *time.Time) {
+	m.AddRedeemCodeWithPlan(code, credit, status, "", expires)
+}
+
+// AddRedeemCodeWithPlan seeds a redeem code that also grants planID on claim.
+func (m *MemStore) AddRedeemCodeWithPlan(code string, credit float64, status, planID string, expires *time.Time) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if status == "" {
 		status = "active"
 	}
-	m.redeemCodes[code] = redeemCode{id: m.id("rc"), credit: credit, status: status, expires: expires}
+	m.redeemCodes[code] = redeemCode{id: m.id("rc"), credit: credit, status: status, planID: planID, expires: expires}
 }
 
-func (m *MemStore) RedeemCode(ctx context.Context, userID, code string) (models.WalletTransaction, error) {
+func (m *MemStore) RedeemCode(ctx context.Context, userID, code string) (store.RedeemResult, error) {
 	if err := m.guard(ctx); err != nil {
-		return models.WalletTransaction{}, err
+		return store.RedeemResult{}, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	rc, ok := m.redeemCodes[code]
 	if !ok {
-		return models.WalletTransaction{}, store.ErrNotFound
+		return store.RedeemResult{}, store.ErrNotFound
 	}
 	switch {
 	case rc.status == "claimed":
-		return models.WalletTransaction{}, store.ErrCodeClaimed
+		return store.RedeemResult{}, store.ErrCodeClaimed
 	case rc.status != "active" || (rc.expires != nil && rc.expires.Before(time.Now())):
-		return models.WalletTransaction{}, store.ErrCodeExpired
+		return store.RedeemResult{}, store.ErrCodeExpired
 	}
 	w, ok := m.wallets[userID]
 	if !ok {
-		return models.WalletTransaction{}, store.ErrNotFound
+		return store.RedeemResult{}, store.ErrNotFound
 	}
-	w.Balance += rc.credit
-	w.LifetimeEarned += rc.credit
-	m.wallets[userID] = w
+	res := store.RedeemResult{Credited: rc.credit, Balance: w.Balance}
+	if rc.credit > 0 {
+		w.Balance += rc.credit
+		w.LifetimeEarned += rc.credit
+		m.wallets[userID] = w
+		res.Balance = w.Balance
+		t := models.WalletTransaction{
+			ID: m.id("txn"), WalletID: w.ID, TransactionType: "redeem_code",
+			Amount: rc.credit, BalanceAfter: w.Balance, CreatedAt: time.Now(),
+		}
+		m.ledger = append(m.ledger, t)
+		res.Txn = &t
+	}
+	if rc.planID != "" {
+		plan, ok := m.plans[rc.planID]
+		if !ok || plan.Status != "active" {
+			return store.RedeemResult{}, store.ErrNotFound
+		}
+		for id, e := range m.enrollments {
+			if e.UserID == userID && e.Status == "active" {
+				e.Status = "cancelled"
+				m.enrollments[id] = e
+			}
+		}
+		now := time.Now()
+		e := models.PlanEnrollment{
+			ID: m.id("enroll"), UserID: userID, PlanID: plan.ID,
+			StartedAt: now, ExpiryDate: now.Add(time.Duration(plan.DurationDays) * 24 * time.Hour),
+			Status: "active", CreatedAt: now, UpdatedAt: now,
+		}
+		m.enrollments[e.ID] = e
+		res.Plan = &plan
+	}
 	rc.status = "claimed"
 	m.redeemCodes[code] = rc
-	t := models.WalletTransaction{
-		ID: m.id("txn"), WalletID: w.ID, TransactionType: "redeem_code",
-		Amount: rc.credit, BalanceAfter: w.Balance, CreatedAt: time.Now(),
-	}
-	m.ledger = append(m.ledger, t)
-	return t, nil
+	return res, nil
 }
