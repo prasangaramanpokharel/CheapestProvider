@@ -306,9 +306,9 @@
     "keyCreatedDesc": "Скопируйте этот ключ сейчас — вы больше не сможете его увидеть.",
     "done": "Готово",
     "createApiKey": "Создать API-ключ",
-    "createApiKeyDesc": "Задайте имя и тип для вашего ключа",
+    "createApiKeyDesc": "Дайте ключу понятное название, чтобы узнать его позже. Секрет будет показан только один раз.",
     "name": "Имя",
-    "namePlaceholder": "Мой ключ",
+    "namePlaceholder": "напр. Production, Staging, Local dev",
     "type": "Тип",
     "typePersonal": "Личный",
     "typeProject": "Проектный",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "Всего добавлено кредитов",
     "payAmount": "Оплатить {amount}",
     "customPlaceholder": "Своя сумма",
+    "customAmount": "Своя",
+    "customAmountDesc": "Введите свою сумму",
     "invoice": "Счёт"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "Создание аккаунта...",
     "createAccount": "Создать аккаунт",
     "haveAccount": "Уже есть аккаунт?",
-    "signIn": "Войти"
+    "signIn": "Войти",
+    "or": "или",
+    "continueWithGoogle": "Продолжить с Google",
+    "googleError": "Не удалось войти через Google",
+    "finishingSignIn": "Завершаем вход..."
   },
   "table": {
     "time": "Время",

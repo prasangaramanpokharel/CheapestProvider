@@ -29,6 +29,8 @@ import { usePayments } from "@/hooks/use-payments"
 import { useCreditPackages } from "@/hooks/use-credit-packages"
 import { ApiError } from "@/services/http"
 
+const CUSTOM = "__custom__"
+
 export function BillingPage() {
   const t = useTranslations("billing")
   const { payments, isLoading: loading, refresh: refreshPayments } = usePayments()
@@ -62,8 +64,6 @@ export function BillingPage() {
     }
   }
 
-  const presets = [5, 10, 25, 50, 100]
-
   // Order summary math: bonus applies only when an active package is selected.
   const creditAmount = parseFloat(amount) || 0
   const activePackage = packages.find((p) => p.id === selectedPackage) ?? null
@@ -85,9 +85,9 @@ export function BillingPage() {
         <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        {/* Add Credits (left) */}
-        <Card className="lg:col-span-2">
+      <div className="flex flex-col gap-6">
+        {/* Add Credits */}
+        <Card>
           <CardHeader>
             <CardTitle className="text-lg">{t("addCredits")}</CardTitle>
           </CardHeader>
@@ -95,51 +95,49 @@ export function BillingPage() {
             <div className="space-y-3">
               <label className="text-sm font-medium block">{t("amountUsd")}</label>
               {packages.length > 0 && (
-                <>
-                  <p className="text-xs text-muted-foreground">{t("packagesHint")}</p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {packages.map((pkg) => {
-                      const active = selectedPackage === pkg.id
-                      return (
-                        <button
-                          key={pkg.id}
-                          type="button"
-                          onClick={() => { setSelectedPackage(pkg.id); setAmount(String(pkg.price)) }}
-                          className={`flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}
-                        >
-                          <span className="text-sm font-semibold">{formatMoney(pkg.price, "USD")}</span>
-                          <span className="text-xs text-muted-foreground">{pkg.name}</span>
-                          {pkg.bonus_percent > 0 && (
-                            <Badge variant="secondary" className="mt-1">{t("bonusBadge", { percent: pkg.bonus_percent })}</Badge>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </>
+                <p className="text-xs text-muted-foreground">{t("packagesHint")}</p>
               )}
-              <div className="flex flex-wrap gap-2">
-                {presets.map((v) => (
-                  <Button
-                    key={v}
-                    type="button"
-                    size="sm"
-                    variant={!selectedPackage && amount === String(v) ? "default" : "outline"}
-                    onClick={() => { setSelectedPackage(null); setAmount(String(v)) }}
-                  >
-                    ${v}
-                  </Button>
-                ))}
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                {packages.map((pkg) => {
+                  const active = selectedPackage === pkg.id
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => { setSelectedPackage(pkg.id); setAmount(String(pkg.price)) }}
+                      className={`flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}
+                    >
+                      <span className="flex w-full items-center justify-between gap-2">
+                        <span className="text-sm font-semibold">{formatMoney(pkg.price, "USD")}</span>
+                        {pkg.bonus_percent > 0 && (
+                          <Badge variant="secondary">{t("bonusBadge", { percent: pkg.bonus_percent })}</Badge>
+                        )}
+                      </span>
+                      <span className="text-xs text-muted-foreground">{pkg.name}</span>
+                    </button>
+                  )
+                })}
+                <button
+                  type="button"
+                  onClick={() => { setSelectedPackage(CUSTOM); setAmount("") }}
+                  className={`flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors ${selectedPackage === CUSTOM ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}
+                >
+                  <span className="text-sm font-semibold">{t("customAmount")}</span>
+                  <span className="text-xs text-muted-foreground">{t("customAmountDesc")}</span>
+                </button>
               </div>
-              <Input
-                id="amount-input"
-                type="number"
-                min="1"
-                step="1"
-                placeholder={t("customPlaceholder")}
-                value={amount}
-                onChange={(e) => { setSelectedPackage(null); setAmount(e.target.value) }}
-              />
+              {selectedPackage === CUSTOM && (
+                <Input
+                  id="amount-input"
+                  type="number"
+                  min="1"
+                  step="1"
+                  placeholder={t("customPlaceholder")}
+                  value={amount}
+                  onChange={(e) => setAmount(e.target.value)}
+                  autoFocus
+                />
+              )}
             </div>
 
             <div className="space-y-3">
@@ -178,8 +176,8 @@ export function BillingPage() {
           </CardContent>
         </Card>
 
-        {/* Order Summary (right) */}
-        <Card className="h-fit bg-primary/5 border-primary/20">
+        {/* Order Summary (bottom) */}
+        <Card className="bg-primary/5 border-primary/20">
           <CardHeader>
             <CardTitle className="text-lg">{t("orderSummary")}</CardTitle>
           </CardHeader>

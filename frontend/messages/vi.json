@@ -306,9 +306,9 @@
     "keyCreatedDesc": "Sao chép khóa này ngay bây giờ — bạn sẽ không thể xem lại nó.",
     "done": "Hoàn tất",
     "createApiKey": "Tạo khóa API",
-    "createApiKeyDesc": "Đặt tên và loại cho khóa của bạn",
+    "createApiKeyDesc": "Đặt cho khóa một tên mô tả để bạn nhận ra sau này. Bạn chỉ thấy khóa bí mật một lần.",
     "name": "Tên",
-    "namePlaceholder": "Khóa của tôi",
+    "namePlaceholder": "vd: Production, Staging, Local dev",
     "type": "Loại",
     "typePersonal": "Cá nhân",
     "typeProject": "Dự án",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "Tổng Tín Dụng Thêm",
     "payAmount": "Thanh toán {amount}",
     "customPlaceholder": "Số tiền tùy chỉnh",
+    "customAmount": "Tùy chỉnh",
+    "customAmountDesc": "Nhập số tiền của riêng bạn",
     "invoice": "Hóa đơn"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "Đang tạo tài khoản...",
     "createAccount": "Tạo tài khoản",
     "haveAccount": "Đã có tài khoản?",
-    "signIn": "Đăng nhập"
+    "signIn": "Đăng nhập",
+    "or": "hoặc",
+    "continueWithGoogle": "Tiếp tục với Google",
+    "googleError": "Đăng nhập Google thất bại",
+    "finishingSignIn": "Đang hoàn tất đăng nhập..."
   },
   "table": {
     "time": "Thời gian",

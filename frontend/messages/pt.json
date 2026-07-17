@@ -306,9 +306,9 @@
     "keyCreatedDesc": "Copie esta chave agora — você não poderá vê-la novamente.",
     "done": "Concluído",
     "createApiKey": "Criar chave de API",
-    "createApiKeyDesc": "Dê um nome e um tipo à sua chave",
+    "createApiKeyDesc": "Dê à sua chave um nome descritivo para identificá-la depois. Você verá o segredo apenas uma vez.",
     "name": "Nome",
-    "namePlaceholder": "Minha chave",
+    "namePlaceholder": "ex.: Produção, Homologação, Dev local",
     "type": "Tipo",
     "typePersonal": "Pessoal",
     "typeProject": "Projeto",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "Total de Créditos Adicionados",
     "payAmount": "Pagar {amount}",
     "customPlaceholder": "Valor personalizado",
+    "customAmount": "Personalizado",
+    "customAmountDesc": "Insira o seu próprio valor",
     "invoice": "Fatura"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "Criando conta...",
     "createAccount": "Criar conta",
     "haveAccount": "Já tem uma conta?",
-    "signIn": "Entrar"
+    "signIn": "Entrar",
+    "or": "ou",
+    "continueWithGoogle": "Continuar com o Google",
+    "googleError": "Falha no login com o Google",
+    "finishingSignIn": "Concluindo o login..."
   },
   "table": {
     "time": "Hora",

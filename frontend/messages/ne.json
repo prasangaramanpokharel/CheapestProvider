@@ -306,9 +306,9 @@
     "keyCreatedDesc": "यो कुञ्जी अहिले नै प्रतिलिपि गर्नुहोस् — तपाईंले यसलाई फेरि देख्न सक्नुहुने छैन।",
     "done": "सम्पन्न",
     "createApiKey": "API कुञ्जी सिर्जना गर्नुहोस्",
-    "createApiKeyDesc": "आफ्नो कुञ्जीलाई नाम र प्रकार दिनुहोस्",
+    "createApiKeyDesc": "आफ्नो कुञ्जीलाई वर्णनात्मक नाम दिनुहोस् ताकि पछि पहिचान गर्न सकियोस्। गोप्य कुञ्जी एक पटक मात्र देखिन्छ।",
     "name": "नाम",
-    "namePlaceholder": "मेरो कुञ्जी",
+    "namePlaceholder": "जस्तै Production, Staging, Local dev",
     "type": "प्रकार",
     "typePersonal": "व्यक्तिगत",
     "typeProject": "परियोजना",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "कुल क्रेडिट थपियो",
     "payAmount": "{amount} तिर्नुहोस्",
     "customPlaceholder": "कस्टम रकम",
+    "customAmount": "कस्टम",
+    "customAmountDesc": "आफ्नै रकम राख्नुहोस्",
     "invoice": "इनभ्वाइस"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "खाता सिर्जना गर्दै...",
     "createAccount": "खाता सिर्जना गर्नुहोस्",
     "haveAccount": "पहिले नै खाता छ?",
-    "signIn": "साइन इन"
+    "signIn": "साइन इन",
+    "or": "वा",
+    "continueWithGoogle": "Google बाट जारी राख्नुहोस्",
+    "googleError": "Google साइन-इन असफल भयो",
+    "finishingSignIn": "साइन-इन पूरा गर्दै..."
   },
   "table": {
     "time": "समय",

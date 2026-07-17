@@ -81,6 +81,8 @@ export function RedeemDrawer() {
         ) : (
           <>
             <DrawerHeader>
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src="/images/redeemcode/1.gif" alt="" className="mx-auto size-24 select-none" />
               <DrawerTitle>{t("title")}</DrawerTitle>
               <DrawerDescription>{t("hint")}</DrawerDescription>
             </DrawerHeader>

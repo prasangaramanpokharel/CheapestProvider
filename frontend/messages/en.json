@@ -306,9 +306,9 @@
     "keyCreatedDesc": "Copy this key now — you won't be able to see it again.",
     "done": "Done",
     "createApiKey": "Create API Key",
-    "createApiKeyDesc": "Give your key a name and type",
+    "createApiKeyDesc": "Give your key a descriptive name so you can identify it later. You'll see the secret only once.",
     "name": "Name",
-    "namePlaceholder": "My Key",
+    "namePlaceholder": "e.g. Production, Staging, Local dev",
     "type": "Type",
     "typePersonal": "Personal",
     "typeProject": "Project",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "Total Credits Added",
     "payAmount": "Pay {amount}",
     "customPlaceholder": "Custom amount",
+    "customAmount": "Custom",
+    "customAmountDesc": "Enter your own amount",
     "invoice": "Invoice"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "Creating account...",
     "createAccount": "Create Account",
     "haveAccount": "Already have an account?",
-    "signIn": "Sign in"
+    "signIn": "Sign in",
+    "or": "or",
+    "continueWithGoogle": "Continue with Google",
+    "googleError": "Google sign-in failed",
+    "finishingSignIn": "Finishing sign-in..."
   },
   "table": {
     "time": "Time",

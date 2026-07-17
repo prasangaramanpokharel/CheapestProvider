@@ -306,9 +306,9 @@
     "keyCreatedDesc": "请立即复制此密钥——之后将无法再次查看。",
     "done": "完成",
     "createApiKey": "创建 API 密钥",
-    "createApiKeyDesc": "为您的密钥命名并选择类型",
+    "createApiKeyDesc": "为密钥取一个便于识别的描述性名称。密钥仅显示一次。",
     "name": "名称",
-    "namePlaceholder": "我的密钥",
+    "namePlaceholder": "例如 Production、Staging、Local dev",
     "type": "类型",
     "typePersonal": "个人",
     "typeProject": "项目",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "总添加积分",
     "payAmount": "支付 {amount}",
     "customPlaceholder": "自定义金额",
+    "customAmount": "自定义",
+    "customAmountDesc": "输入您自己的金额",
     "invoice": "发票"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "创建账户中...",
     "createAccount": "创建账户",
     "haveAccount": "已有账户？",
-    "signIn": "登录"
+    "signIn": "登录",
+    "or": "或",
+    "continueWithGoogle": "使用 Google 继续",
+    "googleError": "Google 登录失败",
+    "finishingSignIn": "正在完成登录..."
   },
   "table": {
     "time": "时间",

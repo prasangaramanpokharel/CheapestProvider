@@ -7,6 +7,9 @@ import { useTranslations } from "next-intl"
 import useSWR from "swr"
 import { authKey } from "@/hooks/swr-keys"
 import { useMe } from "@/hooks/use-me"
+import { AspectRatio } from "@/components/ui/aspect-ratio"
+import { PlanBadge } from "@/components/plan-badge"
+import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -90,8 +93,8 @@ export function ProfilePage() {
 
   if (loading) {
     return (
-      <div className="space-y-6">
-        <Skeleton className="h-8 w-48" />
+      <div className="flex flex-col gap-6">
+        <Skeleton className="h-24 w-full" />
         <Skeleton className="h-48 w-full" />
       </div>
     )
@@ -105,12 +108,34 @@ export function ProfilePage() {
     )
   }
 
+  const avatar = `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(user.email)}`
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
-      </div>
+    <div className="flex flex-col gap-6">
+      <Card>
+        <CardContent className="flex items-center gap-4">
+          <div className="w-16 shrink-0 sm:w-20">
+            <AspectRatio ratio={1}>
+              {/* dicebear SVGs are remote-generated; next/image gains nothing here */}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={avatar} alt="" className="size-full rounded-full bg-muted" />
+            </AspectRatio>
+          </div>
+          <div className="flex min-w-0 flex-1 flex-col gap-1">
+            <div className="flex items-center gap-1.5">
+              <h2 className="truncate text-xl font-bold tracking-tight">
+                {user.name || user.email}
+              </h2>
+              <PlanBadge plan={user.plan} className="size-4" />
+            </div>
+            <p className="truncate text-sm text-muted-foreground">{user.email}</p>
+            <div className="flex items-center gap-2">
+              <Badge variant="outline" className="capitalize">{user.plan || "free"}</Badge>
+              <Badge variant="outline" className="capitalize">{user.status}</Badge>
+            </div>
+          </div>
+        </CardContent>
+      </Card>
 
       <Card>
         <CardHeader>
@@ -118,7 +143,7 @@ export function ProfilePage() {
           <CardDescription>{t("accountInfoDesc")}</CardDescription>
         </CardHeader>
         <CardContent>
-          <FieldGroup className="max-w-md space-y-4">
+          <FieldGroup className="flex max-w-md flex-col gap-4">
             <Field>
               <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
               <Input id="email" value={user.email} disabled />
@@ -131,10 +156,6 @@ export function ProfilePage() {
                 onChange={(e) => { setName(e.target.value); setJustSaved(false) }}
                 placeholder={t("namePlaceholder")}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="status">{t("status")}</FieldLabel>
-              <Input id="status" value={user.status} disabled />
             </Field>
             {referralCode && (
               <Field>

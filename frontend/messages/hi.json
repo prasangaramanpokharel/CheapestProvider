@@ -306,9 +306,9 @@
     "keyCreatedDesc": "इस कुंजी को अभी कॉपी करें — आप इसे दोबारा नहीं देख पाएंगे।",
     "done": "पूर्ण",
     "createApiKey": "API कुंजी बनाएं",
-    "createApiKeyDesc": "अपनी कुंजी को नाम और प्रकार दें",
+    "createApiKeyDesc": "अपनी कुंजी को एक वर्णनात्मक नाम दें ताकि आप इसे बाद में पहचान सकें। गुप्त कुंजी केवल एक बार दिखेगी।",
     "name": "नाम",
-    "namePlaceholder": "मेरी कुंजी",
+    "namePlaceholder": "जैसे Production, Staging, Local dev",
     "type": "प्रकार",
     "typePersonal": "व्यक्तिगत",
     "typeProject": "प्रोजेक्ट",
@@ -420,6 +420,8 @@
     "summaryTotalCredits": "कुल क्रेडिट जोड़े गए",
     "payAmount": "{amount} भुगतान करें",
     "customPlaceholder": "कस्टम राशि",
+    "customAmount": "कस्टम",
+    "customAmountDesc": "अपनी राशि दर्ज करें",
     "invoice": "चालान"
   },
   "referral": {
@@ -481,7 +483,11 @@
     "creatingAccount": "खाता बनाया जा रहा है...",
     "createAccount": "खाता बनाएं",
     "haveAccount": "पहले से खाता है?",
-    "signIn": "साइन इन करें"
+    "signIn": "साइन इन करें",
+    "or": "या",
+    "continueWithGoogle": "Google से जारी रखें",
+    "googleError": "Google साइन-इन विफल रहा",
+    "finishingSignIn": "साइन-इन पूरा हो रहा है..."
   },
   "table": {
     "time": "समय",
