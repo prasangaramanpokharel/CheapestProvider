@@ -367,7 +367,16 @@
     "colDate": "मिति",
     "pay": "भुक्तानी",
     "packagesHint": "बोनस क्रेडिटका लागि प्याकेज छान्नुहोस्, वा तल कस्टम रकम प्रविष्ट गर्नुहोस्।",
-    "bonusBadge": "+{percent}% बोनस"
+    "bonusBadge": "+{percent}% बोनस",
+    "addCredits": "क्रेडिट थप्नुहोस्",
+    "orderSummary": "अर्डर सारांश",
+    "summaryCreditAmount": "क्रेडिट रकम",
+    "summaryBonusCredits": "बोनस क्रेडिट",
+    "summaryProcessingFee": "प्रशोधन शुल्क",
+    "summaryTotalCredits": "कुल क्रेडिट थपियो",
+    "payAmount": "{amount} तिर्नुहोस्",
+    "customPlaceholder": "कस्टम रकम",
+    "invoice": "इनभ्वाइस"
   },
   "referral": {
     "loadError": "रेफरलहरू लोड गर्न असफल",

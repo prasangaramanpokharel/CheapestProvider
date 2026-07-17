@@ -367,7 +367,16 @@
     "colDate": "Data",
     "pay": "Pagar",
     "packagesHint": "Escolha um pacote para créditos bônus ou insira um valor personalizado abaixo.",
-    "bonusBadge": "+{percent}% bônus"
+    "bonusBadge": "+{percent}% bônus",
+    "addCredits": "Adicionar Créditos",
+    "orderSummary": "Resumo do Pedido",
+    "summaryCreditAmount": "Valor do Crédito",
+    "summaryBonusCredits": "Créditos Bônus",
+    "summaryProcessingFee": "Taxa de Processamento",
+    "summaryTotalCredits": "Total de Créditos Adicionados",
+    "payAmount": "Pagar {amount}",
+    "customPlaceholder": "Valor personalizado",
+    "invoice": "Fatura"
   },
   "referral": {
     "loadError": "Falha ao carregar indicações",

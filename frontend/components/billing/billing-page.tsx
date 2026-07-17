@@ -14,15 +14,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
@@ -32,7 +23,6 @@ import { toast } from "sonner"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   CreditCardIcon,
-  Add01Icon,
   ExternalLinkIcon,
 } from "@hugeicons/core-free-icons"
 import type { Payment } from "@/services/types"
@@ -43,7 +33,6 @@ import { ApiError } from "@/services/http"
 
 export function BillingPage() {
   const t = useTranslations("billing")
-  const tc = useTranslations("common")
   const [payments, setPayments] = useState<Payment[]>([])
   const [packages, setPackages] = useState<CreditPackage[]>([])
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null)
@@ -51,8 +40,6 @@ export function BillingPage() {
   const [amount, setAmount] = useState("")
   const [method, setMethod] = useState<PaymentMethod>("oxapay")
   const [creating, setCreating] = useState(false)
-  const [open, setOpen] = useState(false)
-  const [paymentUrl, setPaymentUrl] = useState("")
 
   const token = React.useMemo(
     () =>
@@ -84,11 +71,9 @@ export function BillingPage() {
         window.location.href = payment.payment_url
         return
       }
-      setPaymentUrl("")
       toast.success(t("paymentCreated"))
       const res = await listPayments(token)
       setPayments(res.data)
-      setOpen(false)
       setAmount("")
       setSelectedPackage(null)
     } catch (err) {
@@ -100,6 +85,13 @@ export function BillingPage() {
 
   const presets = [5, 10, 25, 50, 100]
 
+  // Order summary math: bonus applies only when an active package is selected.
+  const creditAmount = parseFloat(amount) || 0
+  const activePackage = packages.find((p) => p.id === selectedPackage) ?? null
+  const bonusPercent = activePackage?.bonus_percent ?? 0
+  const bonusCredits = creditAmount * (bonusPercent / 100)
+  const totalCredits = creditAmount + bonusCredits
+
   const statusBadge: Record<string, "default" | "secondary" | "outline" | "destructive"> = {
     pending: "secondary",
     completed: "default",
@@ -109,22 +101,69 @@ export function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
-          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
-        </div>
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogTrigger render={<Button />}>
-            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
-            {t("buyCredits")}
-          </DialogTrigger>
-          <DialogContent>
-            <DialogHeader>
-              <DialogTitle>{t("buyCredits")}</DialogTitle>
-              <DialogDescription>{t("buyCreditsDesc")}</DialogDescription>
-            </DialogHeader>
-            <div className="py-4 space-y-3">
+      <div>
+        <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        {/* Add Credits (left) */}
+        <Card className="lg:col-span-2">
+          <CardHeader>
+            <CardTitle className="text-lg">{t("addCredits")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-6">
+            <div className="space-y-3">
+              <label className="text-sm font-medium block">{t("amountUsd")}</label>
+              {packages.length > 0 && (
+                <>
+                  <p className="text-xs text-muted-foreground">{t("packagesHint")}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {packages.map((pkg) => {
+                      const active = selectedPackage === pkg.id
+                      return (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          onClick={() => { setSelectedPackage(pkg.id); setAmount(String(pkg.price)) }}
+                          className={`flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}
+                        >
+                          <span className="text-sm font-semibold">{formatMoney(pkg.price, "USD")}</span>
+                          <span className="text-xs text-muted-foreground">{pkg.name}</span>
+                          {pkg.bonus_percent > 0 && (
+                            <Badge variant="secondary" className="mt-1">{t("bonusBadge", { percent: pkg.bonus_percent })}</Badge>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </>
+              )}
+              <div className="flex flex-wrap gap-2">
+                {presets.map((v) => (
+                  <Button
+                    key={v}
+                    type="button"
+                    size="sm"
+                    variant={!selectedPackage && amount === String(v) ? "default" : "outline"}
+                    onClick={() => { setSelectedPackage(null); setAmount(String(v)) }}
+                  >
+                    ${v}
+                  </Button>
+                ))}
+              </div>
+              <Input
+                id="amount-input"
+                type="number"
+                min="1"
+                step="1"
+                placeholder={t("customPlaceholder")}
+                value={amount}
+                onChange={(e) => { setSelectedPackage(null); setAmount(e.target.value) }}
+              />
+            </div>
+
+            <div className="space-y-3">
               <label id="pay-with-label" className="text-sm font-medium block">{t("payWith")}</label>
               <RadioGroup
                 value={method}
@@ -153,81 +192,49 @@ export function BillingPage() {
                   </span>
                 </Label>
               </RadioGroup>
-              <label htmlFor="amount-input" className="text-sm font-medium block">{t("amountUsd")}</label>
-              {packages.length > 0 && (
-                <div className="space-y-2">
-                  <p className="text-xs text-muted-foreground">{t("packagesHint")}</p>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {packages.map((pkg) => {
-                      const active = selectedPackage === pkg.id
-                      return (
-                        <button
-                          key={pkg.id}
-                          type="button"
-                          onClick={() => { setSelectedPackage(pkg.id); setAmount(String(pkg.price)) }}
-                          className={`flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}
-                        >
-                          <span className="text-sm font-semibold">{formatMoney(pkg.price, "USD")}</span>
-                          <span className="text-xs text-muted-foreground">{pkg.name}</span>
-                          {pkg.bonus_percent > 0 && (
-                            <Badge variant="secondary" className="mt-1">{t("bonusBadge", { percent: pkg.bonus_percent })}</Badge>
-                          )}
-                        </button>
-                      )
-                    })}
-                  </div>
-                </div>
-              )}
-              <div className="flex flex-wrap gap-2">
-                {presets.map((v) => (
-                  <Button
-                    key={v}
-                    type="button"
-                    size="sm"
-                    variant={!selectedPackage && amount === String(v) ? "default" : "outline"}
-                    onClick={() => { setSelectedPackage(null); setAmount(String(v)) }}
-                  >
-                    ${v}
-                  </Button>
-                ))}
-              </div>
-              <Input
-                id="amount-input"
-                type="number"
-                min="1"
-                step="1"
-                placeholder="10"
-                value={amount}
-                onChange={(e) => { setSelectedPackage(null); setAmount(e.target.value) }}
-              />
-              <p className="text-xs text-muted-foreground">
-                {t("redirectNote")}
-              </p>
               {method === "khalti" && (
                 <p className="text-xs text-muted-foreground">{t("nprNote")}</p>
               )}
-              {paymentUrl && (
-                <div className="mt-2 p-3 bg-muted rounded-md">
-                  <p className="text-sm font-medium mb-2">{t("payViaOxapay")}</p>
-                  <a href={paymentUrl} target="_blank" rel="noopener noreferrer" className="text-sm text-primary underline inline-flex items-center gap-1">
-                    {t("openPaymentPage")} <HugeiconsIcon icon={ExternalLinkIcon} strokeWidth={2} className="size-3" />
-                  </a>
-                </div>
-              )}
             </div>
-            <DialogFooter>
-              <Button variant="outline" onClick={() => { setOpen(false); setPaymentUrl(""); setSelectedPackage(null) }}>{tc("cancel")}</Button>
-              <Button onClick={handleCreate} disabled={creating || !amount}>
-                {creating ? t("redirecting") : t("continueToPayment")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
+          </CardContent>
+        </Card>
+
+        {/* Order Summary (right) */}
+        <Card className="h-fit bg-primary/5 border-primary/20">
+          <CardHeader>
+            <CardTitle className="text-lg">{t("orderSummary")}</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div className="space-y-2 text-sm">
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{t("summaryCreditAmount")}</span>
+                <span className="font-medium">{formatMoney(creditAmount, "USD")}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{t("summaryBonusCredits")}</span>
+                <span className="font-medium">{formatMoney(bonusCredits, "USD")}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-muted-foreground">{t("summaryProcessingFee")}</span>
+                <span className="font-medium">{formatMoney(0, "USD")}</span>
+              </div>
+              <div className="flex items-center justify-between border-t pt-2">
+                <span className="font-medium">{t("summaryTotalCredits")}</span>
+                <span className="font-semibold">{formatMoney(totalCredits, "USD")}</span>
+              </div>
+            </div>
+            <Button className="w-full" onClick={handleCreate} disabled={creating || creditAmount < 1}>
+              {creating ? t("redirecting") : t("payAmount", { amount: formatMoney(creditAmount, "USD") })}
+            </Button>
+            <p className="text-xs text-muted-foreground">{t("redirectNote")}</p>
+          </CardContent>
+        </Card>
       </div>
 
+      {/* Invoice history */}
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">{t("paymentHistory")}</CardTitle>
+          <CardTitle className="text-lg">{t("invoice")}</CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           {loading ? (

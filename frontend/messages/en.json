@@ -367,7 +367,16 @@
     "colDate": "Date",
     "pay": "Pay",
     "packagesHint": "Choose a package for bonus credits, or enter a custom amount below.",
-    "bonusBadge": "+{percent}% bonus"
+    "bonusBadge": "+{percent}% bonus",
+    "addCredits": "Add Credits",
+    "orderSummary": "Order Summary",
+    "summaryCreditAmount": "Credit Amount",
+    "summaryBonusCredits": "Bonus Credits",
+    "summaryProcessingFee": "Processing Fee",
+    "summaryTotalCredits": "Total Credits Added",
+    "payAmount": "Pay {amount}",
+    "customPlaceholder": "Custom amount",
+    "invoice": "Invoice"
   },
   "referral": {
     "loadError": "Failed to load referrals",

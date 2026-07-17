@@ -367,7 +367,16 @@
     "colDate": "Дата",
     "pay": "Оплатить",
     "packagesHint": "Выберите пакет для бонусных кредитов или введите свою сумму ниже.",
-    "bonusBadge": "+{percent}% бонус"
+    "bonusBadge": "+{percent}% бонус",
+    "addCredits": "Добавить кредиты",
+    "orderSummary": "Сводка заказа",
+    "summaryCreditAmount": "Сумма кредита",
+    "summaryBonusCredits": "Бонусные кредиты",
+    "summaryProcessingFee": "Комиссия",
+    "summaryTotalCredits": "Всего добавлено кредитов",
+    "payAmount": "Оплатить {amount}",
+    "customPlaceholder": "Своя сумма",
+    "invoice": "Счёт"
   },
   "referral": {
     "loadError": "Не удалось загрузить рефералов",

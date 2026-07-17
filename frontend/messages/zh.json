@@ -367,7 +367,16 @@
     "colDate": "日期",
     "pay": "支付",
     "packagesHint": "选择套餐以获得赠送积分，或在下方输入自定义金额。",
-    "bonusBadge": "+{percent}% 赠送"
+    "bonusBadge": "+{percent}% 赠送",
+    "addCredits": "添加积分",
+    "orderSummary": "订单摘要",
+    "summaryCreditAmount": "积分金额",
+    "summaryBonusCredits": "赠送积分",
+    "summaryProcessingFee": "手续费",
+    "summaryTotalCredits": "总添加积分",
+    "payAmount": "支付 {amount}",
+    "customPlaceholder": "自定义金额",
+    "invoice": "发票"
   },
   "referral": {
     "loadError": "加载推荐失败",

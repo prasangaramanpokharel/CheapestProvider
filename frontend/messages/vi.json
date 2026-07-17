@@ -367,7 +367,16 @@
     "colDate": "Ngày",
     "pay": "Thanh toán",
     "packagesHint": "Chọn gói để nhận tín dụng thưởng, hoặc nhập số tiền tùy chỉnh bên dưới.",
-    "bonusBadge": "+{percent}% thưởng"
+    "bonusBadge": "+{percent}% thưởng",
+    "addCredits": "Thêm Tín Dụng",
+    "orderSummary": "Tóm Tắt Đơn Hàng",
+    "summaryCreditAmount": "Số Tiền Tín Dụng",
+    "summaryBonusCredits": "Tín Dụng Thưởng",
+    "summaryProcessingFee": "Phí Xử Lý",
+    "summaryTotalCredits": "Tổng Tín Dụng Thêm",
+    "payAmount": "Thanh toán {amount}",
+    "customPlaceholder": "Số tiền tùy chỉnh",
+    "invoice": "Hóa đơn"
   },
   "referral": {
     "loadError": "Không tải được danh sách giới thiệu",
