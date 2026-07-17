@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { personas } from "@dicebear/collection"
+import { useTranslations } from "next-intl"
 import { getToken, clearTokens } from "@/services/token"
 import { me } from "@/services/auth/auth"
 import { Button } from "@/components/ui/button"
@@ -17,6 +17,10 @@ import {
 } from "@/components/ui/dropdown-menu"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  DashboardSquare01Icon,
+  CreditCardIcon,
+  Key01Icon,
+  ChartLineData01Icon,
   Settings01Icon,
   Logout03Icon,
   UserCircleIcon,
@@ -25,6 +29,7 @@ import type { User } from "@/services/types"
 
 export function HeaderUser() {
   const router = useRouter()
+  const t = useTranslations("nav")
   const [user, setUser] = useState<User | null>(null)
 
   useEffect(() => {
@@ -41,6 +46,13 @@ export function HeaderUser() {
     clearTokens()
     router.push("/login")
   }
+
+  const links = [
+    { href: "/", label: t("dashboard"), icon: DashboardSquare01Icon },
+    { href: "/billing", label: t("billing"), icon: CreditCardIcon },
+    { href: "/api-keys", label: t("apiKeys"), icon: Key01Icon },
+    { href: "/logs", label: t("logs"), icon: ChartLineData01Icon },
+  ]
 
   return (
     <DropdownMenu>
@@ -69,14 +81,20 @@ export function HeaderUser() {
           )}
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
+        {links.map((l) => (
+          <DropdownMenuItem key={l.href} render={<Link href={l.href} />}>
+            <HugeiconsIcon icon={l.icon} strokeWidth={2} className="size-4" />
+            {l.label}
+          </DropdownMenuItem>
+        ))}
         <DropdownMenuItem render={<Link href="/profile" />}>
           <HugeiconsIcon icon={Settings01Icon} strokeWidth={2} className="size-4" />
-          Profile
+          {t("profile")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={handleLogout}>
           <HugeiconsIcon icon={Logout03Icon} strokeWidth={2} className="size-4" />
-          Logout
+          {t("logout")}
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
