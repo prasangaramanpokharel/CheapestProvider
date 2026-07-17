@@ -140,7 +140,8 @@
       "rateSaved": "Taxa de câmbio salva",
       "invalidRate": "Informe uma taxa válida maior que zero"
     },
-    "creditPackages": "Pacotes de Crédito"
+    "creditPackages": "Pacotes de Crédito",
+    "redeemCodes": "Códigos de resgate"
   },
   "dashboard": {
     "overview": "Visão geral",
@@ -216,6 +217,39 @@
     "credited": "${amount} creditado na sua carteira",
     "planActivated": "Plano {plan} ativado",
     "error": "Não foi possível resgatar este código"
+  },
+  "adminRedeemCodes": {
+    "title": "Códigos de resgate",
+    "subtitle": "Gere e gerencie cartões de resgate para créditos e assinaturas",
+    "generate": "Gerar códigos",
+    "generating": "Gerando...",
+    "generated": "{count} código(s) gerado(s)",
+    "generateError": "Não foi possível gerar os códigos",
+    "codes": "Códigos",
+    "noCodes": "Nenhum código de resgate ainda",
+    "noCodesHint": "Gere códigos para distribuir créditos ou assinaturas.",
+    "allStatuses": "Todos os status",
+    "statusActive": "Ativo",
+    "statusClaimed": "Resgatado",
+    "statusDisabled": "Desativado",
+    "colCode": "Código",
+    "colCredit": "Crédito",
+    "colPlan": "Plano",
+    "colStatus": "Status",
+    "colClaimedBy": "Resgatado por",
+    "formDesc": "Cada código é de uso único. Pode conceder crédito na carteira, um plano de assinatura ou ambos.",
+    "creditLabel": "Crédito (USD)",
+    "countLabel": "Quantidade de códigos",
+    "planLabel": "Plano de assinatura (opcional)",
+    "noPlan": "Sem plano — apenas crédito",
+    "planHint": "O resgate ativa este plano pela duração completa, substituindo o plano atual.",
+    "expiresLabel": "Expira em (opcional)",
+    "enable": "Ativar",
+    "disable": "Desativar",
+    "deleted": "Código excluído",
+    "confirmDelete": "Excluir o código {code}?",
+    "copied": "Código copiado",
+    "copyHint": "Clique para copiar"
   },
   "profile": {
     "title": "Perfil",

@@ -43,6 +43,10 @@ type Datastore interface {
 	ListWalletTransactions(ctx context.Context, userID string, limit, offset int) ([]models.WalletTransaction, error)
 	DebitWallet(ctx context.Context, p store.DebitParams) (models.WalletTransaction, error)
 	RedeemCode(ctx context.Context, userID, code string) (store.RedeemResult, error)
+	CreateRedeemCodes(ctx context.Context, p store.RedeemCodeParams) ([]models.RedeemCode, error)
+	ListRedeemCodes(ctx context.Context, status string, limit, offset int) ([]models.RedeemCode, error)
+	SetRedeemCodeStatus(ctx context.Context, id, status string) error
+	DeleteRedeemCode(ctx context.Context, id string) error
 
 	// Catalog / usage
 	GetModelBySlug(ctx context.Context, slug string) (store.ModelRoute, error)

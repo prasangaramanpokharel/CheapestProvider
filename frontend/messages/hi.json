@@ -140,7 +140,8 @@
       "rateSaved": "विनिमय दर सहेजी गई",
       "invalidRate": "शून्य से बड़ी वैध दर दर्ज करें"
     },
-    "creditPackages": "क्रेडिट पैकेज"
+    "creditPackages": "क्रेडिट पैकेज",
+    "redeemCodes": "रिडीम कोड"
   },
   "dashboard": {
     "overview": "अवलोकन",
@@ -216,6 +217,39 @@
     "credited": "आपके वॉलेट में ${amount} जमा हुआ",
     "planActivated": "{plan} योजना सक्रिय हो गई",
     "error": "यह कोड रिडीम नहीं किया जा सका"
+  },
+  "adminRedeemCodes": {
+    "title": "रिडीम कोड",
+    "subtitle": "क्रेडिट और सदस्यता के लिए रिडेम्पशन कार्ड बनाएं और प्रबंधित करें",
+    "generate": "कोड बनाएं",
+    "generating": "बना रहे हैं...",
+    "generated": "{count} कोड बनाए गए",
+    "generateError": "कोड नहीं बनाए जा सके",
+    "codes": "कोड",
+    "noCodes": "अभी कोई रिडीम कोड नहीं",
+    "noCodesHint": "क्रेडिट या सदस्यता वितरित करने के लिए कोड बनाएं।",
+    "allStatuses": "सभी स्थितियां",
+    "statusActive": "सक्रिय",
+    "statusClaimed": "क्लेम किया गया",
+    "statusDisabled": "अक्षम",
+    "colCode": "कोड",
+    "colCredit": "क्रेडिट",
+    "colPlan": "योजना",
+    "colStatus": "स्थिति",
+    "colClaimedBy": "क्लेम करने वाला",
+    "formDesc": "प्रत्येक कोड एक बार उपयोग होता है। यह वॉलेट क्रेडिट, सदस्यता योजना, या दोनों दे सकता है।",
+    "creditLabel": "क्रेडिट (USD)",
+    "countLabel": "कोड की संख्या",
+    "planLabel": "सदस्यता योजना (वैकल्पिक)",
+    "noPlan": "कोई योजना नहीं — केवल क्रेडिट",
+    "planHint": "क्लेम करने पर यह योजना पूरी अवधि के लिए सक्रिय होती है, वर्तमान योजना को बदलते हुए।",
+    "expiresLabel": "समाप्ति (वैकल्पिक)",
+    "enable": "सक्षम",
+    "disable": "अक्षम",
+    "deleted": "कोड हटाया गया",
+    "confirmDelete": "कोड {code} हटाएं?",
+    "copied": "कोड कॉपी हुआ",
+    "copyHint": "कॉपी करने के लिए क्लिक करें"
   },
   "profile": {
     "title": "प्रोफ़ाइल",

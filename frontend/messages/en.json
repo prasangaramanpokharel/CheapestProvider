@@ -140,7 +140,8 @@
       "rateSaved": "Exchange rate saved",
       "invalidRate": "Enter a valid rate greater than zero"
     },
-    "creditPackages": "Credit Packages"
+    "creditPackages": "Credit Packages",
+    "redeemCodes": "Redeem Codes"
   },
   "dashboard": {
     "overview": "Overview",
@@ -216,6 +217,39 @@
     "credited": "${amount} credited to your wallet",
     "planActivated": "{plan} plan activated",
     "error": "Could not redeem this code"
+  },
+  "adminRedeemCodes": {
+    "title": "Redeem Codes",
+    "subtitle": "Generate and manage redemption cards for credit and memberships",
+    "generate": "Generate codes",
+    "generating": "Generating...",
+    "generated": "{count} code(s) generated",
+    "generateError": "Could not generate codes",
+    "codes": "Codes",
+    "noCodes": "No redeem codes yet",
+    "noCodesHint": "Generate codes to distribute credit or memberships.",
+    "allStatuses": "All statuses",
+    "statusActive": "Active",
+    "statusClaimed": "Claimed",
+    "statusDisabled": "Disabled",
+    "colCode": "Code",
+    "colCredit": "Credit",
+    "colPlan": "Plan",
+    "colStatus": "Status",
+    "colClaimedBy": "Claimed by",
+    "formDesc": "Each code is single-use. It can grant wallet credit, a membership plan, or both.",
+    "creditLabel": "Credit (USD)",
+    "countLabel": "Number of codes",
+    "planLabel": "Membership plan (optional)",
+    "noPlan": "No plan — credit only",
+    "planHint": "Claiming activates this plan for its full duration, replacing any current plan.",
+    "expiresLabel": "Expires (optional)",
+    "enable": "Enable",
+    "disable": "Disable",
+    "deleted": "Code deleted",
+    "confirmDelete": "Delete code {code}?",
+    "copied": "Code copied",
+    "copyHint": "Click to copy"
   },
   "profile": {
     "title": "Profile",

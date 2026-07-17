@@ -140,7 +140,8 @@
       "rateSaved": "汇率已保存",
       "invalidRate": "请输入大于零的有效汇率"
     },
-    "creditPackages": "积分套餐"
+    "creditPackages": "积分套餐",
+    "redeemCodes": "兑换码"
   },
   "dashboard": {
     "overview": "概览",
@@ -216,6 +217,39 @@
     "credited": "已向您的钱包充值 ${amount}",
     "planActivated": "{plan} 套餐已激活",
     "error": "无法兑换此代码"
+  },
+  "adminRedeemCodes": {
+    "title": "兑换码",
+    "subtitle": "生成并管理用于积分和会员的兑换卡",
+    "generate": "生成兑换码",
+    "generating": "生成中...",
+    "generated": "已生成 {count} 个兑换码",
+    "generateError": "无法生成兑换码",
+    "codes": "兑换码",
+    "noCodes": "暂无兑换码",
+    "noCodesHint": "生成兑换码以分发积分或会员资格。",
+    "allStatuses": "所有状态",
+    "statusActive": "有效",
+    "statusClaimed": "已兑换",
+    "statusDisabled": "已禁用",
+    "colCode": "兑换码",
+    "colCredit": "积分",
+    "colPlan": "套餐",
+    "colStatus": "状态",
+    "colClaimedBy": "兑换人",
+    "formDesc": "每个兑换码仅可使用一次。可发放钱包积分、会员套餐或两者。",
+    "creditLabel": "积分（USD）",
+    "countLabel": "数量",
+    "planLabel": "会员套餐（可选）",
+    "noPlan": "无套餐 — 仅积分",
+    "planHint": "兑换后将激活该套餐的完整时长，并替换当前套餐。",
+    "expiresLabel": "过期时间（可选）",
+    "enable": "启用",
+    "disable": "禁用",
+    "deleted": "兑换码已删除",
+    "confirmDelete": "删除兑换码 {code}？",
+    "copied": "已复制",
+    "copyHint": "点击复制"
   },
   "profile": {
     "title": "个人资料",

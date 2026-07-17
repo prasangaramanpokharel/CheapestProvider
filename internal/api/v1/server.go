@@ -128,7 +128,12 @@ func (s *Server) NewRouter() http.Handler {
 	authed("GET /api/v1/wallet", wh.Get)
 	authed("GET /api/v1/wallet/balance", wh.Balance)
 	authed("GET /api/v1/wallet/transactions", wh.Transactions)
-	authed("POST /api/v1/redeem-codes/redeem", redeemapi.New(d).Redeem)
+	rd := redeemapi.New(d)
+	authed("POST /api/v1/redeem-codes/redeem", rd.Redeem)
+	admin("GET /api/v1/admin/redeem-codes", rd.AdminList)
+	admin("POST /api/v1/admin/redeem-codes", rd.AdminGenerate)
+	admin("PATCH /api/v1/admin/redeem-codes/{id}", rd.AdminSetStatus)
+	admin("DELETE /api/v1/admin/redeem-codes/{id}", rd.AdminDelete)
 
 	// Usage + dashboard (JWT)
 	authed("GET /api/v1/usage/summary", usageapi.New(d).Summary)

@@ -140,7 +140,8 @@
       "rateSaved": "Đã lưu tỷ giá hối đoái",
       "invalidRate": "Nhập tỷ giá hợp lệ lớn hơn không"
     },
-    "creditPackages": "Gói Tín Dụng"
+    "creditPackages": "Gói Tín Dụng",
+    "redeemCodes": "Mã đổi thưởng"
   },
   "dashboard": {
     "overview": "Tổng quan",
@@ -216,6 +217,39 @@
     "credited": "Đã cộng ${amount} vào ví của bạn",
     "planActivated": "Đã kích hoạt gói {plan}",
     "error": "Không thể đổi mã này"
+  },
+  "adminRedeemCodes": {
+    "title": "Mã đổi thưởng",
+    "subtitle": "Tạo và quản lý thẻ đổi thưởng cho tín dụng và gói thành viên",
+    "generate": "Tạo mã",
+    "generating": "Đang tạo...",
+    "generated": "Đã tạo {count} mã",
+    "generateError": "Không thể tạo mã",
+    "codes": "Mã",
+    "noCodes": "Chưa có mã đổi thưởng",
+    "noCodesHint": "Tạo mã để phân phối tín dụng hoặc gói thành viên.",
+    "allStatuses": "Tất cả trạng thái",
+    "statusActive": "Hoạt động",
+    "statusClaimed": "Đã đổi",
+    "statusDisabled": "Vô hiệu",
+    "colCode": "Mã",
+    "colCredit": "Tín dụng",
+    "colPlan": "Gói",
+    "colStatus": "Trạng thái",
+    "colClaimedBy": "Người đổi",
+    "formDesc": "Mỗi mã chỉ dùng một lần. Có thể cấp tín dụng ví, gói thành viên, hoặc cả hai.",
+    "creditLabel": "Tín dụng (USD)",
+    "countLabel": "Số lượng mã",
+    "planLabel": "Gói thành viên (tùy chọn)",
+    "noPlan": "Không có gói — chỉ tín dụng",
+    "planHint": "Đổi mã sẽ kích hoạt gói này trong toàn bộ thời hạn, thay thế gói hiện tại.",
+    "expiresLabel": "Hết hạn (tùy chọn)",
+    "enable": "Bật",
+    "disable": "Tắt",
+    "deleted": "Đã xóa mã",
+    "confirmDelete": "Xóa mã {code}?",
+    "copied": "Đã sao chép mã",
+    "copyHint": "Nhấp để sao chép"
   },
   "profile": {
     "title": "Hồ sơ",

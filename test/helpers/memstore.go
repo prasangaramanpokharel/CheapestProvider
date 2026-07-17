@@ -1749,3 +1749,77 @@ func (m *MemStore) RedeemCode(ctx context.Context, userID, code string) (store.R
 	m.redeemCodes[code] = rc
 	return res, nil
 }
+
+func (m *MemStore) CreateRedeemCodes(ctx context.Context, p store.RedeemCodeParams) ([]models.RedeemCode, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]models.RedeemCode, 0, p.Count)
+	for range p.Count {
+		id := m.id("rc")
+		code := "GEN-" + id
+		planID := ""
+		if p.PlanID != nil {
+			planID = *p.PlanID
+		}
+		m.redeemCodes[code] = redeemCode{id: id, credit: p.Credit, status: "active", planID: planID, expires: p.ExpiresAt}
+		out = append(out, models.RedeemCode{
+			ID: id, Code: code, Credit: p.Credit, Currency: "USD", Status: "active",
+			PlanID: p.PlanID, ExpiresAt: p.ExpiresAt, CreatedAt: time.Now(), UpdatedAt: time.Now(),
+		})
+	}
+	return out, nil
+}
+
+func (m *MemStore) ListRedeemCodes(ctx context.Context, status string, limit, offset int) ([]models.RedeemCode, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]models.RedeemCode, 0)
+	for code, rc := range m.redeemCodes {
+		if status != "" && rc.status != status {
+			continue
+		}
+		c := models.RedeemCode{ID: rc.id, Code: code, Credit: rc.credit, Currency: "USD", Status: rc.status, ExpiresAt: rc.expires}
+		if rc.planID != "" {
+			c.PlanID = &rc.planID
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+func (m *MemStore) SetRedeemCodeStatus(ctx context.Context, id, status string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for code, rc := range m.redeemCodes {
+		if rc.id == id && rc.status != "claimed" {
+			rc.status = status
+			m.redeemCodes[code] = rc
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}
+
+func (m *MemStore) DeleteRedeemCode(ctx context.Context, id string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for code, rc := range m.redeemCodes {
+		if rc.id == id && rc.status != "claimed" {
+			delete(m.redeemCodes, code)
+			return nil
+		}
+	}
+	return store.ErrNotFound
+}

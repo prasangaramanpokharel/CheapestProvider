@@ -2,7 +2,10 @@ package store
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
+	"strings"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/prasanga/ai-gateway/internal/models"
@@ -125,4 +128,119 @@ func (s *Store) RedeemCode(ctx context.Context, userID, code string) (RedeemResu
 		return RedeemResult{}, err
 	}
 	return res, tx.Commit(ctx)
+}
+
+// RedeemCodeParams describes an admin-created code batch.
+type RedeemCodeParams struct {
+	Credit    float64
+	PlanID    *string
+	ExpiresAt *time.Time
+	CreatedBy string
+	Count     int
+}
+
+const redeemCodeCols = `rc.id, rc.code, rc.credit, rc.currency, rc.status, rc.plan_id, p.name,
+	rc.expires_at, u.email, rc.claimed_at, rc.created_at, rc.updated_at`
+
+func scanRedeemCode(row pgx.Row) (models.RedeemCode, error) {
+	var c models.RedeemCode
+	err := row.Scan(&c.ID, &c.Code, &c.Credit, &c.Currency, &c.Status, &c.PlanID, &c.PlanName,
+		&c.ExpiresAt, &c.ClaimedBy, &c.ClaimedAt, &c.CreatedAt, &c.UpdatedAt)
+	return c, err
+}
+
+// CreateRedeemCodes generates Count random codes with the given grant.
+func (s *Store) CreateRedeemCodes(ctx context.Context, p RedeemCodeParams) ([]models.RedeemCode, error) {
+	out := make([]models.RedeemCode, 0, p.Count)
+	for range p.Count {
+		code, err := generateCode()
+		if err != nil {
+			return nil, err
+		}
+		var c models.RedeemCode
+		err = s.pool.QueryRow(ctx,
+			`INSERT INTO redeem_codes (code, credit, plan_id, expires_at, created_by)
+			 VALUES ($1, $2, $3, $4, $5)
+			 RETURNING id, code, credit, currency, status, plan_id, expires_at, created_at, updated_at`,
+			code, p.Credit, p.PlanID, p.ExpiresAt, p.CreatedBy).
+			Scan(&c.ID, &c.Code, &c.Credit, &c.Currency, &c.Status, &c.PlanID, &c.ExpiresAt, &c.CreatedAt, &c.UpdatedAt)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// ListRedeemCodes returns codes newest first, optionally filtered by status.
+func (s *Store) ListRedeemCodes(ctx context.Context, status string, limit, offset int) ([]models.RedeemCode, error) {
+	sql := `SELECT ` + redeemCodeCols + `
+	          FROM redeem_codes rc
+	          LEFT JOIN plans p ON p.id = rc.plan_id
+	          LEFT JOIN users u ON u.id = rc.claimed_by`
+	args := []any{limit, offset}
+	if status != "" {
+		sql += ` WHERE rc.status = $3`
+		args = append(args, status)
+	}
+	sql += ` ORDER BY rc.created_at DESC LIMIT $1 OFFSET $2`
+	rows, err := s.pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]models.RedeemCode, 0)
+	for rows.Next() {
+		c, err := scanRedeemCode(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// SetRedeemCodeStatus flips an unclaimed code between active and disabled.
+// Claimed codes are immutable.
+func (s *Store) SetRedeemCodeStatus(ctx context.Context, id, status string) error {
+	tag, err := s.pool.Exec(ctx,
+		`UPDATE redeem_codes SET status = $2 WHERE id = $1 AND status <> 'claimed'`, id, status)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// DeleteRedeemCode removes an unclaimed code; claimed codes are kept for audit.
+func (s *Store) DeleteRedeemCode(ctx context.Context, id string) error {
+	tag, err := s.pool.Exec(ctx,
+		`DELETE FROM redeem_codes WHERE id = $1 AND status <> 'claimed'`, id)
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// generateCode returns a XXXX-XXXX-XXXX-XXXX code from an unambiguous
+// alphabet (no 0/O/1/I).
+func generateCode() (string, error) {
+	const alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+	raw := make([]byte, 16)
+	if _, err := rand.Read(raw); err != nil {
+		return "", err
+	}
+	var b strings.Builder
+	for i, r := range raw {
+		if i > 0 && i%4 == 0 {
+			b.WriteByte('-')
+		}
+		b.WriteByte(alphabet[int(r)%len(alphabet)])
+	}
+	return b.String(), nil
 }

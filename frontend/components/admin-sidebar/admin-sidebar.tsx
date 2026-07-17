@@ -38,6 +38,7 @@ import {
   DocumentValidationIcon,
   SlidersVerticalIcon,
   Ticket02Icon,
+  GiftIcon,
   Logout03Icon,
   ArrowLeft01Icon,
 } from "@hugeicons/core-free-icons"
@@ -50,6 +51,7 @@ const adminItems = [
   { title: "providers", url: "/admin/providers", icon: ShieldIcon },
   { title: "payments", url: "/admin/payments", icon: CreditCardIcon },
   { title: "creditPackages", url: "/admin/credit-packages", icon: CreditCardIcon },
+  { title: "redeemCodes", url: "/admin/redeem-codes", icon: GiftIcon },
   { title: "revenue", url: "/admin/revenue", icon: ChartBarLineIcon },
   { title: "audit", url: "/admin/audit", icon: DocumentValidationIcon },
   { title: "settings", url: "/admin/settings", icon: SlidersVerticalIcon },
