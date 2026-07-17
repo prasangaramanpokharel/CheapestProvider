@@ -11,7 +11,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
@@ -70,7 +69,7 @@ export function HeaderUser() {
         )}
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
-        <DropdownMenuLabel className="flex flex-col gap-0.5">
+        <div className="flex flex-col gap-0.5 px-3 py-2.5">
           <span className="truncate text-sm font-medium">
             {user?.name || user?.email || "User"}
           </span>
@@ -79,7 +78,7 @@ export function HeaderUser() {
               {user.email}
             </span>
           )}
-        </DropdownMenuLabel>
+        </div>
         <DropdownMenuSeparator />
         {links.map((l) => (
           <DropdownMenuItem key={l.href} render={<Link href={l.href} />}>
