@@ -74,6 +74,12 @@ func (d *Deps) CheckSpendLimit(ctx context.Context, userID string) (*models.Usag
 	if err != nil {
 		return nil, err
 	}
+	return d.CheckSpendLimitForPlan(ctx, userID, plan)
+}
+
+// CheckSpendLimitForPlan is CheckSpendLimit with the plan already resolved, so
+// the hot path can look the plan up once and reuse it here.
+func (d *Deps) CheckSpendLimitForPlan(ctx context.Context, userID string, plan models.Plan) (*models.UsageWindow, error) {
 	checks := []struct {
 		name  string
 		win   time.Duration

@@ -85,9 +85,9 @@ export function BillingPage() {
         <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
       </div>
 
-      <div className="flex flex-col gap-6">
-        {/* Add Credits */}
-        <Card>
+      <div className="flex flex-col gap-6 lg:flex-row">
+        {/* Add Credits (left) */}
+        <Card className="flex-1">
           <CardHeader>
             <CardTitle className="text-lg">{t("addCredits")}</CardTitle>
           </CardHeader>
@@ -176,8 +176,8 @@ export function BillingPage() {
           </CardContent>
         </Card>
 
-        {/* Order Summary (bottom) */}
-        <Card className="bg-primary/5 border-primary/20">
+        {/* Order Summary (right) */}
+        <Card className="h-fit bg-primary/5 border-primary/20 lg:w-80 lg:shrink-0">
           <CardHeader>
             <CardTitle className="text-lg">{t("orderSummary")}</CardTitle>
           </CardHeader>

@@ -14,6 +14,8 @@ import { EmptyState } from "@/components/ui/empty-state"
 import { Progress, ProgressValue } from "@/components/ui/progress"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
+  ArrowDownLeft01Icon,
+  ArrowUpRight01Icon,
   ChartBarLineIcon,
   Database01Icon,
   InformationCircleIcon,
@@ -84,7 +86,7 @@ export function UsagePage() {
                 </Tooltip>
               </span>
             </CardTitle>
-            <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
+            <HugeiconsIcon icon={ArrowUpRight01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{data?.prompt_tokens.toLocaleString() ?? 0}</div>
@@ -103,7 +105,7 @@ export function UsagePage() {
                 </Tooltip>
               </span>
             </CardTitle>
-            <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
+            <HugeiconsIcon icon={ArrowDownLeft01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{data?.completion_tokens.toLocaleString() ?? 0}</div>

@@ -102,5 +102,5 @@ func TestChatBlockedWhenOverLimit(t *testing.T) {
 	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/messages"), helpers.APIKey(key),
 		fixtures.ValidMessageRequest("gpt-priced"))
 	helpers.AssertStatus(t, http.StatusTooManyRequests, status, body)
-	helpers.AssertErrorCode(t, body, "rate_limit_exceeded")
+	helpers.AssertErrorCode(t, body, "usage_limit_reached")
 }

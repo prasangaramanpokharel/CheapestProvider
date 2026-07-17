@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"time"
+
+	"github.com/prasanga/ai-gateway/internal/models"
 )
 
 // ErrNoAutoModel means no routable model is available for auto routing: either
@@ -37,6 +39,12 @@ func (d *Deps) ResolveAutoChain(ctx context.Context, userID string) ([]string, e
 	if err != nil {
 		return nil, err
 	}
+	return d.ResolveAutoChainForPlan(ctx, plan)
+}
+
+// ResolveAutoChainForPlan is ResolveAutoChain with the plan already resolved, so
+// the hot path can reuse a single plan lookup.
+func (d *Deps) ResolveAutoChainForPlan(ctx context.Context, plan models.Plan) ([]string, error) {
 	includePremium := plan.Price > 0
 
 	candidates, err := d.Store.ListAutoModels(ctx, includePremium)
@@ -79,7 +87,15 @@ func (d *Deps) openPool(ctx context.Context) ([]string, error) {
 // transparent downgrade when the slug is premium. Fails open to the raw slug.
 func (d *Deps) ExplicitChain(ctx context.Context, userID, model string) (chain []string, downgraded bool) {
 	plan, err := d.EffectivePlan(ctx, userID)
-	if err != nil || plan.Price > 0 {
+	if err != nil {
+		return []string{model}, false
+	}
+	return d.ExplicitChainForPlan(ctx, plan, model)
+}
+
+// ExplicitChainForPlan is ExplicitChain with the plan already resolved.
+func (d *Deps) ExplicitChainForPlan(ctx context.Context, plan models.Plan, model string) (chain []string, downgraded bool) {
+	if plan.Price > 0 {
 		return []string{model}, false
 	}
 	pool, err := d.openPool(ctx)

@@ -44,6 +44,13 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		req.MaxTokens = 1024
 	}
 
+	// Resolve the caller's effective plan once and reuse it for routing and the
+	// spend-limit check below — the hot path must not look the plan up twice.
+	plan, perr := d.EffectivePlan(ctx, userID)
+	if perr != nil {
+		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "plan lookup failed")
+	}
+
 	// model="auto": resolve the ordered candidate chain for this caller (free →
 	// open pool, paid → +premium), cheapest first. We try them in order so a
 	// runtime provider failure fails over to the next model. For an explicit model
@@ -52,7 +59,7 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	// chosen slug, so the global margin applies and revenue flows unchanged.
 	var chain []string
 	if strings.EqualFold(req.Model, "auto") {
-		slugs, aerr := d.ResolveAutoChain(ctx, userID)
+		slugs, aerr := d.ResolveAutoChainForPlan(ctx, plan)
 		if aerr != nil {
 			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "auto routing failed")
 		}
@@ -63,7 +70,7 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		chain = slugs
 	} else {
 		var downgraded bool
-		chain, downgraded = d.ExplicitChain(ctx, userID, req.Model)
+		chain, downgraded = d.ExplicitChainForPlan(ctx, plan, req.Model)
 		if downgraded {
 			d.Logger.Info("free plan: premium model downgraded to open pool",
 				"requested", req.Model, "served", chain[0])
@@ -81,12 +88,13 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	}
 
 	// Enforce the plan's rolling spend limits before any provider call. A user
-	// over their 5-hour or 7-day cap is rejected up front.
-	if exceeded, lerr := d.CheckSpendLimit(ctx, userID); lerr != nil {
+	// over their 5-hour or 7-day cap is rejected up front. Reuses the plan
+	// resolved above so this adds only the window-spend query.
+	if exceeded, lerr := d.CheckSpendLimitForPlan(ctx, userID, plan); lerr != nil {
 		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "limit check failed")
 	} else if exceeded != nil {
-		return provider.ChatResponse{}, fail(http.StatusTooManyRequests, "rate_limit_exceeded",
-			"plan spend limit reached for the "+exceeded.Window+" window; upgrade your plan or wait for it to reset")
+		return provider.ChatResponse{}, fail(http.StatusTooManyRequests, "usage_limit_reached",
+			"You've hit your "+exceeded.Window+" usage limit. Please wait for it to reset or upgrade your plan.")
 	}
 
 	// Try each candidate in turn; a provider-side failure fails over to the next
