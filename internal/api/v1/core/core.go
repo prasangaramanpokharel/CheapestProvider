@@ -40,22 +40,43 @@ type JobQueue interface {
 	Publish(job Job) bool
 }
 
+// Register is how a resource module mounts one route on a registration plane.
+// v1.NewRouter builds one Register per plane (public, JWT, API-key, admin) and
+// hands the right one to each module's store.go.
+type Register func(pattern string, h http.HandlerFunc)
+
+// Router bundles the four registration planes a module mounts its routes on:
+//
+//	Pub    — public, no auth
+//	Authed — requires a valid JWT (session)
+//	Keyed  — requires a valid API key (data plane)
+//	Admin  — requires a JWT plus the admin role
+//
+// v1.NewRouter builds one Router and passes it to each module's Register, which
+// picks the planes it needs. The admin control plane takes only Admin directly.
+type Router struct {
+	Pub    Register
+	Authed Register
+	Keyed  Register
+	Admin  Register
+}
+
 // Deps carries everything handlers need. Built once in v1.NewRouter.
 type Deps struct {
-	Store           Datastore
-	Registry        *registry.Registry
-	Tokens          *auth.TokenManager
-	Config          config.Config
-	Logger          *slog.Logger
-	DefaultProvider string
-	Payments        payment.Provider            // default gateway (OxaPay); may be nil if unconfigured
+	Store            Datastore
+	Registry         *registry.Registry
+	Tokens           *auth.TokenManager
+	Config           config.Config
+	Logger           *slog.Logger
+	DefaultProvider  string
+	Payments         payment.Provider            // default gateway (OxaPay); may be nil if unconfigured
 	PaymentProviders map[string]payment.Provider // all configured gateways, keyed by slug
-	PublicBaseURL   string
-	FrontendBaseURL string
-	MarginTTL       time.Duration // margin cache TTL; 0 = 30s, negative = no cache
-	Cache           ResponseCache // exact-match response cache; nil disables caching
-	CacheTTL        time.Duration // response cache TTL; 0 = 5m
-	Queue           JobQueue      // background worker pool; nil = run work inline
+	PublicBaseURL    string
+	FrontendBaseURL  string
+	MarginTTL        time.Duration // margin cache TTL; 0 = 30s, negative = no cache
+	Cache            ResponseCache // exact-match response cache; nil disables caching
+	CacheTTL         time.Duration // response cache TTL; 0 = 5m
+	Queue            JobQueue      // background worker pool; nil = run work inline
 
 	marginMu  sync.Mutex
 	margin    float64
@@ -143,3 +164,10 @@ func WriteStoreError(w http.ResponseWriter, err error) {
 
 // Ptr returns a pointer to v.
 func Ptr[T any](v T) *T { return &v }
+
+// Stub is the 501 handler for endpoints that are registered but not yet
+// implemented. Modules mount it on their own placeholder routes.
+func Stub(w http.ResponseWriter, r *http.Request) {
+	httpx.WriteError(w, http.StatusNotImplemented, "not_implemented",
+		"endpoint "+r.Method+" "+r.URL.Path+" is not implemented yet")
+}

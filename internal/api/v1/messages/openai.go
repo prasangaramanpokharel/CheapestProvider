@@ -33,10 +33,10 @@ type openAITool struct {
 }
 
 type openAIMessage struct {
-	Role       string             `json:"role"`
-	Content    json.RawMessage    `json:"content"`
-	ToolCalls  []openAIToolCall   `json:"tool_calls,omitempty"`
-	ToolCallID string             `json:"tool_call_id,omitempty"`
+	Role       string           `json:"role"`
+	Content    json.RawMessage  `json:"content"`
+	ToolCalls  []openAIToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string           `json:"tool_call_id,omitempty"`
 }
 
 // openAIToolCall is a tool_call on a replayed assistant turn.
@@ -159,9 +159,9 @@ func oaiToolCalls(calls []provider.ToolCall) []any {
 
 func openAIUsage(u provider.Usage) map[string]any {
 	return map[string]any{
-		"prompt_tokens":     u.PromptTokens,
-		"completion_tokens": u.CompletionTokens,
-		"total_tokens":      u.TotalTokens,
+		"prompt_tokens":             u.PromptTokens,
+		"completion_tokens":         u.CompletionTokens,
+		"total_tokens":              u.TotalTokens,
 		"prompt_tokens_details":     map[string]int{"cached_tokens": 0},
 		"completion_tokens_details": map[string]int{"reasoning_tokens": 0},
 	}
