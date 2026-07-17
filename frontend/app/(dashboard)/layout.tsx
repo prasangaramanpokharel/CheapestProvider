@@ -1,6 +1,7 @@
 import { AppSidebar } from "@/components/sidebar/app-sidebar"
 import { AuthGuard } from "@/components/auth/auth-guard"
 import { ThemeToggle } from "@/components/theme-toggle"
+import { RedeemDrawer } from "@/components/redeem-drawer"
 import { HeaderUser } from "@/components/header-user"
 import {
   Breadcrumb,
@@ -39,6 +40,7 @@ export default function DashboardLayout({
               </BreadcrumbList>
             </Breadcrumb>
             <div className="ml-auto flex items-center gap-1">
+              <RedeemDrawer />
               <ThemeToggle />
               <HeaderUser />
             </div>

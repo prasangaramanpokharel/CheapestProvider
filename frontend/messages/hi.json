@@ -216,7 +216,8 @@
     "redeeming": "रिडीम हो रहा है...",
     "credited": "आपके वॉलेट में ${amount} जमा हुआ",
     "planActivated": "{plan} योजना सक्रिय हो गई",
-    "error": "यह कोड रिडीम नहीं किया जा सका"
+    "error": "यह कोड रिडीम नहीं किया जा सका",
+    "successTitle": "कार्ड क्लेम हो गया!"
   },
   "adminRedeemCodes": {
     "title": "रिडीम कोड",

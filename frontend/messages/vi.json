@@ -216,7 +216,8 @@
     "redeeming": "Đang đổi...",
     "credited": "Đã cộng ${amount} vào ví của bạn",
     "planActivated": "Đã kích hoạt gói {plan}",
-    "error": "Không thể đổi mã này"
+    "error": "Không thể đổi mã này",
+    "successTitle": "Đã nhận thẻ!"
   },
   "adminRedeemCodes": {
     "title": "Mã đổi thưởng",

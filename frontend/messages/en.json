@@ -216,7 +216,8 @@
     "redeeming": "Redeeming...",
     "credited": "${amount} credited to your wallet",
     "planActivated": "{plan} plan activated",
-    "error": "Could not redeem this code"
+    "error": "Could not redeem this code",
+    "successTitle": "Card claimed!"
   },
   "adminRedeemCodes": {
     "title": "Redeem Codes",

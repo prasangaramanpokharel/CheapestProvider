@@ -12,7 +12,6 @@ import type { Plan } from "@/services/types"
 import { enrollPlan, getCurrentPlan, listPlans } from "@/services/plans/plans"
 import { ApiError } from "@/services/http"
 import { PlanCard } from "./plan-card"
-import { RedeemCard } from "./redeem-card"
 
 export function PlansPage() {
   const t = useTranslations("plans")
@@ -80,10 +79,6 @@ export function PlansPage() {
           />
         ))}
       </div>
-      <RedeemCard
-        token={token}
-        onRedeemed={() => { void Promise.all([mutatePlans(), mutateCurrent()]) }}
-      />
     </div>
   )
 }

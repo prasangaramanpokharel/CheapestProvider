@@ -216,7 +216,8 @@
     "redeeming": "Resgatando...",
     "credited": "${amount} creditado na sua carteira",
     "planActivated": "Plano {plan} ativado",
-    "error": "Não foi possível resgatar este código"
+    "error": "Não foi possível resgatar este código",
+    "successTitle": "Cartão resgatado!"
   },
   "adminRedeemCodes": {
     "title": "Códigos de resgate",

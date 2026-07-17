@@ -216,7 +216,8 @@
     "redeeming": "兑换中...",
     "credited": "已向您的钱包充值 ${amount}",
     "planActivated": "{plan} 套餐已激活",
-    "error": "无法兑换此代码"
+    "error": "无法兑换此代码",
+    "successTitle": "兑换成功！"
   },
   "adminRedeemCodes": {
     "title": "兑换码",
