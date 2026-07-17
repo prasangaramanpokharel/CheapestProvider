@@ -54,6 +54,7 @@ func TestTicketLifecycle(t *testing.T) {
 		map[string]any{"message": "Still broken."})
 	helpers.AssertStatus(t, http.StatusOK, status, nil)
 	status, body = helpers.Do(t, http.MethodGet, e.URL("/api/v1/support/tickets/"+tk.ID), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
 	helpers.Decode(t, body, &full)
 	if len(full.Messages) != 2 {
 		t.Fatalf("after reply messages = %d, want 2", len(full.Messages))
@@ -119,6 +120,7 @@ func TestAdminTicketReplyAndStatus(t *testing.T) {
 
 	// User sees the staff reply + resolved status.
 	status, body = helpers.Do(t, http.MethodGet, e.URL("/api/v1/support/tickets/"+tk.ID), helpers.Bearer(uAccess), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
 	var full struct {
 		Status   string `json:"status"`
 		Messages []struct {

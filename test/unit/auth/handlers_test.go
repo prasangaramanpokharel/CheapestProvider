@@ -15,8 +15,8 @@ func TestRegisterSuccess(t *testing.T) {
 
 	var out struct {
 		User         struct{ ID, Email string } `json:"user"`
-		AccessToken  string                      `json:"access_token"`
-		RefreshToken string                      `json:"refresh_token"`
+		AccessToken  string                     `json:"access_token"`
+		RefreshToken string                     `json:"refresh_token"`
 	}
 	helpers.Decode(t, body, &out)
 	if out.User.ID == "" || out.AccessToken == "" || out.RefreshToken == "" {

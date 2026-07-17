@@ -47,6 +47,7 @@ func TestReferralBothCreditedOnFirstTopUp(t *testing.T) {
 
 	// Referrer sees 1 pending referral.
 	status, body = helpers.Do(t, http.MethodGet, e.URL("/api/v1/referrals"), helpers.Bearer(referrerAccess), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
 	var ov struct {
 		FriendsSignedUp int64   `json:"friends_signed_up"`
 		Pending         int64   `json:"pending"`
@@ -81,6 +82,7 @@ func TestReferralBothCreditedOnFirstTopUp(t *testing.T) {
 
 	// Overview now shows rewarded.
 	status, body = helpers.Do(t, http.MethodGet, e.URL("/api/v1/referrals"), helpers.Bearer(referrerAccess), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
 	helpers.Decode(t, body, &ov)
 	if ov.Pending != 0 || ov.CreditsEarned != rw.Balance {
 		t.Fatalf("rewarded overview wrong: %+v (earned should be %v)", ov, rw.Balance)

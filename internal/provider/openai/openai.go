@@ -117,11 +117,11 @@ type chatRequest struct {
 	Messages []chatMessage `json:"messages"`
 	// max_completion_tokens replaces the deprecated max_tokens; newer models
 	// (o-series, gpt-5.x) reject max_tokens outright.
-	MaxCompletionTokens int         `json:"max_completion_tokens,omitempty"`
-	Temperature         *float64    `json:"temperature,omitempty"`
-	Stream              bool        `json:"stream"`
-	Tools               []wireTool  `json:"tools,omitempty"`
-	ToolChoice          any         `json:"tool_choice,omitempty"`
+	MaxCompletionTokens int        `json:"max_completion_tokens,omitempty"`
+	Temperature         *float64   `json:"temperature,omitempty"`
+	Stream              bool       `json:"stream"`
+	Tools               []wireTool `json:"tools,omitempty"`
+	ToolChoice          any        `json:"tool_choice,omitempty"`
 }
 
 type chatResponse struct {

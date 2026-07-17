@@ -26,9 +26,9 @@ func TestDashboard(t *testing.T) {
 	var d struct {
 		Wallet        struct{ Balance float64 } `json:"wallet"`
 		Usage         struct{ Requests int64 }  `json:"usage"`
-		ActiveAPIKeys int64                      `json:"active_api_keys"`
-		TopModels     []any                      `json:"top_models"`
-		Recent        []any                      `json:"recent_requests"`
+		ActiveAPIKeys int64                     `json:"active_api_keys"`
+		TopModels     []any                     `json:"top_models"`
+		Recent        []any                     `json:"recent_requests"`
 	}
 	helpers.Decode(t, body, &d)
 	if d.Usage.Requests != 1 {

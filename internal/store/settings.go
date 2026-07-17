@@ -69,7 +69,8 @@ func (s *Store) GetUSDToNPR(ctx context.Context) (float64, error) {
 }
 
 // GetReferralReward returns the credits awarded to each side of a referral.
-func (s *Store) GetReferralReward(ctx context.Context) (float64, error) {	var v float64
+func (s *Store) GetReferralReward(ctx context.Context) (float64, error) {
+	var v float64
 	err := s.pool.QueryRow(ctx,
 		`SELECT (value #>> '{}')::float8 FROM platform_settings WHERE key = 'referral_reward_credits'`).
 		Scan(&v)

@@ -47,7 +47,9 @@ func Do(t *testing.T, method, url string, headers map[string]string, body any) (
 }
 
 // Bearer returns an Authorization header map for a JWT.
-func Bearer(token string) map[string]string { return map[string]string{"Authorization": "Bearer " + token} }
+func Bearer(token string) map[string]string {
+	return map[string]string{"Authorization": "Bearer " + token}
+}
 
 // APIKey returns an x-api-key header map.
 func APIKey(key string) map[string]string { return map[string]string{"x-api-key": key} }
