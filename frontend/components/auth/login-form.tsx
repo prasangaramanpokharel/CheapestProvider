@@ -22,6 +22,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { login } from "@/services/auth/auth"
+import { neonSignIn } from "@/services/auth/neon"
 import { ApiError } from "@/services/http"
 
 export function LoginForm({
@@ -42,7 +43,9 @@ export function LoginForm({
     const password = formData.get("password") as string
 
     try {
-      const res = await login(email, password)
+      // Neon (Managed Better Auth) first; accounts created before Neon fall
+      // back to the gateway's password login.
+      const res = await neonSignIn(email, password).catch(() => login(email, password))
       localStorage.setItem("access_token", res.access_token)
       localStorage.setItem("refresh_token", res.refresh_token)
       router.push("/")

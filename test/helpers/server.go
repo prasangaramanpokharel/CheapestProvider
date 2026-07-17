@@ -183,3 +183,8 @@ func (p *MockProvider) Calls() int {
 	defer p.mu.Unlock()
 	return p.calls
 }
+
+// WithNeon enables the Neon exchange endpoint against a test verifier.
+func WithNeon(v *auth.NeonVerifier) func(*v1.Server) {
+	return func(s *v1.Server) { s.Neon = v }
+}

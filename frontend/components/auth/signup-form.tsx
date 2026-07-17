@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { register } from "@/services/auth/auth"
+import { neonSignUp } from "@/services/auth/neon"
 import { ApiError } from "@/services/http"
 
 export function SignupForm({ ...props }: React.ComponentProps<"div">) {
@@ -41,7 +42,14 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
     const referral_code = formData.get("referral_code") as string
 
     try {
-      const res = await register(email, password, name, referral_code || undefined)
+      // Neon (Managed Better Auth) owns new credentials; the exchange creates
+      // the gateway user + wallet. Falls back to legacy register if Neon is
+      // unconfigured or unreachable.
+      const res = await neonSignUp(email, password, name, referral_code || undefined)
+        .catch((neonErr) =>
+          register(email, password, name, referral_code || undefined)
+            .catch(() => { throw neonErr })
+        )
       localStorage.setItem("access_token", res.access_token)
       localStorage.setItem("refresh_token", res.refresh_token)
       router.push("/")

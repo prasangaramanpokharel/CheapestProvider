@@ -24,6 +24,7 @@ type Config struct {
 	// its API key is set; base URLs default to the provider's public host.
 	OpenProviders      []OpenProviderConfig
 	JWTSecret          string
+	NeonAuthURL        string // Managed Better Auth base URL; empty disables Neon sign-in
 	OxaPayAPIKey       string
 	OxaPayBaseURL      string // optional override (tests point at a mock)
 	KhaltiSecretKey    string
@@ -94,6 +95,7 @@ func Load() Config {
 		AnthropicBaseURL:   os.Getenv("ANTHROPIC_BASE_URL"),
 		OpenProviders:      loadOpenProviders(),
 		JWTSecret:          env("GATEWAY_SECRET", "dev-insecure-secret-change-me"),
+		NeonAuthURL:        os.Getenv("NEON_AUTH_BASE_URL"),
 		OxaPayAPIKey:       os.Getenv("OXAPAY_API_KEY"),
 		OxaPayBaseURL:      os.Getenv("OXAPAY_BASE_URL"),
 		KhaltiSecretKey:    os.Getenv("KHALTI_SECRET_KEY"),

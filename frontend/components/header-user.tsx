@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { clearTokens } from "@/services/token"
+import { neonSignOut } from "@/services/auth/neon"
 import { useMe } from "@/hooks/use-me"
 import { Button } from "@/components/ui/button"
 import {
@@ -34,6 +35,7 @@ export function HeaderUser() {
     : null
 
   function handleLogout() {
+    neonSignOut()
     clearTokens()
     router.push("/login")
   }

@@ -10,6 +10,7 @@ func Register(rt core.Router, d *core.Deps) {
 
 	rt.Pub("POST /api/v1/auth/register", h.Register)
 	rt.Pub("POST /api/v1/auth/login", h.Login)
+	rt.Pub("POST /api/v1/auth/neon", h.NeonExchange)
 	rt.Pub("POST /api/v1/auth/refresh", h.Refresh)
 	rt.Pub("POST /api/v1/auth/logout", h.Logout)
 	rt.Authed("GET /api/v1/auth/me", h.Me)

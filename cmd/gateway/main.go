@@ -122,6 +122,14 @@ func main() {
 	scheduler.Start()
 	log.Println("ai-gateway: background workers started")
 
+	var neon *auth.NeonVerifier
+	if cfg.NeonAuthURL != "" {
+		if neon, err = auth.NewNeonVerifier(cfg.NeonAuthURL); err != nil {
+			log.Fatalf("ai-gateway: neon auth: %v", err)
+		}
+		log.Println("ai-gateway: neon auth enabled")
+	}
+
 	// HTTP API.
 	srv := &v1.Server{
 		Store:           st,
@@ -133,6 +141,7 @@ func main() {
 		PublicBaseURL:   cfg.PublicBaseURL,
 		CacheTTL:        cfg.CacheTTL,
 		Queue:           queueAdapter{jobQueue},
+		Neon:            neon,
 	}
 	if respCache != nil {
 		srv.Cache = respCache
