@@ -14,8 +14,9 @@ type User struct {
 	CreatedAt       time.Time  `json:"created_at"`
 	UpdatedAt       time.Time  `json:"updated_at"`
 
-	// Roles is populated for /auth/me and admin listings (not a users column).
+	// Roles and Plan are populated for /auth/me and admin listings (not users columns).
 	Roles []string `json:"roles,omitempty"`
+	Plan  string   `json:"plan,omitempty"`
 }
 
 // AdminUser is a user row enriched with roles and wallet balance for the admin list.

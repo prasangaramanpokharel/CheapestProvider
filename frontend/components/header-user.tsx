@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { clearTokens } from "@/services/token"
 import { neonSignOut } from "@/services/auth/neon"
+import { PlanBadge } from "@/components/plan-badge"
 import { useMe } from "@/hooks/use-me"
 import { Button } from "@/components/ui/button"
 import {
@@ -64,8 +65,9 @@ export function HeaderUser() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-56">
         <div className="flex flex-col gap-0.5 px-3 py-2.5">
-          <span className="truncate text-sm font-medium">
-            {user?.name || user?.email || "User"}
+          <span className="flex items-center gap-1 text-sm font-medium">
+            <span className="truncate">{user?.name || user?.email || "User"}</span>
+            <PlanBadge plan={user?.plan} />
           </span>
           {user?.email && (
             <span className="truncate text-xs font-normal text-muted-foreground">

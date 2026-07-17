@@ -4,6 +4,7 @@ export interface User {
   name: string
   status: "active" | "suspended" | "deleted"
   roles?: string[]
+  plan?: string
   created_at: string
   updated_at: string
 }

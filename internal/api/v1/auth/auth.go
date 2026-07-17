@@ -168,6 +168,9 @@ func (h Handlers) currentUser(w http.ResponseWriter, r *http.Request) {
 	if roles, err := h.Store.UserRoles(r.Context(), userID); err == nil {
 		user.Roles = roles
 	}
+	if plan, err := h.EffectivePlan(r.Context(), userID); err == nil && plan.Name != "" {
+		user.Plan = plan.Name
+	}
 	httpx.WriteJSON(w, http.StatusOK, user)
 }
 

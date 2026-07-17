@@ -6,6 +6,7 @@ import { useRouter, usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
 import { clearTokens } from "@/services/token"
 import { neonSignOut } from "@/services/auth/neon"
+import { PlanBadge } from "@/components/plan-badge"
 import { useMe } from "@/hooks/use-me"
 import {
   Sidebar,
@@ -163,8 +164,9 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                     <div className="size-8 shrink-0 rounded-full bg-muted" />
                   )}
                   <div className="flex min-w-0 flex-col items-start text-left">
-                    <span className="w-full truncate text-sm font-medium">
-                      {user?.name || user?.email || t("common.name")}
+                    <span className="flex w-full items-center gap-1 truncate text-sm font-medium">
+                      <span className="truncate">{user?.name || user?.email || t("common.name")}</span>
+                      <PlanBadge plan={user?.plan} />
                     </span>
                     <span className="w-full truncate text-xs text-muted-foreground">
                       {user?.email || ""}

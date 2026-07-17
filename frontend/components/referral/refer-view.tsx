@@ -1,5 +1,6 @@
 "use client"
 
+import Image from "next/image"
 import { useEffect, useState } from "react"
 import { useTranslations } from "next-intl"
 
@@ -13,7 +14,6 @@ import { getToken } from "@/services/token"
 import { ApiError } from "@/services/http"
 
 import { InviteCard } from "@/components/referral/invite-card"
-import { AnimatedIllustration } from "@/components/ui/animated-illustration"
 import { ReferralStats } from "@/components/referral/referral-stats"
 import { RecentReferrals } from "@/components/referral/recent-referrals"
 
@@ -26,6 +26,7 @@ export function ReferView() {
   useEffect(() => {
     const token = getToken()
     if (!token) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setError(t("signInRequired"))
       setLoading(false)
       return
@@ -61,7 +62,14 @@ export function ReferView() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-center gap-3 pt-2 text-center">
-        <AnimatedIllustration name="referral" size="lg" />
+        <Image
+          src="/images/affilate/1.png"
+          alt=""
+          width={160}
+          height={160}
+          className="size-40 select-none"
+          priority
+        />
         <div className="space-y-1">
           <h2 className="font-heading text-xl font-semibold tracking-tight">{t("heroTitle")}</h2>
           <p className="max-w-sm text-sm text-muted-foreground">

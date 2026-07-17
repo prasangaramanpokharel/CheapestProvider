@@ -48,9 +48,7 @@ const SIZE: Record<NonNullable<AnimatedIllustrationProps["size"]>, { box: string
   lg: { box: "size-32", icon: "size-16" },
 }
 
-// AnimatedIllustration renders a themed icon inside a soft, pulsing halo. It is
-// the zero-dependency fallback the LottiePlayer shows until real Lottie JSON is
-// dropped in, and is used directly wherever a full Lottie file would be overkill.
+// AnimatedIllustration renders a themed icon inside a soft, pulsing halo.
 export function AnimatedIllustration({
   name,
   size = "md",
