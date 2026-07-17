@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"errors"
+	"time"
 )
 
 // ErrNoAutoModel means no routable model is available for auto routing: either
@@ -51,39 +52,54 @@ func (d *Deps) ResolveAutoChain(ctx context.Context, userID string) ([]string, e
 	return chain, nil
 }
 
+// openPool returns routable open-pool slugs, cached briefly to keep explicit
+// free-plan requests off the catalog query.
+func (d *Deps) openPool(ctx context.Context) ([]string, error) {
+	d.poolMu.Lock()
+	defer d.poolMu.Unlock()
+	if time.Now().Before(d.poolExp) {
+		return d.pool, nil
+	}
+	candidates, err := d.Store.ListAutoModels(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	pool := make([]string, 0, len(candidates))
+	for _, c := range candidates {
+		if _, ok := d.Registry.Get(c.ProviderSlug); ok {
+			pool = append(pool, c.Slug)
+		}
+	}
+	d.pool, d.poolExp = pool, time.Now().Add(30*time.Second)
+	return pool, nil
+}
+
 // ExplicitChain returns the failover chain for an explicitly requested model.
-// Paid callers route verbatim. Free callers requesting a model in the open pool
-// get that model first with the rest of the pool as failover; requesting a
-// premium model gets the open pool instead (downgraded=true). An empty pool or
-// any plan-lookup error falls back to the requested slug so chat never blocks
-// on this helper.
+// Paid plans route verbatim; free plans get the open pool as failover, or as a
+// transparent downgrade when the slug is premium. Fails open to the raw slug.
 func (d *Deps) ExplicitChain(ctx context.Context, userID, model string) (chain []string, downgraded bool) {
 	plan, err := d.EffectivePlan(ctx, userID)
 	if err != nil || plan.Price > 0 {
 		return []string{model}, false
 	}
-
-	candidates, err := d.Store.ListAutoModels(ctx, false)
+	pool, err := d.openPool(ctx)
 	if err != nil {
 		return []string{model}, false
 	}
-	pool := make([]string, 0, len(candidates))
+	rest := make([]string, 0, len(pool))
 	member := false
-	for _, c := range candidates {
-		if _, ok := d.Registry.Get(c.ProviderSlug); !ok {
-			continue
-		}
-		if c.Slug == model {
+	for _, slug := range pool {
+		if slug == model {
 			member = true
 			continue
 		}
-		pool = append(pool, c.Slug)
+		rest = append(rest, slug)
 	}
 	switch {
 	case member:
-		return append([]string{model}, pool...), false
-	case len(pool) > 0:
-		return pool, true
+		return append([]string{model}, rest...), false
+	case len(rest) > 0:
+		return rest, true
 	default:
 		return []string{model}, false
 	}

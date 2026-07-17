@@ -60,6 +60,10 @@ type Deps struct {
 	marginMu  sync.Mutex
 	margin    float64
 	marginExp time.Time
+
+	poolMu  sync.Mutex
+	pool    []string
+	poolExp time.Time
 }
 
 // ResponseCacheTTL returns the configured response-cache TTL, defaulting to 5m.

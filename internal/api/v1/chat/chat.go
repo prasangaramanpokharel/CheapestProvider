@@ -68,13 +68,11 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 		chain = slugs
 	} else {
-		// Explicit model: paid plans route verbatim; free plans get the open pool
-		// as failover — or as a transparent downgrade when the slug is premium.
 		var downgraded bool
 		chain, downgraded = d.ExplicitChain(ctx, userID, req.Model)
 		if downgraded {
-			d.Logger.Warn("free plan: premium model downgraded to open pool",
-				"requested", req.Model, "chain", chain)
+			d.Logger.Info("free plan: premium model downgraded to open pool",
+				"requested", req.Model, "served", chain[0])
 		}
 	}
 
