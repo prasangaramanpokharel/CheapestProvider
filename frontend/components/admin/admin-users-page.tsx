@@ -1,7 +1,7 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
+import useSWR from "swr"
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
 import {
@@ -28,28 +28,22 @@ import {
   Search01Icon,
   EyeIcon,
 } from "@hugeicons/core-free-icons"
-import type { AdminUser } from "@/services/types"
 import { listUsers } from "@/services/admin/users"
+import { authKey } from "@/hooks/swr-keys"
 
 export function AdminUsersPage() {
-  const [users, setUsers] = useState<AdminUser[]>([])
-  const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
 
   const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true)
-    listUsers(token, PAGE_SIZE, offset, search || undefined)
-      .then((res) => { setUsers(res.data); setTotal(res.total ?? 0) })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token, search, offset])
+  const { data: res, isLoading: loading } = useSWR(
+    authKey(token || null, "admin:users", PAGE_SIZE, offset, search || undefined),
+    () => listUsers(token, PAGE_SIZE, offset, search || undefined),
+  )
+  const users = res?.data ?? []
+  const total = res?.total ?? 0
 
   return (
     <div className="space-y-6">

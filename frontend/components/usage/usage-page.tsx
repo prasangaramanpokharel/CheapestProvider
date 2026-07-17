@@ -1,8 +1,8 @@
 "use client"
 
-import * as React from "react"
-import { useState } from "react"
 import { useTranslations } from "next-intl"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Tooltip,
@@ -18,24 +18,22 @@ import {
   Database01Icon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import type { UsageLimits, UsageSummary } from "@/services/types"
 import { getUsageLimits, getUsageSummary } from "@/services/usage/usage"
 
 export function UsagePage() {
   const t = useTranslations("usage")
-  const [data, setData] = useState<UsageSummary | null>(null)
-  const [limits, setLimits] = useState<UsageLimits | null>(null)
-  const [loading, setLoading] = useState(true)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    Promise.all([
-      getUsageSummary(token).then(setData).catch(() => {}),
-      getUsageLimits(token).then(setLimits).catch(() => {}),
-    ]).finally(() => setLoading(false))
-  }, [token])
+  const { data, isLoading: loadingSummary } = useSWR(
+    authKey(token || null, "usage:summary"),
+    () => getUsageSummary(token),
+  )
+  const { data: limits, isLoading: loadingLimits } = useSWR(
+    authKey(token || null, "usage:limits"),
+    () => getUsageLimits(token),
+  )
+  const loading = loadingSummary || loadingLimits
 
   if (loading) {
     return (

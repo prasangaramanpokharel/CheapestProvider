@@ -1,7 +1,8 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -52,10 +53,7 @@ interface Model {
 }
 
 export function AdminModelsPage() {
-  const [models, setModels] = useState<Model[]>([])
-  const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [pricingOpen, setPricingOpen] = useState(false)
   const [selectedModel, setSelectedModel] = useState<Model | null>(null)
   const [inputCost, setInputCost] = useState("")
@@ -64,24 +62,19 @@ export function AdminModelsPage() {
   const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true)
-    listModels(token, PAGE_SIZE, offset)
-      .then((res) => { setModels(res.data as Model[]); setTotal(res.total ?? 0) })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token, offset])
+  const { data: res, isLoading: loading, mutate } = useSWR(
+    authKey(token || null, "admin:models", offset),
+    () => listModels(token, PAGE_SIZE, offset),
+  )
+  const models = (res?.data as Model[]) ?? []
+  const total = res?.total ?? 0
 
   async function handleToggle(modelId: string, enabled: boolean) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await updateModel(token, modelId, { enabled })
       toast.success(enabled ? "Model enabled" : "Model disabled")
-      const res = await listModels(token, PAGE_SIZE, offset)
-      setModels(res.data as Model[])
-      setTotal(res.total ?? 0)
+      await mutate()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }
@@ -105,14 +98,7 @@ export function AdminModelsPage() {
           <h2 className="text-2xl font-bold tracking-tight">Models</h2>
           <p className="text-sm text-muted-foreground">Manage AI model catalog and pricing</p>
         </div>
-        <Button variant="outline" onClick={() => {
-          if (!token) { setLoading(false); return }
-          setLoading(true)
-          listModels(token, PAGE_SIZE, offset)
-            .then((res) => { setModels(res.data as Model[]); setTotal(res.total ?? 0) })
-            .catch(() => {})
-            .finally(() => setLoading(false))
-        }}>
+        <Button variant="outline" onClick={() => mutate()}>
           <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="mr-2 size-4" />
           Refresh
         </Button>

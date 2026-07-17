@@ -1,7 +1,7 @@
 "use client"
 
-import * as React from "react"
-import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
@@ -17,22 +17,17 @@ import {
   Database01Icon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { getRevenue, type RevenueReport } from "@/services/admin/revenue"
+import { getRevenue } from "@/services/admin/revenue"
 
 export function AdminRevenuePage() {
   const t = useTranslations("admin.revenuePage")
-  const [data, setData] = useState<RevenueReport | null>(null)
-  const [loading, setLoading] = useState(true)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    getRevenue(token)
-      .then(setData)
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { data, isLoading: loading } = useSWR(
+    authKey(token || null, "admin:revenue"),
+    () => getRevenue(token),
+  )
 
   const rev = data?.revenue
 

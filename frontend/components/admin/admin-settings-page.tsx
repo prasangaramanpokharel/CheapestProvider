@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { useState } from "react"
+import useSWR from "swr"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -10,29 +11,32 @@ import { Button } from "@/components/ui/button"
 import { toast } from "sonner"
 import { listSettings, updateSettings } from "@/services/admin/settings"
 import { ApiError } from "@/services/http"
+import { authKey } from "@/hooks/swr-keys"
 
 export function AdminSettingsPage() {
   const t = useTranslations("admin.settingsPage")
   const [settings, setSettings] = useState<Array<{ key: string; value: string; description: string }>>([])
-  const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
+  const { data: res, isLoading: loading } = useSWR(
+    authKey(token || null, "admin:settings"),
+    () => listSettings(token),
+  )
+
   React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    listSettings(token)
-      .then((res) => setSettings(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+    // Seed the editable form from the fetched settings.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (res?.data) setSettings(res.data)
+  }, [res])
 
   function handleChange(key: string, value: string) {
     setSettings(prev => prev.map(s => s.key === key ? { ...s, value } : s))
   }
 
   async function handleSave() {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     setSaving(true)
     try {
       const data: Record<string, unknown> = {}

@@ -4,6 +4,7 @@ import type { Metadata } from "next"
 import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { LocaleProvider } from "@/components/i18n/locale-provider"
+import { SWRProvider } from "@/components/providers/swr-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { cn } from "@/lib/utils"
 
@@ -36,8 +37,10 @@ export default function RootLayout({
       <body>
         <ThemeProvider>
           <LocaleProvider>
-            {children}
-            <Toaster />
+            <SWRProvider>
+              {children}
+              <Toaster />
+            </SWRProvider>
           </LocaleProvider>
         </ThemeProvider>
       </body>

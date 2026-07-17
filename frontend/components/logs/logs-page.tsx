@@ -1,7 +1,8 @@
 "use client"
 
-import * as React from "react"
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -35,7 +36,7 @@ import {
   Search01Icon,
   RefreshIcon,
 } from "@hugeicons/core-free-icons"
-import type { LogsPage, UsageLog } from "@/services/types"
+import type { UsageLog } from "@/services/types"
 import { getLogs, refreshLogs } from "@/services/logs/logs"
 import { cn, formatCost, formatTokens, formatLatency, formatTime } from "@/lib/utils"
 
@@ -65,8 +66,6 @@ function statusCode(status: string): number {
 }
 
 export function LogsPageView() {
-  const [page, setPage] = useState<LogsPage | null>(null)
-  const [loading, setLoading] = useState(true)
   const [status, setStatus] = useState("all")
   const [search, setSearch] = useState("")
   const [offset, setOffset] = useState(0)
@@ -75,26 +74,16 @@ export function LogsPageView() {
   const token =
     typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  const load = useCallback(() => {
-    if (!token) {
-      setLoading(false)
-      return
-    }
-    setLoading(true)
-    getLogs(token, {
-      status: status === "all" ? undefined : status,
-      search: search || undefined,
-      limit: PAGE_SIZE,
-      offset,
-    })
-      .then(setPage)
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token, status, search, offset])
-
-  useEffect(() => {
-    load()
-  }, [load])
+  const { data: page, isLoading: loading, mutate } = useSWR(
+    authKey(token || null, "logs", status, search, PAGE_SIZE, offset),
+    () =>
+      getLogs(token, {
+        status: status === "all" ? undefined : status,
+        search: search || undefined,
+        limit: PAGE_SIZE,
+        offset,
+      }),
+  )
 
   const rows = page?.data ?? []
   const total = page?.total ?? 0
@@ -110,7 +99,7 @@ export function LogsPageView() {
             Every request through the gateway — tokens, cost and latency.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={() => { refreshLogs(); load() }}>
+        <Button variant="outline" size="sm" onClick={async () => { refreshLogs(); await mutate() }}>
           <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="size-4" />
           Refresh
         </Button>

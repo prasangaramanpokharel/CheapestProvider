@@ -3,19 +3,18 @@
 import * as React from "react"
 import { useState } from "react"
 import { useTranslations } from "next-intl"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { toast } from "sonner"
-import type { Plan, PlanEnrollment } from "@/services/types"
+import type { Plan } from "@/services/types"
 import { enrollPlan, getCurrentPlan, listPlans } from "@/services/plans/plans"
 import { ApiError } from "@/services/http"
 import { PlanCard } from "./plan-card"
 
 export function PlansPage() {
   const t = useTranslations("plans")
-  const [plans, setPlans] = useState<Plan[]>([])
-  const [current, setCurrent] = useState<PlanEnrollment | null>(null)
-  const [loading, setLoading] = useState(true)
   const [enrolling, setEnrolling] = useState<string>("")
 
   const token = React.useMemo(
@@ -23,30 +22,35 @@ export function PlansPage() {
     []
   )
 
-  const load = React.useCallback(() => {
-    if (!token) { setLoading(false); return }
-    Promise.all([
-      listPlans(token).then((r) => setPlans(r.data)).catch(() => {}),
-      // A 404 here just means the user is on the implicit free tier.
-      getCurrentPlan(token).then(setCurrent).catch(() => setCurrent(null)),
-    ]).finally(() => setLoading(false))
-  }, [token])
-
-  React.useEffect(() => { load() }, [load])
+  const { data: plansRes, isLoading: loadingPlans, mutate: mutatePlans } = useSWR(
+    authKey(token || null, "plans"),
+    () => listPlans(token),
+  )
+  const {
+    data: current,
+    isLoading: loadingCurrent,
+    mutate: mutateCurrent,
+  } = useSWR(
+    // A 404 here just means the user is on the implicit free tier.
+    authKey(token || null, "plans:current"),
+    () => getCurrentPlan(token).catch(() => null),
+  )
+  const plans = plansRes?.data ?? []
+  const loading = loadingPlans || loadingCurrent
 
   const handleEnroll = React.useCallback(async (plan: Plan) => {
     setEnrolling(plan.id)
     try {
       await enrollPlan(token, plan.id)
       toast.success(t("enrolled", { plan: plan.name }))
-      load()
+      await Promise.all([mutatePlans(), mutateCurrent()])
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : t("enrollError")
       toast.error(msg)
     } finally {
       setEnrolling("")
     }
-  }, [token, t, load])
+  }, [token, t, mutatePlans, mutateCurrent])
 
   if (loading) {
     return (

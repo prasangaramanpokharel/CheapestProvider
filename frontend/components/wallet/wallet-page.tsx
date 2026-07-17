@@ -1,8 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { useState } from "react"
 import { useTranslations } from "next-intl"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
@@ -27,7 +28,6 @@ import {
   ArrowDown02Icon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import type { Wallet, Transaction } from "@/services/types"
 import { getWallet, getTransactions } from "@/services/wallet/wallet"
 import { cn, formatBalance, formatCost, formatUsd } from "@/lib/utils"
 
@@ -50,8 +50,6 @@ const typeMeta: Record<
 
 export function WalletPage() {
   const t = useTranslations("wallet")
-  const [wallet, setWallet] = useState<Wallet | null>(null)
-  const [transactions, setTransactions] = useState<Transaction[]>([])
   const token = React.useMemo(
     () =>
       typeof window !== "undefined"
@@ -59,18 +57,17 @@ export function WalletPage() {
         : "",
     []
   )
-  const [loading, setLoading] = useState(Boolean(token))
 
-  React.useEffect(() => {
-    if (!token) return
-    Promise.all([getWallet(token), getTransactions(token, 50)])
-      .then(([w, t]) => {
-        setWallet(w)
-        setTransactions(t.data)
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { data: wallet, isLoading: loadingWallet } = useSWR(
+    authKey(token || null, "wallet"),
+    () => getWallet(token),
+  )
+  const { data: txns, isLoading: loadingTxns } = useSWR(
+    authKey(token || null, "wallet:txns"),
+    () => getTransactions(token, 50),
+  )
+  const transactions = txns?.data ?? []
+  const loading = loadingWallet || loadingTxns
 
   if (loading) {
     return (

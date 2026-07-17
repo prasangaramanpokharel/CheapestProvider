@@ -1,7 +1,6 @@
 "use client"
 
-import * as React from "react"
-import { useState } from "react"
+import useSWR from "swr"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
@@ -9,23 +8,17 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { CreditCardIcon } from "@hugeicons/core-free-icons"
 import { adminListPayments } from "@/services/admin/payments"
-import type { Payment } from "@/services/types"
 import { formatMoney } from "@/lib/utils"
+import { authKey } from "@/hooks/swr-keys"
 
 export function AdminPaymentsPage() {
-  const [payments, setPayments] = useState<Payment[]>([])
-  const [loading, setLoading] = useState(true)
-
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    setLoading(true)
-    adminListPayments(token)
-      .then((res) => setPayments(res.data || []))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { data: res, isLoading: loading } = useSWR(
+    authKey(token || null, "admin:payments"),
+    () => adminListPayments(token),
+  )
+  const payments = res?.data ?? []
 
   return (
     <div className="space-y-6">

@@ -1,8 +1,9 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
 import { useTranslations } from "next-intl"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,15 +34,12 @@ import {
   Add01Icon,
   Message01Icon,
 } from "@hugeicons/core-free-icons"
-import type { Ticket } from "@/services/types"
 import { createTicket, listTickets } from "@/services/support/tickets"
 import { ApiError } from "@/services/http"
 
 export function SupportPage() {
   const t = useTranslations("support")
   const tc = useTranslations("common")
-  const [tickets, setTickets] = useState<Ticket[]>([])
-  const [loading, setLoading] = useState(true)
   const [subject, setSubject] = useState("")
   const [message, setMessage] = useState("")
   const [creating, setCreating] = useState(false)
@@ -49,13 +47,11 @@ export function SupportPage() {
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    listTickets(token)
-      .then((res) => setTickets(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { data: res, isLoading: loading, mutate } = useSWR(
+    authKey(token || null, "support:tickets"),
+    () => listTickets(token),
+  )
+  const tickets = res?.data ?? []
 
   async function handleCreate() {
     if (!token || !subject || !message) return
@@ -63,8 +59,7 @@ export function SupportPage() {
     try {
       await createTicket(token, subject, message)
       toast.success(t("ticketCreated"))
-      const res = await listTickets(token)
-      setTickets(res.data)
+      await mutate()
       setOpen(false)
       setSubject("")
       setMessage("")

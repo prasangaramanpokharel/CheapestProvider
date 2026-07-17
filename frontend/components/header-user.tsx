@@ -1,11 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { getToken, clearTokens } from "@/services/token"
-import { me } from "@/services/auth/auth"
+import { clearTokens } from "@/services/token"
+import { useMe } from "@/hooks/use-me"
 import { Button } from "@/components/ui/button"
 import {
   DropdownMenu,
@@ -24,18 +23,11 @@ import {
   Logout03Icon,
   UserCircleIcon,
 } from "@hugeicons/core-free-icons"
-import type { User } from "@/services/types"
 
 export function HeaderUser() {
   const router = useRouter()
   const t = useTranslations("nav")
-  const [user, setUser] = useState<User | null>(null)
-
-  useEffect(() => {
-    const token = getToken()
-    if (!token) return
-    me(token).then(setUser).catch(() => {})
-  }, [])
+  const { user } = useMe()
 
   const avatar = user?.email
     ? `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(user.email)}`

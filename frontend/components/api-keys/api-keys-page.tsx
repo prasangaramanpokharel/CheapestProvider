@@ -1,6 +1,5 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
 import { useTranslations } from "next-intl"
 import { Card, CardContent } from "@/components/ui/card"
@@ -65,15 +64,15 @@ import {
   Edit02Icon,
 } from "@hugeicons/core-free-icons"
 import type { ApiKey } from "@/services/types"
-import { listKeys, createKey, updateKey, deleteKey, rotateKey, disableKey, enableKey } from "@/services/api-keys/api-keys"
+import { createKey, updateKey, deleteKey, rotateKey, disableKey, enableKey } from "@/services/api-keys/api-keys"
+import { useApiKeys } from "@/hooks/use-api-keys"
 import { ApiError } from "@/services/http"
 import { formatMoney, formatCost } from "@/lib/utils"
 
 export function ApiKeysPage() {
   const t = useTranslations("apiKeys")
   const tc = useTranslations("common")
-  const [keys, setKeys] = useState<ApiKey[]>([])
-  const [loading, setLoading] = useState(true)
+  const { keys, isLoading: loading, refresh } = useApiKeys()
   const [creating, setCreating] = useState(false)
   const [newKeyName, setNewKeyName] = useState("")
   const [newKeyType, setNewKeyType] = useState<string>("personal")
@@ -89,18 +88,8 @@ export function ApiKeysPage() {
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true)
-    listKeys(token)
-      .then((res) => setKeys(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
-
   async function handleCreate() {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     setCreating(true)
     try {
       const limit = parseFloat(newKeySpendLimit)
@@ -110,8 +99,7 @@ export function ApiKeysPage() {
       const key = await createKey(token, newKeyName || undefined, newKeyType, spendLimit, expiresAt)
       setNewKeyResult(key)
       toast.success(t("keyCreatedToast"))
-      const res = await listKeys(token)
-      setKeys(res.data)
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -135,8 +123,7 @@ export function ApiKeysPage() {
       await updateKey(token, editKey.id, { spend_limit })
       toast.success(t("spendLimitSaved"))
       setEditKey(null)
-      const res = await listKeys(token)
-      setKeys(res.data)
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -145,48 +132,44 @@ export function ApiKeysPage() {
   }
 
   async function handleDelete(id: string) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await deleteKey(token, id)
       toast.success(t("keyDeleted"))
-      const res = await listKeys(token)
-      setKeys(res.data)
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }
   }
 
   async function handleRotate(id: string) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       const key = await rotateKey(token, id)
       if (key.plain) setRevealKey({ plain: key.plain, rotated: true })
-      const res = await listKeys(token)
-      setKeys(res.data)
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }
   }
 
   async function handleDisable(id: string) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await disableKey(token, id)
       toast.success(t("keyDisabled"))
-      const res = await listKeys(token)
-      setKeys(res.data)
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }
   }
 
   async function handleEnable(id: string) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await enableKey(token, id)
       toast.success(t("keyEnabled"))
-      const res = await listKeys(token)
-      setKeys(res.data)
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }

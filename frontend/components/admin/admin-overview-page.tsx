@@ -1,7 +1,7 @@
 "use client"
 
-import * as React from "react"
-import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Tooltip,
@@ -20,8 +20,13 @@ import {
 import { getHealth, getUsage } from "@/services/admin/users"
 
 export function AdminOverviewPage() {
-  const [healthData, setHealthData] = useState<{ database?: { ok: boolean }; providers?: unknown[] } | null>(null)
-  const [usageData, setUsageData] = useState<{
+  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+
+  const { data: healthData, isLoading: healthLoading } = useSWR<{ database?: { ok: boolean }; providers?: unknown[] }>(
+    authKey(token || null, "admin:health"),
+    () => getHealth(token),
+  )
+  const { data: usageData, isLoading: usageLoading } = useSWR<{
     total_users?: number
     active_users?: number
     revenue?: {
@@ -32,24 +37,12 @@ export function AdminOverviewPage() {
       cache_hits?: number
       cache_read_tokens?: number
     }
-  } | null>(null)
-  const [loading, setLoading] = useState(true)
+  }>(
+    authKey(token || null, "admin:usage"),
+    () => getUsage(token),
+  )
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
-
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    Promise.all([
-      getHealth(token),
-      getUsage(token),
-    ])
-      .then(([h, u]) => {
-        setHealthData(h)
-        setUsageData(u)
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const loading = healthLoading || usageLoading
 
   return (
     <div className="space-y-6">

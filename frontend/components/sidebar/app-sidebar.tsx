@@ -1,12 +1,11 @@
 "use client"
 
-import { useEffect, useState } from "react"
 import Image from "next/image"
 import Link from "next/link"
 import { useRouter, usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { clearTokens, getToken } from "@/services/token"
-import { me } from "@/services/auth/auth"
+import { clearTokens } from "@/services/token"
+import { useMe } from "@/hooks/use-me"
 import {
   Sidebar,
   SidebarContent,
@@ -42,7 +41,6 @@ import {
   File01Icon,
   Layers01Icon,
 } from "@hugeicons/core-free-icons"
-import type { User } from "@/services/types"
 import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
 
 interface NavItem {
@@ -83,15 +81,7 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
   const router = useRouter()
   const pathname = usePathname()
   const t = useTranslations()
-  const [user, setUser] = useState<User | null>(null)
-
-  useEffect(() => {
-    const token = getToken()
-    if (!token) return
-    me(token)
-      .then(setUser)
-      .catch(() => {})
-  }, [])
+  const { user } = useMe()
 
   const avatar = user?.email
     ? `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(user.email)}`

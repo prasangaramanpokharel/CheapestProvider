@@ -1,7 +1,8 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -33,8 +34,6 @@ import { listTickets as adminListTickets, getTicket, replyToTicket, updateTicket
 import { ApiError } from "@/services/http"
 
 export function AdminTicketsPage() {
-  const [tickets, setTickets] = useState<Ticket[]>([])
-  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState<Ticket | null>(null)
   const [detailOpen, setDetailOpen] = useState(false)
   const [replyText, setReplyText] = useState("")
@@ -42,16 +41,14 @@ export function AdminTicketsPage() {
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    adminListTickets(token)
-      .then((res) => setTickets(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { data: res, isLoading: loading, mutate } = useSWR(
+    authKey(token || null, "admin:tickets"),
+    () => adminListTickets(token),
+  )
+  const tickets = res?.data ?? []
 
   async function openDetail(id: string) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       const t = await getTicket(token, id)
       setSelected(t)
@@ -76,12 +73,11 @@ export function AdminTicketsPage() {
   }
 
   async function handleStatus(id: string, status: "open" | "pending" | "resolved" | "closed") {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await updateTicketStatus(token, id, status)
       toast.success(`Status set to ${status}`)
-      const res = await adminListTickets(token)
-      setTickets(res.data)
+      await mutate()
       if (selected?.id === id) {
         const updated = await getTicket(token, id)
         setSelected(updated)

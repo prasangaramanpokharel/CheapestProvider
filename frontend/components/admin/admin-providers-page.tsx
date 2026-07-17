@@ -1,7 +1,8 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
@@ -29,30 +30,28 @@ function healthVariant(status: string): "default" | "secondary" | "destructive" 
   }
 }
 
+type Provider = { id: string; slug: string; display_name: string; enabled: boolean; priority: number; health_status: string; region?: string }
+
 export function AdminProvidersPage() {
-  const [providers, setProviders] = useState<Array<{ id: string; slug: string; display_name: string; enabled: boolean; priority: number; health_status: string; region?: string }>>([])
-  const [total, setTotal] = useState(0)
   const [offset, setOffset] = useState(0)
-  const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
 
   const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    setLoading(true)
-    listProviders(token, PAGE_SIZE, offset)
-      .then((res) => { setProviders((res.data || []) as typeof providers); setTotal(res.total ?? 0) })
-      .catch(() => toast.error("Failed to load providers"))
-      .finally(() => setLoading(false))
-  }, [token, offset])
+  const { data: res, isLoading: loading, mutate } = useSWR(
+    authKey(token || null, "admin:providers", offset),
+    () => listProviders(token, PAGE_SIZE, offset),
+    { onError: () => toast.error("Failed to load providers") },
+  )
+  const providers = (res?.data || []) as Provider[]
+  const total = res?.total ?? 0
 
   async function handleToggle(id: string, enabled: boolean) {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await updateProvider(token, id, { enabled })
-      setProviders((prev) => prev.map((p) => (p.id === id ? { ...p, enabled } : p)))
+      await mutate()
       toast.success(`Provider ${enabled ? "enabled" : "disabled"}`)
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
@@ -60,14 +59,12 @@ export function AdminProvidersPage() {
   }
 
   async function handleSync() {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     setSyncing(true)
     try {
       await syncProviders(token)
       toast.success("Providers synced")
-      const res = await listProviders(token, PAGE_SIZE, offset)
-      setProviders((res.data || []) as typeof providers)
-      setTotal(res.total ?? 0)
+      await mutate()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {

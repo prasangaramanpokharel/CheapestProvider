@@ -1,28 +1,22 @@
 "use client"
 
-import * as React from "react"
-import { useState } from "react"
+import useSWR from "swr"
 import { Card, CardContent } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { DocumentValidationIcon } from "@hugeicons/core-free-icons"
-import { getAuditLog, type AuditEntry } from "@/services/admin/audit"
+import { getAuditLog } from "@/services/admin/audit"
+import { authKey } from "@/hooks/swr-keys"
 
 export function AdminAuditPage() {
-  const [entries, setEntries] = useState<AuditEntry[]>([])
-  const [loading, setLoading] = useState(true)
-
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    setLoading(true)
-    getAuditLog(token, 100)
-      .then((res) => setEntries(res.data || []))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+  const { data: res, isLoading: loading } = useSWR(
+    authKey(token || null, "admin:audit", 100),
+    () => getAuditLog(token, 100),
+  )
+  const entries = res?.data ?? []
 
   return (
     <div className="space-y-6">

@@ -1,6 +1,5 @@
 "use client"
 
-import * as React from "react"
 import { useState } from "react"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -25,40 +24,21 @@ import {
   CreditCardIcon,
   ExternalLinkIcon,
 } from "@hugeicons/core-free-icons"
-import type { Payment } from "@/services/types"
-import type { CreditPackage } from "@/services/types"
-import { createPayment, listPayments, type PaymentMethod } from "@/services/payments/payments"
-import { listCreditPackages } from "@/services/credit-packages/credit-packages"
+import { createPayment, type PaymentMethod } from "@/services/payments/payments"
+import { usePayments } from "@/hooks/use-payments"
+import { useCreditPackages } from "@/hooks/use-credit-packages"
 import { ApiError } from "@/services/http"
 
 export function BillingPage() {
   const t = useTranslations("billing")
-  const [payments, setPayments] = useState<Payment[]>([])
-  const [packages, setPackages] = useState<CreditPackage[]>([])
+  const { payments, isLoading: loading, refresh: refreshPayments } = usePayments()
+  const { packages } = useCreditPackages()
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null)
-  const [loading, setLoading] = useState(true)
   const [amount, setAmount] = useState("")
   const [method, setMethod] = useState<PaymentMethod>("oxapay")
   const [creating, setCreating] = useState(false)
 
-  const token = React.useMemo(
-    () =>
-      typeof window !== "undefined"
-        ? localStorage.getItem("access_token") || ""
-        : "",
-    []
-  )
-
-  React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    listPayments(token)
-      .then((res) => setPayments(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-    listCreditPackages(token)
-      .then((res) => setPackages(res.data))
-      .catch(() => {})
-  }, [token])
+  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
   async function handleCreate() {
     const value = parseFloat(amount)
@@ -72,8 +52,7 @@ export function BillingPage() {
         return
       }
       toast.success(t("paymentCreated"))
-      const res = await listPayments(token)
-      setPayments(res.data)
+      await refreshPayments()
       setAmount("")
       setSelectedPackage(null)
     } catch (err) {

@@ -1,7 +1,6 @@
 "use client"
 
 import * as React from "react"
-import { useEffect, useState } from "react"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -23,8 +22,7 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons"
 import type { DashboardData } from "@/services/types"
-import { getDashboard } from "@/services/dashboard/dashboard"
-import { invalidate } from "@/services/http"
+import { useDashboard } from "@/hooks/use-dashboard"
 import { formatBalance, formatCost, formatTokens, formatLatency, formatTime } from "@/lib/utils"
 
 interface DashboardOverviewProps {
@@ -36,33 +34,13 @@ interface DashboardOverviewProps {
 export function DashboardOverview({ data: dataProp, loading: loadingProp }: DashboardOverviewProps) {
   const t = useTranslations("dashboard")
   const tc = useTranslations("common")
-  const [fetched, setFetched] = useState<DashboardData | null>(null)
-  const [selfLoading, setSelfLoading] = useState(true)
-  const [refreshing, setRefreshing] = useState(false)
-
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
-
-  const load = React.useCallback(() => {
-    if (!token) { setSelfLoading(false); return }
-    getDashboard(token)
-      .then(setFetched)
-      .catch(() => {})
-      .finally(() => setSelfLoading(false))
-  }, [token])
-
-  useEffect(() => {
-    // Only self-fetch when no data was passed in.
-    if (dataProp === undefined) load()
-  }, [dataProp, load])
+  const { data: fetched, isLoading: selfLoading, refresh } = useDashboard()
+  const [refreshing, setRefreshing] = React.useState(false)
 
   async function handleRefresh() {
     setRefreshing(true)
-    invalidate("dashboard")
     try {
-      const fresh = await getDashboard(token)
-      setFetched(fresh)
-    } catch {
-      // keep last-known data
+      await refresh()
     } finally {
       setRefreshing(false)
     }

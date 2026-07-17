@@ -1,7 +1,9 @@
 "use client"
 
 import * as React from "react"
-import { useCallback, useEffect, useState } from "react"
+import { useState } from "react"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
 import Link from "next/link"
 import { useParams, useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
@@ -32,11 +34,7 @@ import {
   UserBlock01Icon,
   CheckmarkCircle02Icon,
 } from "@hugeicons/core-free-icons"
-import type {
-  AdminUserDetail,
-  Transaction,
-  UsageLog,
-} from "@/services/types"
+import type { UsageLog } from "@/services/types"
 import {
   getUser,
   getUserTransactions,
@@ -61,32 +59,26 @@ export function AdminUserDetailPage() {
   const tc = useTranslations("common")
   const tt = useTranslations("table")
   const id = params.id
-  const [detail, setDetail] = useState<AdminUserDetail | null>(null)
-  const [txns, setTxns] = useState<Transaction[]>([])
-  const [loading, setLoading] = useState(true)
   const [amount, setAmount] = useState("")
   const [granting, setGranting] = useState(false)
 
   const token =
     typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  const load = useCallback(() => {
-    if (!token || !id) {
-      setLoading(false)
-      return
-    }
-    Promise.all([getUser(token, id), getUserTransactions(token, id, 20)])
-      .then(([d, t]) => {
-        setDetail(d)
-        setTxns(t.data)
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token, id])
+  const { data: detail, isLoading: detailLoading, mutate: mutateDetail } = useSWR(
+    authKey(token || null, "admin:user:" + id),
+    () => getUser(token, id),
+  )
+  const { data: txRes, isLoading: txnsLoading, mutate: mutateTxns } = useSWR(
+    authKey(token || null, "admin:user:" + id, "txns"),
+    () => getUserTransactions(token, id, 20),
+  )
+  const txns = txRes?.data ?? []
+  const loading = detailLoading || txnsLoading
 
-  useEffect(() => {
-    load()
-  }, [load])
+  async function reload() {
+    await Promise.all([mutateDetail(), mutateTxns()])
+  }
 
   async function handleGrant() {
     const num = Number(amount)
@@ -99,7 +91,7 @@ export function AdminUserDetailPage() {
       await grantCredit(token, id, num)
       toast.success(num > 0 ? t("granted", { n: num }) : t("debited", { n: -num }))
       setAmount("")
-      load()
+      await reload()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -112,7 +104,7 @@ export function AdminUserDetailPage() {
       if (isAdmin) await revokeRole(token, id, "admin")
       else await assignRole(token, id, "admin")
       toast.success(isAdmin ? t("adminRevoked") : t("adminGranted"))
-      load()
+      await reload()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }
@@ -122,7 +114,7 @@ export function AdminUserDetailPage() {
     try {
       await updateUser(token, id, active ? "suspended" : "active")
       toast.success(active ? t("userSuspended") : t("userActivated"))
-      load()
+      await reload()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }

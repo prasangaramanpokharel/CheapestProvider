@@ -4,6 +4,9 @@ import * as React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
+import useSWR from "swr"
+import { authKey } from "@/hooks/swr-keys"
+import { useMe } from "@/hooks/use-me"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -30,44 +33,39 @@ import {
 import { HugeiconsIcon } from "@hugeicons/react"
 import { CheckmarkBadge01Icon } from "@hugeicons/core-free-icons"
 import { toast } from "sonner"
-import { me, updateProfile, deleteAccount } from "@/services/auth/auth"
+import { updateProfile, deleteAccount } from "@/services/auth/auth"
 import { getReferralOverview } from "@/services/referrals/referrals"
 import { ApiError } from "@/services/http"
-import type { User } from "@/services/types"
 
 export function ProfilePage() {
   const t = useTranslations("profile")
   const router = useRouter()
-  const [user, setUser] = useState<User | null>(null)
-  const [referralCode, setReferralCode] = useState("")
-  const [loading, setLoading] = useState(true)
+  const { user, isLoading: loadingUser, refresh } = useMe()
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState("")
   const [justSaved, setJustSaved] = useState(false)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
+  const { data: referral, isLoading: loadingReferral } = useSWR(
+    authKey(token || null, "referrals"),
+    () => getReferralOverview(token).catch(() => null),
+  )
+  const referralCode = referral?.code ?? ""
+  const loading = loadingUser || loadingReferral
+
+  // Seed the editable name field from the current user once it loads.
   React.useEffect(() => {
-    if (!token) { setLoading(false); return }
-    Promise.all([
-      me(token),
-      getReferralOverview(token).catch(() => null),
-    ])
-      .then(([u, r]) => {
-        setUser(u)
-        setName(u.name || "")
-        if (r) setReferralCode(r.code)
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    if (user) setName(user.name || "")
+  }, [user])
 
   async function handleSave() {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     setSaving(true)
     try {
-      const updated = await updateProfile(token, name)
-      setUser(updated)
+      await updateProfile(token, name)
+      await refresh()
       setJustSaved(true)
       toast.success(t("profileUpdated"))
     } catch (err) {
@@ -78,7 +76,7 @@ export function ProfilePage() {
   }
 
   async function handleDelete() {
-    if (!token) { setLoading(false); return }
+    if (!token) return
     try {
       await deleteAccount(token)
       localStorage.removeItem("access_token")

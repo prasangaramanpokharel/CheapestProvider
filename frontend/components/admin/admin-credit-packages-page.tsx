@@ -3,6 +3,7 @@
 import * as React from "react"
 import { useState } from "react"
 import { useTranslations } from "next-intl"
+import { useAdminCreditPackages } from "@/hooks/use-credit-packages"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -29,7 +30,6 @@ import { toast } from "sonner"
 import { getToken } from "@/services/token"
 import type { CreditPackage } from "@/services/types"
 import {
-  adminListCreditPackages,
   createCreditPackage,
   updateCreditPackage,
   deleteCreditPackage,
@@ -48,24 +48,13 @@ const emptyForm: CreditPackageInput = {
 export function AdminCreditPackagesPage() {
   const t = useTranslations("adminCreditPackages")
   const tc = useTranslations("common")
-  const [packages, setPackages] = useState<CreditPackage[]>([])
-  const [loading, setLoading] = useState(true)
+  const { packages, isLoading: loading, refresh } = useAdminCreditPackages()
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [editing, setEditing] = useState<CreditPackage | null>(null)
   const [form, setForm] = useState<CreditPackageInput>(emptyForm)
 
   const token = React.useMemo(() => getToken() || "", [])
-
-  const load = React.useCallback(() => {
-    if (!token) { setLoading(false); return }
-    adminListCreditPackages(token)
-      .then((res) => setPackages(res.data))
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [token])
-
-  React.useEffect(() => { load() }, [load])
 
   function openCreate() {
     setEditing(null)
@@ -96,7 +85,7 @@ export function AdminCreditPackagesPage() {
       }
       toast.success(t("saved"))
       setOpen(false)
-      load()
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -109,7 +98,7 @@ export function AdminCreditPackagesPage() {
     try {
       await deleteCreditPackage(token, p.id)
       toast.success(t("deleted"))
-      load()
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     }
