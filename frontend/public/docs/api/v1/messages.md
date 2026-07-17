@@ -15,6 +15,13 @@ Anthropic-compatible client (Claude Code, Cline, …) at the base URL + your gat
 ```
 `content` may be a string or an array of `{type:"text",text}` blocks.
 
+### `model: "auto"` routing
+Send `"model": "auto"` to let the gateway pick the model for you. **Free-tier** callers are
+routed to the cheapest available **open-weight** model (DeepSeek, GLM, Qwen, MiniMax, Kimi,
+Llama); **paid** callers may also be routed to premium models. The gateway only routes to a
+provider whose API key is configured, and billing/usage are recorded against the concrete
+model chosen. If no eligible provider is configured, the call returns `503 no_auto_model`.
+
 **200 →** (Anthropic shape)
 ```json
 { "id":"…","type":"message","role":"assistant","model":"gpt-4o-mini-2024-07-18",
@@ -34,6 +41,7 @@ Credits are charged **only after a successful response**.
   charge exceeds the balance.
 - `403 model_disabled` — the model exists but is disabled.
 - `502 provider_error` / `provider_unavailable` — upstream failed (no charge applied).
+- `503 no_auto_model` — `model:"auto"` but no eligible provider is configured for the caller's tier.
 
 ## Stubbed (501)
 `POST /api/v1/messages/stream` (SSE streaming) — registered, still `501`.

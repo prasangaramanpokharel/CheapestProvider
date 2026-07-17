@@ -36,14 +36,14 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons"
 import type { LogsPage, UsageLog } from "@/services/types"
-import { getLogs } from "@/services/logs/logs"
+import { getLogs, refreshLogs } from "@/services/logs/logs"
 import { cn, formatCost, formatTokens, formatLatency, formatTime } from "@/lib/utils"
 
 const PAGE_SIZE = 25
 
 const STATUS_STYLE: Record<string, string> = {
-  success: "bg-emerald-500/10 text-emerald-600 border-emerald-500/20",
-  error: "bg-red-500/10 text-red-600 border-red-500/20",
+  success: "bg-primary/10 text-primary border-primary/20",
+  error: "bg-destructive/10 text-destructive border-destructive/20",
   timeout: "bg-amber-500/10 text-amber-600 border-amber-500/20",
   partial: "bg-amber-500/10 text-amber-600 border-amber-500/20",
   cancelled: "bg-muted text-muted-foreground border-border",
@@ -110,7 +110,7 @@ export function LogsPageView() {
             Every request through the gateway — tokens, cost and latency.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={load}>
+        <Button variant="outline" size="sm" onClick={() => { refreshLogs(); load() }}>
           <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="size-4" />
           Refresh
         </Button>

@@ -148,9 +148,9 @@ export function ProfilePage() {
               {saving ? t("saving") : t("saveChanges")}
             </Button>
             {justSaved && (
-              <Item variant="outline" size="sm" className="border-emerald-500/30">
+              <Item variant="outline" size="sm" className="border-primary/30">
                 <ItemMedia>
-                  <HugeiconsIcon icon={CheckmarkBadge01Icon} strokeWidth={2} className="size-5 text-emerald-600" />
+                  <HugeiconsIcon icon={CheckmarkBadge01Icon} strokeWidth={2} className="size-5 text-primary" />
                 </ItemMedia>
                 <ItemContent>
                   <ItemTitle>{t("profileVerified")}</ItemTitle>

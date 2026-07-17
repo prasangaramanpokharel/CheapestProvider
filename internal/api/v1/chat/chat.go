@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -45,6 +46,22 @@ type Meta struct {
 func Process(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (provider.ChatResponse, *Error) {
 	if req.MaxTokens <= 0 {
 		req.MaxTokens = 1024
+	}
+
+	// model="auto": let the gateway pick the concrete model for this caller
+	// (free → open pool, paid → +premium). Rewriting req.Model here means every
+	// downstream step — routing, cache key, billing, usage log — keys off the
+	// chosen slug, so the global margin applies and revenue flows unchanged.
+	if strings.EqualFold(req.Model, "auto") {
+		slug, aerr := d.ResolveAuto(ctx, userID)
+		if aerr != nil {
+			if errors.Is(aerr, core.ErrNoAutoModel) {
+				return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_auto_model",
+					"no auto model available; configure an open provider key")
+			}
+			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "auto routing failed")
+		}
+		req.Model = slug
 	}
 
 	rt, cerr := resolveModel(ctx, d, req.Model)
@@ -135,24 +152,56 @@ func bill(ctx context.Context, d *core.Deps, userID string, req provider.ChatReq
 }
 
 func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int) (provider.ChatResponse, *Error) {
+	// Settlement must survive the caller disconnecting. Once the provider has
+	// answered we owe the charge regardless of whether the client is still
+	// waiting, so the margin lookup, wallet debit, and usage log all run on a
+	// context detached from request cancellation (with its own deadline). Using
+	// the request context here would let a disconnect both skip the charge and
+	// silently drop the margin multiplier back to 1.0 (undercharging).
+	sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	defer cancel()
+
 	meteredCost := float64(resp.Usage.PromptTokens)/1e6*rt.inputCost +
 		float64(resp.Usage.CompletionTokens)/1e6*rt.outputCost
-	charged := meteredCost * d.Margin(ctx)
 
-	// On a cache hit there is no provider spend: charge full price, record cost 0.
+	// Per-model margin override (R4) replaces the global multiplier when set;
+	// otherwise fall back to the platform-wide margin_multiplier.
+	margin := d.Margin(sctx)
+	if rt.marginOverride != nil && *rt.marginOverride > 0 {
+		margin = *rt.marginOverride
+	}
+	charged := meteredCost * margin
+
+	// Provider cost. The user always pays the full metered input rate; our
+	// recorded cost is what we actually spend upstream.
 	providerCost := meteredCost
-	if cached {
+	switch {
+	case cached:
+		// Served from our own response cache: no upstream spend at all.
 		providerCost = 0
+	case resp.Usage.CacheReadTokens > 0 && rt.cacheReadCost < rt.inputCost:
+		// R2: the provider served some input tokens from ITS prompt cache at a
+		// discounted rate, so our real spend is lower than the metered cost.
+		// The user still pays full price (charged is unchanged); the difference
+		// is captured as margin by lowering only our recorded cost.
+		discounted := resp.Usage.CacheReadTokens
+		if discounted > resp.Usage.PromptTokens {
+			discounted = resp.Usage.PromptTokens
+		}
+		saved := float64(discounted) / 1e6 * (rt.inputCost - rt.cacheReadCost)
+		if providerCost -= saved; providerCost < 0 {
+			providerCost = 0
+		}
 	}
 
 	var walletTxnID *string
 	if charged > 0 {
-		txn, derr := d.Store.DebitWallet(ctx, store.DebitParams{
+		txn, derr := d.Store.DebitWallet(sctx, store.DebitParams{
 			UserID: userID, Amount: charged, Type: "usage",
 			ReferenceType: core.Ptr("usage"), Description: "AI request: " + req.Model,
 		})
 		if derr != nil {
-			logUsage(d, ctx, "error", userID, nil, rt, resp, providerCost, 0, latencyMs, cacheRead, cacheWrite, meta)
+			logUsage(d, sctx, "error", userID, nil, rt, resp, providerCost, 0, latencyMs, cacheRead, cacheWrite, meta)
 			if errors.Is(derr, store.ErrInsufficientFunds) {
 				return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds", "insufficient credits")
 			}
@@ -161,7 +210,7 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 		walletTxnID = core.Ptr(txn.ID)
 	}
 
-	logUsage(d, ctx, "success", userID, walletTxnID, rt, resp, providerCost, charged, latencyMs, cacheRead, cacheWrite, meta)
+	logUsage(d, sctx, "success", userID, walletTxnID, rt, resp, providerCost, charged, latencyMs, cacheRead, cacheWrite, meta)
 	return resp, nil
 }
 
@@ -178,11 +227,13 @@ func logUsage(d *core.Deps, ctx context.Context, status, userID string, txnID *s
 }
 
 type modelRoute struct {
-	providerSlug string
-	modelID      *string
-	providerID   *string
-	inputCost    float64
-	outputCost   float64
+	providerSlug   string
+	modelID        *string
+	providerID     *string
+	inputCost      float64
+	outputCost     float64
+	cacheReadCost  float64
+	marginOverride *float64
 }
 
 // resolveModel looks up routing + pricing. Models not in the catalog still
@@ -197,6 +248,7 @@ func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, 
 			providerSlug: route.ProviderSlug,
 			modelID:      core.Ptr(route.ModelID), providerID: core.Ptr(route.ProviderID),
 			inputCost: route.InputCost, outputCost: route.OutputCost,
+			cacheReadCost: route.CacheReadCost, marginOverride: route.MarginOverride,
 		}, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {

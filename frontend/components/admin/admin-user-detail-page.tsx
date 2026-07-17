@@ -303,7 +303,7 @@ export function AdminUserDetailPage() {
                           {tx.transaction_type.replace("_", " ")}
                         </TableCell>
                         <TableCell
-                          className={`text-right font-mono tabular-nums ${tx.amount < 0 ? "text-destructive" : "text-green-600"}`}
+                          className={`text-right font-mono tabular-nums ${tx.amount < 0 ? "text-destructive" : "text-primary"}`}
                         >
                           {tx.amount > 0 ? "+" : ""}
                           {formatCost(tx.amount)}

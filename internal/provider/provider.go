@@ -26,6 +26,11 @@ type Usage struct {
 	PromptTokens     int
 	CompletionTokens int
 	TotalTokens      int
+	// CacheReadTokens is the subset of PromptTokens the provider served from its
+	// own prompt cache at a discounted rate. Zero when unknown or uncached. The
+	// user is still billed the full input rate on these tokens; only our
+	// recorded provider cost is discounted, so the difference becomes margin.
+	CacheReadTokens int
 }
 
 // ChatResponse is the normalized provider response.

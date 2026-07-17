@@ -54,16 +54,23 @@ func (c *ResponseCache) Set(ctx context.Context, key, val string, ttl time.Durat
 
 // ResponseKey derives a deterministic cache key from the billable request
 // fields. Streaming requests must never be cached by the caller.
+//
+// Prompt text is normalized (CRLF→LF, outer whitespace trimmed) so that
+// requests differing only in transport-level whitespace collide on the same
+// key and serve from cache — each such hit is 100% margin. Normalization stays
+// conservative on purpose: internal whitespace is preserved because it is
+// significant to the model (e.g. code), so we never risk serving a wrong
+// cached answer for a materially different prompt.
 func ResponseKey(req provider.ChatRequest) string {
 	var b strings.Builder
 	b.WriteString(req.Model)
 	b.WriteByte(0)
-	b.WriteString(req.System)
+	b.WriteString(normalizePrompt(req.System))
 	b.WriteByte(0)
 	for _, m := range req.Messages {
 		b.WriteString(m.Role)
 		b.WriteByte(1)
-		b.WriteString(m.Content)
+		b.WriteString(normalizePrompt(m.Content))
 		b.WriteByte(0)
 	}
 	b.WriteString(strconv.Itoa(req.MaxTokens))
@@ -72,5 +79,13 @@ func ResponseKey(req provider.ChatRequest) string {
 		b.WriteString(strconv.FormatFloat(*req.Temperature, 'f', -1, 64))
 	}
 	sum := sha256.Sum256([]byte(b.String()))
-	return "resp:v1:" + hex.EncodeToString(sum[:])
+	return "resp:v2:" + hex.EncodeToString(sum[:])
+}
+
+// normalizePrompt canonicalizes transport-level whitespace without altering the
+// prompt's meaning: line endings become LF and leading/trailing whitespace is
+// stripped. Internal whitespace is left intact.
+func normalizePrompt(s string) string {
+	s = strings.ReplaceAll(s, "\r\n", "\n")
+	return strings.TrimSpace(s)
 }

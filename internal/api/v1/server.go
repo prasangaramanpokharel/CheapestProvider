@@ -179,6 +179,7 @@ func (s *Server) NewRouter() http.Handler {
 	admin("GET /api/v1/admin/settings", adh.ListSettings)
 	admin("PATCH /api/v1/admin/settings", adh.UpdateSettings)
 	admin("GET /api/v1/admin/usage", adh.Usage)
+	admin("GET /api/v1/admin/revenue", adh.Revenue)
 	admin("GET /api/v1/admin/payments", adh.Payments)
 	admin("GET /api/v1/admin/audit", adh.Audit)
 	admin("GET /api/v1/admin/health", adh.Health)

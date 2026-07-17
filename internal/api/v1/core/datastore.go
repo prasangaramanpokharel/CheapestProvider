@@ -43,6 +43,7 @@ type Datastore interface {
 
 	// Catalog / usage
 	GetModelBySlug(ctx context.Context, slug string) (store.ModelRoute, error)
+	ListAutoModels(ctx context.Context, includePremium bool) ([]store.ModelRoute, error)
 	InsertUsageLog(ctx context.Context, p store.UsageParams) (string, error)
 	UsageSummary(ctx context.Context, userID string) (models.UsageSummary, error)
 	ListUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) ([]models.UsageLog, error)
@@ -81,6 +82,7 @@ type Datastore interface {
 	ListSettings(ctx context.Context) ([]models.Setting, error)
 	SetSetting(ctx context.Context, key string, value json.RawMessage) error
 	AdminStats(ctx context.Context) (models.AdminStats, error)
+	PlatformRevenue(ctx context.Context) (models.RevenueStats, error)
 	InsertAudit(ctx context.Context, p store.AuditParams) error
 	ListAudit(ctx context.Context, limit, offset int) ([]models.AuditLog, error)
 

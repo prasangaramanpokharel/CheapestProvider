@@ -312,7 +312,7 @@ export function ApiKeysPage() {
                             <HugeiconsIcon
                               icon={disabled ? SquareUnlock01Icon : LockKeyIcon}
                               strokeWidth={2}
-                              className={disabled ? "size-4 text-emerald-600" : "size-4"}
+                              className={disabled ? "size-4 text-primary" : "size-4"}
                             />
                           </TooltipTrigger>
                           <TooltipContent>{disabled ? t("enableKey") : t("disableKey")}</TooltipContent>

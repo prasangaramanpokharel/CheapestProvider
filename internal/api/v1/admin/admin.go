@@ -294,6 +294,28 @@ func (h Handlers) Usage(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, stats)
 }
 
+// Revenue reports platform profit and cache economics (admin analytics):
+// gross revenue, margin %, cache hit rate, and dollars saved by the cache.
+func (h Handlers) Revenue(w http.ResponseWriter, r *http.Request) {
+	rev, err := h.Store.PlatformRevenue(r.Context())
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+	pct := func(part, whole float64) float64 {
+		if whole == 0 {
+			return 0
+		}
+		return part / whole * 100
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{
+		"revenue":            rev,
+		"margin_pct":         pct(rev.GrossRevenue, rev.TotalCharged),
+		"cache_hit_rate_pct": pct(float64(rev.CacheHits), float64(rev.Requests)),
+		"cache_saving_pct":   pct(rev.CacheSavings, rev.TotalCost+rev.CacheSavings),
+	})
+}
+
 func (h Handlers) Payments(w http.ResponseWriter, r *http.Request) {
 	limit, offset := core.Pagination(r, 50)
 	payments, err := h.Store.ListPayments(r.Context(), limit, offset)

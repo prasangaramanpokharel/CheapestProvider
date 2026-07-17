@@ -1,17 +1,23 @@
-import { api } from "@/services/http"
+import { api, cachedGet, invalidate } from "@/services/http"
 import type { TokenResponse, User } from "@/services/types"
 
-export const register = (email: string, password: string, name?: string, referral_code?: string) =>
-  api<TokenResponse>("/auth/register", {
+export const register = async (email: string, password: string, name?: string, referral_code?: string) => {
+  const res = await api<TokenResponse>("/auth/register", {
     method: "POST",
     body: JSON.stringify({ email, password, name, ...(referral_code ? { referral_code } : {}) }),
   })
+  invalidate() // new user context: drop every cached response
+  return res
+}
 
-export const login = (email: string, password: string) =>
-  api<TokenResponse>("/auth/login", {
+export const login = async (email: string, password: string) => {
+  const res = await api<TokenResponse>("/auth/login", {
     method: "POST",
     body: JSON.stringify({ email, password }),
   })
+  invalidate()
+  return res
+}
 
 export const refresh = (refresh_token: string) =>
   api<TokenResponse>("/auth/refresh", {
@@ -19,33 +25,35 @@ export const refresh = (refresh_token: string) =>
     body: JSON.stringify({ refresh_token }),
   })
 
-export const logout = (refresh_token: string) =>
-  api<{ status: string }>("/auth/logout", {
+export const logout = async (refresh_token: string) => {
+  const res = await api<{ status: string }>("/auth/logout", {
     method: "POST",
     body: JSON.stringify({ refresh_token }),
   })
+  invalidate()
+  return res
+}
 
-export const me = (token: string) => api<User>("/auth/me", { token })
+// Cached + de-duped: the guard, sidebar, and header all ask for the current
+// user on every navigation — one network call serves them all.
+export const me = (token: string) =>
+  cachedGet("me", () => api<User>("/auth/me", { token }), 60_000)
 
-export const updateProfile = (token: string, name: string) =>
-  api<User>("/auth/profile", {
+export const updateProfile = async (token: string, name: string) => {
+  const user = await api<User>("/auth/profile", {
     method: "PATCH",
     token,
     body: JSON.stringify({ name }),
   })
+  invalidate("me")
+  return user
+}
 
-export const deleteAccount = (token: string) =>
-  api<{ status: string }>("/auth/account", {
+export const deleteAccount = async (token: string) => {
+  const res = await api<{ status: string }>("/auth/account", {
     method: "DELETE",
     token,
   })
-
-export const getUser = (token: string) =>
-  api<User>("/user", { token })
-
-export const updateUserResource = (token: string, name: string) =>
-  api<User>("/user", {
-    method: "PATCH",
-    token,
-    body: JSON.stringify({ name }),
-  })
+  invalidate()
+  return res
+}

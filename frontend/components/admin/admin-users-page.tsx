@@ -26,7 +26,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   UserGroupIcon,
   Search01Icon,
-  InformationCircleIcon,
+  EyeIcon,
 } from "@hugeicons/core-free-icons"
 import type { AdminUser } from "@/services/types"
 import { listUsers } from "@/services/admin/users"
@@ -125,7 +125,7 @@ export function AdminUsersPage() {
                             />
                           }
                         >
-                          <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-4" />
+                          <HugeiconsIcon icon={EyeIcon} strokeWidth={2} className="size-4" />
                         </TooltipTrigger>
                         <TooltipContent>View details</TooltipContent>
                       </Tooltip>

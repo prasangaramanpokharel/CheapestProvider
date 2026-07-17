@@ -3,8 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { createAvatar } from "@dicebear/core"
-import { adventurer } from "@dicebear/collection"
+import { personas } from "@dicebear/collection"
 import { getToken, clearTokens } from "@/services/token"
 import { me } from "@/services/auth/auth"
 import { Button } from "@/components/ui/button"
@@ -34,8 +33,8 @@ export function HeaderUser() {
     me(token).then(setUser).catch(() => {})
   }, [])
 
-  const avatarSvg = user?.email
-    ? createAvatar(adventurer, { seed: user.email }).toString()
+  const avatar = user?.email
+    ? `https://api.dicebear.com/9.x/personas/svg?seed=${encodeURIComponent(user.email)}`
     : null
 
   function handleLogout() {
@@ -48,10 +47,11 @@ export function HeaderUser() {
       <DropdownMenuTrigger
         render={<Button variant="ghost" size="icon-sm" aria-label="Account" />}
       >
-        {avatarSvg ? (
-          <div
-            className="size-7 overflow-hidden rounded-full"
-            dangerouslySetInnerHTML={{ __html: avatarSvg }}
+        {avatar ? (
+          <img
+            src={avatar}
+            alt=""
+            className="size-7 rounded-full overflow-hidden"
           />
         ) : (
           <HugeiconsIcon icon={UserCircleIcon} strokeWidth={2} className="size-5" />

@@ -110,7 +110,7 @@ export function AdminOverviewPage() {
           <CardContent>
             {loading ? <Skeleton className="h-8 w-16" /> : (
               <div className="text-2xl font-bold">
-                <span className={healthData?.database?.ok ? "text-green-600" : "text-destructive"}>
+                <span className={healthData?.database?.ok ? "text-primary" : "text-destructive"}>
                   {healthData?.database?.ok ? "OK" : "DOWN"}
                 </span>
               </div>

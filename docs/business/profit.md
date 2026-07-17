@@ -13,28 +13,40 @@ The gateway is a **reseller / metered proxy**. It buys tokens from upstream prov
 prepaid credit wallet.
 
 ```
-user pays USD ──► OxaPay (crypto) ──► credits added to wallet (1 USD = 1 credit)
+user pays USD ──► OxaPay / Khalti ──► credits added to wallet (1 USD = 1 credit)
                                               │
-   API request ──► provider call ($ cost) ──► charge = provider_cost × margin_multiplier
+   API request ──► provider call ($ cost) ──► charge = metered_cost × margin
                                               │
                               revenue = charge − provider_cost  (drawn from wallet)
 ```
+
+The user is always charged the **metered** price (the full published input/output
+rate for the tokens used) times the margin. Our **recorded provider cost** is what we
+actually spend upstream — and it can be *lower* than the metered price when the
+provider serves tokens from its own prompt cache (see §5, R2). The gap between metered
+and recorded cost is extra margin the user never sees.
 
 Two admin-editable knobs, both stored in `platform_settings` (never hardcoded):
 
 | Setting              | Seed default | Meaning                                             |
 |----------------------|--------------|-----------------------------------------------------|
-| `margin_multiplier`  | **1.30**     | Users are charged `provider_cost × 1.30` (30% markup). |
+| `margin_multiplier`  | **1.30**     | Users are charged `metered_cost × 1.30` (30% markup). |
 | `usd_to_credit_rate` | **1.0**      | 1 USD top-up = 1 credit. Margin is applied to *usage*, not to the top-up. |
 | `min_topup_usd`      | 5            | Minimum wallet top-up.                              |
 
-The billing line is literally one multiply in `internal/api/v1/chat/chat.go`:
+A model may also carry a **per-model margin override** (`models.margin_override`,
+migration `000021`). When set, it replaces `margin_multiplier` for that model only;
+`NULL` (the default) means "use the platform-wide margin" (see §5, R4).
+
+The billing line is essentially one multiply in `internal/api/v1/chat/chat.go`:
 
 ```go
-charged := providerCost * d.Margin(ctx)   // Margin() = margin_multiplier, cached
+margin := d.Margin(ctx)                    // margin_multiplier, cached
+if rt.marginOverride != nil { margin = *rt.marginOverride }
+charged := meteredCost * margin
 ```
 
-So **gross margin on usage = `margin_multiplier − 1`**. At the seeded 1.30 that is a
+So **gross margin on usage = `margin − 1`**. At the seeded 1.30 that is a
 **23.1% gross margin** on revenue (`0.30 / 1.30`), or **30% markup** on cost.
 
 ---
@@ -52,9 +64,9 @@ roughly 70% input / 30% output. Take a representative **1,540-token** request
 | gpt-5.6-sol   | 2.50    | 20.00    | $0.009800     | $0.012740            | $0.002940  |
 
 Tiny per call — this is a **volume business**. The profit per request scales linearly
-with token count and with the margin knob. Cache reads are billed at `input/10`, which
-*widens* margin on cache-heavy (agentic) traffic since the upstream cache discount is
-larger than the resale discount.
+with token count and with the margin knob. When the provider serves input tokens from
+its own prompt cache, the user still pays the full input rate but our recorded cost
+drops (R2, §5), so cache-heavy (agentic) traffic carries a *wider* margin.
 
 ---
 
@@ -101,18 +113,65 @@ request beyond the provider bill.**
 
 ## 5. Levers to increase profit
 
+Levers 1–3 are **implemented in code**; the rest are operational/strategic.
+
 1. **Margin knob.** The single biggest lever — `margin_multiplier` is live-editable.
    1.30 → 1.50 lifts gross margin from 23% to 33% of revenue instantly. Ceiling: users
    can always go direct to OpenAI/Anthropic, so stay below the friction cost of doing
    that (billing, multiple keys, no unified logs). ~20–40% markup is defensible.
-2. **Cheap-model routing.** The product name is *Cheapest-Models*: route to the lowest-
-   cost model that meets quality, keep the margin %, and win on absolute price while
-   holding margin. Cache-heavy agent traffic is the sweet spot (cache billed at 1/10).
-3. **Volume tiers / prepaid commitments.** Discount margin slightly for large prepaid
+
+2. **R1 — Cheapest-provider routing** *(`internal/store/catalog.go`)*. When the same
+   model slug is served by more than one provider, `GetModelBySlug` resolves to the
+   **cheapest routable option**: enabled provider+model with active pricing first, then
+   lowest blended (input+output) cost, then lowest `providers.priority`. The user-facing
+   price is unchanged, so every cent shaved off the upstream bill is pure margin. For a
+   single-provider slug the result is byte-identical to before — zero behaviour change
+   until you actually add a second provider for a model.
+
+3. **R2 — Capture the provider's prompt-cache discount** *(`billLatency` in
+   `chat.go`)*. Providers bill cache-read input tokens at a fraction of the normal input
+   rate (Anthropic ~1/10, OpenAI ~1/2). We already send the system prompt with a cache
+   breakpoint. When the provider reports `cache_read` tokens, we lower **only our
+   recorded provider cost** by `cache_read_tokens × (input_cost − cache_read_cost)`; the
+   user still pays the full metered input rate. The discount becomes margin:
+
+   ```
+   metered   = prompt/1e6·input + completion/1e6·output   ← user pays × margin
+   recorded  = metered − cache_read/1e6·(input − cache_read_cost)   ← our real spend
+   extra margin = metered − recorded
+   ```
+
+   `cache_read_cost` per model lives in `model_pricing.cache_read_cost`. Cache-heavy
+   agentic traffic (Claude Code / Codex, long stable prefixes) is the sweet spot — the
+   more the provider caches, the wider the spread.
+
+4. **R4 — Per-model margin override** *(`models.margin_override`, migration `000021`)*.
+   Set a different markup on a single model without touching the global knob. Charge a
+   higher margin on cheap high-volume models (users barely notice a few cents) while
+   keeping flagship models at a competitive markup. `NULL` = use the global margin, so
+   existing models are unaffected.
+
+5. **R5 — `model="auto"` routing to the open pool** *(`internal/api/v1/core/auto.go`,
+   migration `000022`)*. A caller sending `model="auto"` lets the gateway pick the model.
+   **Free-tier** callers are routed to the cheapest **open-weight** model (DeepSeek, GLM,
+   Qwen, MiniMax, Kimi, Llama — flagged `providers.is_open`); **paid** callers may also
+   route to premium models. The open models cost a fraction of the flagships but are still
+   billed at the platform margin, so *every free `auto` call earns margin on a near-zero
+   provider cost* — the open pool converts free-tier volume into revenue while a single
+   OpenAI-compatible adapter (`NewCompatible`) keeps all of them in one code path. Combines
+   with R1 (cheapest provider among the eligible set) and the global margin knob.
+
+6. **Payment rails.** Both **OxaPay** (crypto/USD) and **Khalti** (wallet/NPR) settle
+   top-ups; offering the local rail (Khalti) lowers top-up friction for NPR users and
+   widens the funnel.
+
+7. **Volume tiers / prepaid commitments.** Discount margin slightly for large prepaid
    balances — improves cash flow and lock-in.
-4. **Spread across providers.** Negotiated/committed-use discounts upstream drop your
-   cost while the user-facing price is unchanged → pure margin expansion.
-5. **Value-adds that justify markup.** Unified logs (the rich `/logs` view), one key for
+
+8. **Upstream committed-use discounts.** Negotiated provider discounts drop your cost
+   while the user-facing price is unchanged → pure margin expansion (compounds with R1).
+
+9. **Value-adds that justify markup.** Unified logs (the rich `/logs` view), one key for
    every model, spend caps, and analytics are the reasons a user pays 30% over direct.
    The richer these are, the more margin the market tolerates.
 
@@ -135,11 +194,16 @@ this easily.
 
 ## 7. Bottom line
 
-- **Model:** metered reseller; profit = `provider_cost × (margin − 1)` per request.
-- **Default margin:** 30% markup (23% gross margin), fully admin-tunable, no redeploy.
+- **Model:** metered reseller; profit = `metered_cost × margin − provider_cost` per
+  request, where `provider_cost` is lowered by cheapest routing (R1) and captured
+  cache discounts (R2).
+- **Default margin:** 30% markup (23% gross margin), fully admin-tunable, no redeploy;
+  overridable per model (R4).
 - **Cost structure:** near-zero marginal cost, tiny fixed cost → gross ≈ net at scale.
 - **Realistic outcomes:** ~$1.5k/mo at 1M requests, ~$15k/mo at 10M, ~$150k/mo at 100M.
-- **Growth levers:** margin knob, cheap-model routing, upstream volume discounts, and
-  value-adds (unified billing/logs) that keep the markup defensible.
+- **Growth levers:** margin knob, cheapest-provider routing (R1), captured cache
+  discount (R2), per-model margin (R4), `model="auto"` open-pool routing (R5),
+  upstream volume discounts, and value-adds
+  (unified billing/logs) that keep the markup defensible.
 
 *Update the blended cost and margin with your live numbers; the ratios hold.*

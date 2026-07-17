@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -28,6 +29,7 @@ type MemStore struct {
 	keyHash  map[string]string        // key_hash -> id
 	refresh  map[string]refreshRow    // token_hash -> row
 	catalog  map[string]store.ModelRoute
+	catOpen  map[string]bool // model slug -> provider is_open (auto pool eligibility)
 	usage    []store.UsageParams
 	roles    map[string]map[string]bool // userID -> set of role slugs
 	audit    []store.AuditParams
@@ -60,25 +62,26 @@ type refreshRow struct {
 // NewMemStore returns an empty in-memory store.
 func NewMemStore() *MemStore {
 	return &MemStore{
-		users:    map[string]models.User{},
-		emailIdx: map[string]string{},
-		wallets:  map[string]models.Wallet{},
-		keys:     map[string]models.APIKey{},
-		keyHash:  map[string]string{},
-		refresh:  map[string]refreshRow{},
-		catalog:  map[string]store.ModelRoute{},
-		roles:    map[string]map[string]bool{},
-		settings: map[string]string{},
-		payments:   map[string]models.Payment{},
-		payEvent:   map[string]bool{},
-		tickets:    map[string]models.Ticket{},
-		codeToUser: map[string]string{},
-		referrals:  map[string]referral{},
+		users:       map[string]models.User{},
+		emailIdx:    map[string]string{},
+		wallets:     map[string]models.Wallet{},
+		keys:        map[string]models.APIKey{},
+		keyHash:     map[string]string{},
+		refresh:     map[string]refreshRow{},
+		catalog:     map[string]store.ModelRoute{},
+		catOpen:     map[string]bool{},
+		roles:       map[string]map[string]bool{},
+		settings:    map[string]string{},
+		payments:    map[string]models.Payment{},
+		payEvent:    map[string]bool{},
+		tickets:     map[string]models.Ticket{},
+		codeToUser:  map[string]string{},
+		referrals:   map[string]referral{},
 		plans:       map[string]models.Plan{},
 		enrollments: map[string]models.PlanEnrollment{},
-		margin:     1.0,
-		rate:       1.0,
-		refReward:  5.0,
+		margin:      1.0,
+		rate:        1.0,
+		refReward:   5.0,
 	}
 }
 
@@ -451,6 +454,35 @@ func (m *MemStore) GetModelBySlug(ctx context.Context, slug string) (store.Model
 	return r, nil
 }
 
+// ListAutoModels returns priced, enabled candidates for auto routing, cheapest
+// (blended input+output) first. Premium (non-open) models are included only when
+// includePremium is true. Mirrors the store query used in production.
+func (m *MemStore) ListAutoModels(ctx context.Context, includePremium bool) ([]store.ModelRoute, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []store.ModelRoute
+	for slug, r := range m.catalog {
+		if !r.Enabled {
+			continue
+		}
+		if !includePremium && !m.catOpen[slug] {
+			continue
+		}
+		out = append(out, r)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		bi, bj := out[i].InputCost+out[i].OutputCost, out[j].InputCost+out[j].OutputCost
+		if bi != bj {
+			return bi < bj
+		}
+		return out[i].Slug < out[j].Slug // stable tiebreak
+	})
+	return out, nil
+}
+
 func (m *MemStore) InsertUsageLog(ctx context.Context, p store.UsageParams) (string, error) {
 	if err := m.guard(ctx); err != nil {
 		return "", err
@@ -693,6 +725,29 @@ func (m *MemStore) AdminStats(ctx context.Context) (models.AdminStats, error) {
 	}
 	a.Revenue.GrossRevenue = a.Revenue.TotalCharged - a.Revenue.TotalCost
 	return a, nil
+}
+
+func (m *MemStore) PlatformRevenue(ctx context.Context) (models.RevenueStats, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.RevenueStats{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var r models.RevenueStats
+	for _, p := range m.usage {
+		r.Requests++
+		r.TotalCharged += p.CreditsCharged
+		r.TotalCost += p.EstimatedCost
+		if p.CacheReadTokens > 0 {
+			r.CacheHits++
+			r.CacheReadTokens += int64(p.CacheReadTokens)
+			if p.EstimatedCost == 0 {
+				r.CacheSavings += p.CreditsCharged
+			}
+		}
+	}
+	r.GrossRevenue = r.TotalCharged - r.TotalCost
+	return r, nil
 }
 
 func (m *MemStore) InsertAudit(ctx context.Context, p store.AuditParams) error {
@@ -1211,9 +1266,40 @@ func (m *MemStore) AddModel(slug, providerSlug string, inputCost, outputCost flo
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.catalog[slug] = store.ModelRoute{
-		ModelID: m.id("model"), ProviderID: m.id("provider"),
+		ModelID: m.id("model"), Slug: slug, ProviderID: m.id("provider"),
 		ProviderSlug: providerSlug, Enabled: true,
 		InputCost: inputCost, OutputCost: outputCost,
+	}
+}
+
+// AddOpenModel adds a model whose provider is open-weight (is_open), so it is
+// eligible for the free-tier auto pool. Otherwise identical to AddModel.
+func (m *MemStore) AddOpenModel(slug, providerSlug string, inputCost, outputCost float64) {
+	m.AddModel(slug, providerSlug, inputCost, outputCost)
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.catOpen[slug] = true
+}
+
+// SetModelCacheReadCost sets the provider cache-read rate on an existing model
+// route (test helper for the cache-discount billing path).
+func (m *MemStore) SetModelCacheReadCost(slug string, cacheReadCost float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.catalog[slug]; ok {
+		r.CacheReadCost = cacheReadCost
+		m.catalog[slug] = r
+	}
+}
+
+// SetModelMarginOverride sets the per-model margin override on an existing model
+// route (test helper for the per-model margin path).
+func (m *MemStore) SetModelMarginOverride(slug string, margin float64) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.catalog[slug]; ok {
+		r.MarginOverride = &margin
+		m.catalog[slug] = r
 	}
 }
 

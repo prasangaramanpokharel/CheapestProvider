@@ -112,3 +112,31 @@ func TestResponseCacheKeyDeterminism(t *testing.T) {
 		t.Fatal("different models must produce different keys")
 	}
 }
+
+// TestResponseCacheKeyNormalization verifies that prompts differing only in
+// transport-level whitespace (CRLF vs LF, surrounding whitespace) collapse onto
+// the same cache key — each such collision is a 100%-margin cache hit. Prompts
+// differing in significant internal whitespace must NOT collide.
+func TestResponseCacheKeyNormalization(t *testing.T) {
+	base := provider.ChatRequest{
+		Model:     "gpt-priced",
+		System:    "sys",
+		Messages:  []provider.Message{{Role: "user", Content: "hello"}},
+		MaxTokens: 128,
+	}
+
+	// CRLF vs LF and outer whitespace normalize to the same key.
+	crlf := base
+	crlf.System = "  sys  "
+	crlf.Messages = []provider.Message{{Role: "user", Content: "hello\r\n"}}
+	if cache.ResponseKey(base) != cache.ResponseKey(crlf) {
+		t.Fatal("whitespace-only differences must produce the same key")
+	}
+
+	// Significant internal whitespace stays distinct (never serve a wrong answer).
+	internal := base
+	internal.Messages = []provider.Message{{Role: "user", Content: "he  llo"}}
+	if cache.ResponseKey(base) == cache.ResponseKey(internal) {
+		t.Fatal("internal whitespace is significant and must produce a different key")
+	}
+}

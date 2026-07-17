@@ -1,6 +1,11 @@
 // Package openai implements the provider.Provider contract against the OpenAI
 // (GPT) Chat Completions API. The base URL is injectable so tests can point at
 // a mock server.
+//
+// The wire format (POST {base}/v1/chat/completions) is shared by every
+// OpenAI-compatible open-model host — DeepSeek, Moonshot/Kimi, Qwen, GLM,
+// MiniMax, Groq/Llama — so the same Client backs the whole pool via
+// NewCompatible; only the slug, base URL, and (rarely) the path differ.
 package openai
 
 import (
@@ -19,27 +24,58 @@ import (
 // DefaultBaseURL is the public OpenAI API root.
 const DefaultBaseURL = "https://api.openai.com"
 
+// defaultCompletionsPath is the standard OpenAI-compatible chat endpoint.
+const defaultCompletionsPath = "/v1/chat/completions"
+
 // Client is an OpenAI-backed provider.
 type Client struct {
-	apiKey     string
-	baseURL    string
-	httpClient *http.Client
+	name            string
+	apiKey          string
+	baseURL         string
+	completionsPath string
+	httpClient      *http.Client
 }
 
-// New constructs a Client. If baseURL is empty, DefaultBaseURL is used.
+// New constructs an OpenAI Client. If baseURL is empty, DefaultBaseURL is used.
 func New(apiKey, baseURL string) *Client {
+	return NewCompatible("openai", apiKey, baseURL, "")
+}
+
+// NewCompatible constructs a Client for any OpenAI-compatible provider (the open
+// pool: DeepSeek, Kimi, Qwen, GLM, MiniMax, Llama). name is the provider slug
+// used for registry lookup, baseURL the host root, and completionsPath the chat
+// endpoint (defaults to /v1/chat/completions when empty — a few hosts, e.g. GLM,
+// use a different path).
+func NewCompatible(name, apiKey, baseURL, completionsPath string) *Client {
 	if baseURL == "" {
 		baseURL = DefaultBaseURL
 	}
+	if completionsPath == "" {
+		completionsPath = defaultCompletionsPath
+	}
 	return &Client{
-		apiKey:     apiKey,
-		baseURL:    strings.TrimRight(baseURL, "/"),
-		httpClient: &http.Client{Timeout: 60 * time.Second},
+		name:            name,
+		apiKey:          apiKey,
+		baseURL:         strings.TrimRight(baseURL, "/"),
+		completionsPath: completionsPath,
+		httpClient:      &http.Client{Timeout: 60 * time.Second, Transport: newTransport()},
 	}
 }
 
+// newTransport tunes connection reuse for a single upstream host. The default
+// http.Transport caps MaxIdleConnsPerHost at 2, forcing a fresh TLS handshake
+// on every concurrent call past the second; raising it keeps warm keep-alive
+// connections to the provider and removes per-request dial + handshake latency.
+func newTransport() *http.Transport {
+	t := http.DefaultTransport.(*http.Transport).Clone()
+	t.MaxIdleConns = 100
+	t.MaxIdleConnsPerHost = 100
+	t.IdleConnTimeout = 90 * time.Second
+	return t
+}
+
 // Name returns the provider slug.
-func (c *Client) Name() string { return "openai" }
+func (c *Client) Name() string { return c.name }
 
 // --- wire types (OpenAI Chat Completions) ---
 
@@ -66,9 +102,12 @@ type chatResponse struct {
 		FinishReason string      `json:"finish_reason"`
 	} `json:"choices"`
 	Usage struct {
-		PromptTokens     int `json:"prompt_tokens"`
-		CompletionTokens int `json:"completion_tokens"`
-		TotalTokens      int `json:"total_tokens"`
+		PromptTokens        int `json:"prompt_tokens"`
+		CompletionTokens    int `json:"completion_tokens"`
+		TotalTokens         int `json:"total_tokens"`
+		PromptTokensDetails struct {
+			CachedTokens int `json:"cached_tokens"`
+		} `json:"prompt_tokens_details"`
 	} `json:"usage"`
 	Error *struct {
 		Message string `json:"message"`
@@ -96,20 +135,20 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		Stream:              false,
 	})
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("openai: marshal request: %w", err)
+		return provider.ChatResponse{}, fmt.Errorf("%s: marshal request: %w", c.name, err)
 	}
 
 	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.baseURL+"/v1/chat/completions", bytes.NewReader(body))
+		c.baseURL+c.completionsPath, bytes.NewReader(body))
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("openai: build request: %w", err)
+		return provider.ChatResponse{}, fmt.Errorf("%s: build request: %w", c.name, err)
 	}
 	httpReq.Header.Set("Content-Type", "application/json")
 	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
 
 	resp, err := c.httpClient.Do(httpReq)
 	if err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("openai: request failed: %w", err)
+		return provider.ChatResponse{}, fmt.Errorf("%s: request failed: %w", c.name, err)
 	}
 	defer resp.Body.Close()
 
@@ -117,7 +156,7 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 
 	var parsed chatResponse
 	if err := json.Unmarshal(raw, &parsed); err != nil {
-		return provider.ChatResponse{}, fmt.Errorf("openai: decode response (status %d): %w", resp.StatusCode, err)
+		return provider.ChatResponse{}, fmt.Errorf("%s: decode response (status %d): %w", c.name, resp.StatusCode, err)
 	}
 
 	if resp.StatusCode != http.StatusOK {
@@ -125,10 +164,10 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		if parsed.Error != nil && parsed.Error.Message != "" {
 			msg = parsed.Error.Message
 		}
-		return provider.ChatResponse{}, fmt.Errorf("openai: api error (status %d): %s", resp.StatusCode, msg)
+		return provider.ChatResponse{}, fmt.Errorf("%s: api error (status %d): %s", c.name, resp.StatusCode, msg)
 	}
 	if len(parsed.Choices) == 0 {
-		return provider.ChatResponse{}, fmt.Errorf("openai: empty choices")
+		return provider.ChatResponse{}, fmt.Errorf("%s: empty choices", c.name)
 	}
 
 	return provider.ChatResponse{
@@ -140,6 +179,8 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			PromptTokens:     parsed.Usage.PromptTokens,
 			CompletionTokens: parsed.Usage.CompletionTokens,
 			TotalTokens:      parsed.Usage.TotalTokens,
+			// Tokens OpenAI served from its prompt cache at the discounted rate.
+			CacheReadTokens: parsed.Usage.PromptTokensDetails.CachedTokens,
 		},
 	}, nil
 }

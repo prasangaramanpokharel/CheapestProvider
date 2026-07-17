@@ -97,6 +97,8 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			PromptTokens:     int(resp.Usage.InputTokens + resp.Usage.CacheReadInputTokens + resp.Usage.CacheCreationInputTokens),
 			CompletionTokens: int(resp.Usage.OutputTokens),
 			TotalTokens:      int(resp.Usage.InputTokens + resp.Usage.CacheReadInputTokens + resp.Usage.CacheCreationInputTokens + resp.Usage.OutputTokens),
+			// Tokens Anthropic served from its prompt cache at the discounted rate.
+			CacheReadTokens: int(resp.Usage.CacheReadInputTokens),
 		},
 	}, nil
 }

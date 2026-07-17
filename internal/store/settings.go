@@ -117,9 +117,10 @@ func (s *Store) PlatformRevenue(ctx context.Context) (models.RevenueStats, error
 		        COALESCE(sum(estimated_cost), 0),
 		        COALESCE(sum(credits_charged - estimated_cost), 0),
 		        COALESCE(count(*) FILTER (WHERE cache_read_tokens > 0), 0),
-		        COALESCE(sum(cache_read_tokens), 0)
+		        COALESCE(sum(cache_read_tokens), 0),
+		        COALESCE(sum(credits_charged) FILTER (WHERE cache_read_tokens > 0 AND estimated_cost = 0), 0)
 		   FROM usage_logs`).
 		Scan(&r.Requests, &r.TotalCharged, &r.TotalCost, &r.GrossRevenue,
-			&r.CacheHits, &r.CacheReadTokens)
+			&r.CacheHits, &r.CacheReadTokens, &r.CacheSavings)
 	return r, err
 }

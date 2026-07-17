@@ -1,4 +1,4 @@
-import { api } from "@/services/http"
+import { api, cachedGet } from "@/services/http"
 
 export interface AuditEntry {
   id: string
@@ -15,5 +15,6 @@ export const getAuditLog = (token: string, limit?: number, offset?: number) => {
   if (limit) params.set("limit", String(limit))
   if (offset) params.set("offset", String(offset))
   const qs = params.toString()
-  return api<{ data: AuditEntry[] }>(`/admin/audit${qs ? `?${qs}` : ""}`, { token })
+  return cachedGet(`admin:audit:${qs}`, () =>
+    api<{ data: AuditEntry[] }>(`/admin/audit${qs ? `?${qs}` : ""}`, { token }), 15_000)
 }

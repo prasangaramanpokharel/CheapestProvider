@@ -1,4 +1,4 @@
-import { api } from "@/services/http"
+import { api, cachedGet, invalidate } from "@/services/http"
 import type { LogsPage } from "@/services/types"
 
 export interface LogsQuery {
@@ -17,5 +17,11 @@ export const getLogs = (token: string, q: LogsQuery = {}) => {
   if (q.limit) params.set("limit", String(q.limit))
   if (q.offset) params.set("offset", String(q.offset))
   const qs = params.toString()
-  return api<LogsPage>(`/logs${qs ? `?${qs}` : ""}`, { token })
+  // Keyed by the full query so each filter/page combination caches separately;
+  // short TTL — the Refresh button calls refreshLogs() for explicit freshness.
+  return cachedGet(`logs:${qs}`, () =>
+    api<LogsPage>(`/logs${qs ? `?${qs}` : ""}`, { token }), 10_000)
 }
+
+// refreshLogs drops every cached logs query so the next getLogs hits the API.
+export const refreshLogs = () => invalidate("logs")

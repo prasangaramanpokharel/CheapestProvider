@@ -1,4 +1,4 @@
-import { api, cachedGet } from "@/services/http"
+import { api, cachedGet, invalidate } from "@/services/http"
 import type {
   AdminUser,
   AdminUserDetail,
@@ -12,10 +12,11 @@ export const listUsers = (token: string, limit?: number, offset?: number, search
   if (offset) params.set("offset", String(offset))
   if (search) params.set("search", search)
   const qs = params.toString()
-  return api<{ data: AdminUser[] }>(
-    `/admin/users${qs ? `?${qs}` : ""}`,
-    { token },
-  )
+  return cachedGet(`admin:users:${qs}`, () =>
+    api<{ data: AdminUser[] }>(
+      `/admin/users${qs ? `?${qs}` : ""}`,
+      { token },
+    ), 15_000)
 }
 
 export const getUser = (token: string, id: string) =>
@@ -50,38 +51,50 @@ export const getUserTransactions = (
   )
 }
 
-export const updateUser = (token: string, id: string, status: string) =>
-  api<AdminUser>(`/admin/users/${id}`, {
+export const updateUser = async (token: string, id: string, status: string) => {
+  const res = await api<AdminUser>(`/admin/users/${id}`, {
     method: "PATCH",
     token,
     body: JSON.stringify({ status }),
   })
+  invalidate("admin:users")
+  return res
+}
 
-export const assignRole = (token: string, id: string, role: string) =>
-  api<AdminUser>(`/admin/users/${id}/roles`, {
+export const assignRole = async (token: string, id: string, role: string) => {
+  const res = await api<AdminUser>(`/admin/users/${id}/roles`, {
     method: "POST",
     token,
     body: JSON.stringify({ role }),
   })
+  invalidate("admin:users")
+  return res
+}
 
-export const revokeRole = (token: string, id: string, slug: string) =>
-  api<{ status: string }>(`/admin/users/${id}/roles/${slug}`, {
+export const revokeRole = async (token: string, id: string, slug: string) => {
+  const res = await api<{ status: string }>(`/admin/users/${id}/roles/${slug}`, {
     method: "DELETE",
     token,
   })
+  invalidate("admin:users")
+  return res
+}
 
-export const grantCredit = (
+export const grantCredit = async (
   token: string,
   userId: string,
   amount: number,
   type?: string,
   description?: string,
-) =>
-  api<{ status: string }>("/admin/credits", {
+) => {
+  const res = await api<{ status: string }>("/admin/credits", {
     method: "POST",
     token,
     body: JSON.stringify({ user_id: userId, amount, type, description }),
   })
+  invalidate("admin:users")
+  return res
+}
 
 export const getUsage = (token: string) =>
   cachedGet(

@@ -74,14 +74,18 @@ export function WalletPage() {
   if (loading) {
     return (
       <div className="space-y-6">
-        <Card>
-          <CardHeader>
-            <Skeleton className="h-5 w-32" />
-          </CardHeader>
-          <CardContent>
-            <Skeleton className="h-10 w-40" />
-          </CardContent>
-        </Card>
+        <div className="grid gap-4 md:grid-cols-3">
+          {[1, 2, 3].map((i) => (
+            <Card key={i}>
+              <CardHeader className="pb-2">
+                <Skeleton className="h-4 w-28" />
+              </CardHeader>
+              <CardContent>
+                <Skeleton className="h-8 w-32" />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
         <Card>
           <CardHeader>
             <Skeleton className="h-5 w-40" />
@@ -103,29 +107,30 @@ export function WalletPage() {
         </p>
       </div>
 
-      <Card>
-        <CardContent className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-          <div className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
-            <HugeiconsIcon icon={Wallet02Icon} strokeWidth={2} className="size-4" />
-            {t("availableBalance")}
-            <Tooltip>
-              <TooltipTrigger className="cursor-help">
-                <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" />
-              </TooltipTrigger>
-              <TooltipContent>{t("availableBalanceHint")}</TooltipContent>
-            </Tooltip>
-          </div>
-          <div className="font-mono text-4xl font-bold tracking-tight text-primary tabular-nums sm:text-5xl">
-            <span className="text-muted-foreground">$</span>
-            {formatBalance(wallet?.balance)}
-          </div>
-          <p className="text-xs text-muted-foreground">
-            ≈ ${formatUsd(wallet?.balance)} USD
-          </p>
-        </CardContent>
-      </Card>
-
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid gap-4 md:grid-cols-3">
+        <Card className="border-primary/30 bg-primary/5">
+          <CardHeader className="flex flex-row items-center justify-between pb-2">
+            <CardTitle className="flex items-center gap-1.5 text-sm font-medium text-muted-foreground">
+              {t("availableBalance")}
+              <Tooltip>
+                <TooltipTrigger className="cursor-help">
+                  <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5" />
+                </TooltipTrigger>
+                <TooltipContent>{t("availableBalanceHint")}</TooltipContent>
+              </Tooltip>
+            </CardTitle>
+            <HugeiconsIcon icon={Wallet02Icon} strokeWidth={1.5} className="size-4 text-primary" />
+          </CardHeader>
+          <CardContent>
+            <div className="font-mono text-2xl font-bold tracking-tight text-primary tabular-nums">
+              <span className="text-muted-foreground">$</span>
+              {formatBalance(wallet?.balance)}
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              ≈ ${formatUsd(wallet?.balance)} USD
+            </p>
+          </CardContent>
+        </Card>
         <Card>
           <CardHeader className="flex flex-row items-center justify-between pb-2">
             <CardTitle className="text-sm font-medium text-muted-foreground">
@@ -134,7 +139,7 @@ export function WalletPage() {
             <HugeiconsIcon icon={Coins01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+            <div className="font-mono text-2xl font-bold tabular-nums text-primary">
               +${formatBalance(wallet?.lifetime_earned)}
             </div>
           </CardContent>
@@ -210,7 +215,7 @@ export function WalletPage() {
                           "text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap",
                           tx.amount < 0
                             ? "text-destructive"
-                            : "text-emerald-600 dark:text-emerald-400"
+                            : "text-primary"
                         )}
                       >
                         {tx.amount > 0 ? "+" : ""}

@@ -117,7 +117,7 @@ export function PaymentReturnPage() {
 
           {phase === "completed" && (
             <>
-              <span className="flex size-16 items-center justify-center rounded-full bg-green-500/10 text-green-600">
+              <span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
                 <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} className="size-8" />
               </span>
               <h2 className="text-xl font-bold">{t("successTitle")}</h2>

@@ -1,4 +1,4 @@
-import { api } from "@/services/http"
+import { api, cachedGet } from "@/services/http"
 
 export interface ReferralEntry {
   friend: string
@@ -18,4 +18,4 @@ export interface ReferralOverview {
 }
 
 export const getReferralOverview = (token: string) =>
-  api<ReferralOverview>("/referrals", { token })
+  cachedGet("referrals", () => api<ReferralOverview>("/referrals", { token }), 30_000)

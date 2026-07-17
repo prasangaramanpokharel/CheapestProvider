@@ -69,6 +69,12 @@ func main() {
 	if cfg.AnthropicAPIKey != "" {
 		reg.Register(anthropic.New(cfg.AnthropicAPIKey, cfg.AnthropicBaseURL))
 	}
+	// Open-model pool (DeepSeek, Kimi, Qwen, Llama, MiniMax, GLM). All speak the
+	// OpenAI-compatible wire format, so one adapter backs them all. Each is
+	// registered only when its API key is configured.
+	for _, op := range cfg.OpenProviders {
+		reg.Register(openai.NewCompatible(op.Slug, op.APIKey, op.BaseURL, op.CompletionsPath))
+	}
 	log.Printf("ai-gateway: providers registered: %v", reg.List())
 
 	// Payment providers. Nil-safe: payment endpoints report 503 if none set.
@@ -118,6 +124,7 @@ func main() {
 		Addr:              ":" + cfg.Port,
 		Handler:           srv.NewRouter(),
 		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
 	}
 
 	// Graceful shutdown.

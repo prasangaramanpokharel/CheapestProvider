@@ -16,8 +16,9 @@ export const getTransactions = (
   if (limit) params.set("limit", String(limit))
   if (offset) params.set("offset", String(offset))
   const qs = params.toString()
-  return api<{ data: Transaction[]; limit: number; offset: number }>(
-    `/wallet/transactions${qs ? `?${qs}` : ""}`,
-    { token },
-  )
+  return cachedGet(`wallet:txns:${qs}`, () =>
+    api<{ data: Transaction[]; limit: number; offset: number }>(
+      `/wallet/transactions${qs ? `?${qs}` : ""}`,
+      { token },
+    ), 15_000)
 }
