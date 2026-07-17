@@ -3,11 +3,16 @@ import type { Payment } from "@/services/types"
 
 export type PaymentMethod = "oxapay" | "khalti"
 
-export const createPayment = async (token: string, amount: number, method: PaymentMethod = "oxapay") => {
+export const createPayment = async (
+  token: string,
+  amount: number,
+  method: PaymentMethod = "oxapay",
+  packageId?: string,
+) => {
   const res = await api<Payment>("/payments", {
     method: "POST",
     token,
-    body: JSON.stringify({ amount, method }),
+    body: JSON.stringify({ amount, method, package_id: packageId }),
   })
   invalidate("payments")
   return res

@@ -139,7 +139,8 @@
       "usdToNprHint": "1 美元等于多少尼泊尔卢比（例如 152）",
       "rateSaved": "汇率已保存",
       "invalidRate": "请输入大于零的有效汇率"
-    }
+    },
+    "creditPackages": "积分套餐"
   },
   "dashboard": {
     "overview": "概览",
@@ -364,7 +365,9 @@
     "colCredits": "积分",
     "colStatus": "状态",
     "colDate": "日期",
-    "pay": "支付"
+    "pay": "支付",
+    "packagesHint": "选择套餐以获得赠送积分，或在下方输入自定义金额。",
+    "bonusBadge": "+{percent}% 赠送"
   },
   "referral": {
     "loadError": "加载推荐失败",
@@ -484,5 +487,30 @@
     "apiReference": "API 参考",
     "apiReferenceDesc": "各资源的端点文档。",
     "viewDocs": "查看文档 →"
+  },
+  "adminCreditPackages": {
+    "title": "积分套餐",
+    "subtitle": "配置充值套餐和赠送积分。",
+    "addPackage": "添加套餐",
+    "editPackage": "编辑套餐",
+    "packages": "套餐",
+    "noPackages": "暂无套餐",
+    "noPackagesHint": "创建套餐以提供赠送积分。",
+    "colName": "名称",
+    "colPrice": "价格",
+    "colBonus": "赠送",
+    "colCredits": "积分",
+    "colStatus": "状态",
+    "formDesc": "购买此套餐可获得其价格加上赠送的积分。",
+    "namePlaceholder": "例如 Starter",
+    "priceLabel": "价格 (USD)",
+    "bonusLabel": "赠送 (%)",
+    "sortLabel": "排序",
+    "statusActive": "启用",
+    "statusInactive": "停用",
+    "creditsPreview": "买家可获得 {credits} 积分",
+    "saved": "套餐已保存",
+    "deleted": "套餐已删除",
+    "confirmDelete": "删除套餐 \"{name}\"？"
   }
 }

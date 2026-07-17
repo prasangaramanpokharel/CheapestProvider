@@ -139,7 +139,8 @@
       "usdToNprHint": "1 USD कितने NPR के बराबर (जैसे 152)",
       "rateSaved": "विनिमय दर सहेजी गई",
       "invalidRate": "शून्य से बड़ी वैध दर दर्ज करें"
-    }
+    },
+    "creditPackages": "क्रेडिट पैकेज"
   },
   "dashboard": {
     "overview": "अवलोकन",
@@ -364,7 +365,9 @@
     "colCredits": "क्रेडिट",
     "colStatus": "स्थिति",
     "colDate": "तारीख",
-    "pay": "भुगतान करें"
+    "pay": "भुगतान करें",
+    "packagesHint": "बोनस क्रेडिट के लिए पैकेज चुनें, या नीचे कस्टम राशि दर्ज करें।",
+    "bonusBadge": "+{percent}% बोनस"
   },
   "referral": {
     "loadError": "रेफरल लोड करने में विफल",
@@ -484,5 +487,30 @@
     "apiReference": "API संदर्भ",
     "apiReferenceDesc": "प्रति-रिसोर्स एंडपॉइंट दस्तावेज़।",
     "viewDocs": "दस्तावेज़ देखें →"
+  },
+  "adminCreditPackages": {
+    "title": "क्रेडिट पैकेज",
+    "subtitle": "टॉप-अप बंडल और बोनस क्रेडिट कॉन्फ़िगर करें।",
+    "addPackage": "पैकेज जोड़ें",
+    "editPackage": "पैकेज संपादित करें",
+    "packages": "पैकेज",
+    "noPackages": "अभी कोई पैकेज नहीं",
+    "noPackagesHint": "बोनस क्रेडिट देने के लिए पैकेज बनाएं।",
+    "colName": "नाम",
+    "colPrice": "मूल्य",
+    "colBonus": "बोनस",
+    "colCredits": "क्रेडिट",
+    "colStatus": "स्थिति",
+    "formDesc": "इस पैकेज को खरीदने वाले को इसकी कीमत के साथ बोनस क्रेडिट मिलते हैं।",
+    "namePlaceholder": "जैसे Starter",
+    "priceLabel": "मूल्य (USD)",
+    "bonusLabel": "बोनस (%)",
+    "sortLabel": "क्रम",
+    "statusActive": "सक्रिय",
+    "statusInactive": "निष्क्रिय",
+    "creditsPreview": "खरीदार को {credits} क्रेडिट मिलते हैं",
+    "saved": "पैकेज सहेजा गया",
+    "deleted": "पैकेज हटाया गया",
+    "confirmDelete": "पैकेज \"{name}\" हटाएं?"
   }
 }

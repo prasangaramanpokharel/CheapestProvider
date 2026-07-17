@@ -30,8 +30,9 @@ func (h Handlers) frontendURL() string {
 }
 
 type createRequest struct {
-	Amount float64 `json:"amount"`           // USD
-	Method string  `json:"method,omitempty"` // "oxapay" (default) | "khalti"
+	Amount    float64 `json:"amount"`               // USD
+	Method    string  `json:"method,omitempty"`     // "oxapay" (default) | "khalti"
+	PackageID string  `json:"package_id,omitempty"` // optional admin package for bonus credits
 }
 
 // provider resolves the gateway for a method slug, falling back to the default
@@ -70,6 +71,20 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		rate = 1.0
 	}
 
+	// A selected package fixes the paid amount to its price and grants bonus
+	// credits on top (price * (1 + bonus%)). Custom top-ups carry no bonus.
+	// bonusMult stays 1.0 unless a valid active package is chosen.
+	bonusMult := 1.0
+	if req.PackageID != "" {
+		pkg, perr := h.Store.GetCreditPackage(r.Context(), req.PackageID)
+		if perr != nil {
+			core.WriteStoreError(w, perr)
+			return
+		}
+		req.Amount = pkg.Price
+		bonusMult = 1 + pkg.BonusPercent/100
+	}
+
 	// Khalti is priced in NPR; OxaPay (and default) in USD. Credits always
 	// derive from the USD amount so top-up value is provider-independent.
 	currency := "USD"
@@ -85,7 +100,7 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 
 	pm, err := h.Store.CreatePayment(r.Context(), store.CreatePaymentParams{
 		UserID: userID, ProviderSlug: prov.Name(), Amount: invoiceAmount,
-		Currency: currency, CreditsAwarded: req.Amount * rate, ExchangeRate: rate,
+		Currency: currency, CreditsAwarded: req.Amount * rate * bonusMult, ExchangeRate: rate,
 	})
 	if err != nil {
 		core.WriteStoreError(w, err)

@@ -139,7 +139,8 @@
       "usdToNprHint": "Сколько NPR составляет 1 USD (например, 152)",
       "rateSaved": "Курс обмена сохранён",
       "invalidRate": "Введите корректный курс больше нуля"
-    }
+    },
+    "creditPackages": "Кредитные пакеты"
   },
   "dashboard": {
     "overview": "Обзор",
@@ -364,7 +365,9 @@
     "colCredits": "Кредиты",
     "colStatus": "Статус",
     "colDate": "Дата",
-    "pay": "Оплатить"
+    "pay": "Оплатить",
+    "packagesHint": "Выберите пакет для бонусных кредитов или введите свою сумму ниже.",
+    "bonusBadge": "+{percent}% бонус"
   },
   "referral": {
     "loadError": "Не удалось загрузить рефералов",
@@ -484,5 +487,30 @@
     "apiReference": "Справочник API",
     "apiReferenceDesc": "Документация эндпоинтов по ресурсам.",
     "viewDocs": "Смотреть документацию →"
+  },
+  "adminCreditPackages": {
+    "title": "Кредитные пакеты",
+    "subtitle": "Настройте пакеты пополнения и бонусные кредиты.",
+    "addPackage": "Добавить пакет",
+    "editPackage": "Изменить пакет",
+    "packages": "Пакеты",
+    "noPackages": "Пока нет пакетов",
+    "noPackagesHint": "Создайте пакет, чтобы предлагать бонусные кредиты.",
+    "colName": "Название",
+    "colPrice": "Цена",
+    "colBonus": "Бонус",
+    "colCredits": "Кредиты",
+    "colStatus": "Статус",
+    "formDesc": "Покупатели этого пакета получают его цену плюс бонусные кредиты.",
+    "namePlaceholder": "напр. Starter",
+    "priceLabel": "Цена (USD)",
+    "bonusLabel": "Бонус (%)",
+    "sortLabel": "Порядок",
+    "statusActive": "Активен",
+    "statusInactive": "Неактивен",
+    "creditsPreview": "Покупатель получает {credits} кредитов",
+    "saved": "Пакет сохранён",
+    "deleted": "Пакет удалён",
+    "confirmDelete": "Удалить пакет \"{name}\"?"
   }
 }

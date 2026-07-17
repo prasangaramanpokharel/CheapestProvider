@@ -93,6 +93,18 @@ export interface Plan {
   updated_at: string
 }
 
+// CreditPackage is an admin-defined top-up bundle granting bonus credits.
+export interface CreditPackage {
+  id: string
+  name: string
+  price: number
+  bonus_percent: number
+  sort_order: number
+  status: string
+  created_at: string
+  updated_at: string
+}
+
 // PlanEnrollment is the caller's active subscription with its plan joined.
 export interface PlanEnrollment {
   id: string

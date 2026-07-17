@@ -139,7 +139,8 @@
       "usdToNprHint": "1 USD equivale a quantos NPR (ex.: 152)",
       "rateSaved": "Taxa de câmbio salva",
       "invalidRate": "Informe uma taxa válida maior que zero"
-    }
+    },
+    "creditPackages": "Pacotes de Crédito"
   },
   "dashboard": {
     "overview": "Visão geral",
@@ -364,7 +365,9 @@
     "colCredits": "Créditos",
     "colStatus": "Status",
     "colDate": "Data",
-    "pay": "Pagar"
+    "pay": "Pagar",
+    "packagesHint": "Escolha um pacote para créditos bônus ou insira um valor personalizado abaixo.",
+    "bonusBadge": "+{percent}% bônus"
   },
   "referral": {
     "loadError": "Falha ao carregar indicações",
@@ -484,5 +487,30 @@
     "apiReference": "Referência da API",
     "apiReferenceDesc": "Documentação de endpoints por recurso.",
     "viewDocs": "Ver docs →"
+  },
+  "adminCreditPackages": {
+    "title": "Pacotes de Crédito",
+    "subtitle": "Configure pacotes de recarga e créditos bônus.",
+    "addPackage": "Adicionar Pacote",
+    "editPackage": "Editar Pacote",
+    "packages": "Pacotes",
+    "noPackages": "Nenhum pacote ainda",
+    "noPackagesHint": "Crie um pacote para oferecer créditos bônus.",
+    "colName": "Nome",
+    "colPrice": "Preço",
+    "colBonus": "Bônus",
+    "colCredits": "Créditos",
+    "colStatus": "Status",
+    "formDesc": "Compradores deste pacote recebem seu preço mais o bônus em créditos.",
+    "namePlaceholder": "ex. Starter",
+    "priceLabel": "Preço (USD)",
+    "bonusLabel": "Bônus (%)",
+    "sortLabel": "Ordem",
+    "statusActive": "Ativo",
+    "statusInactive": "Inativo",
+    "creditsPreview": "Comprador recebe {credits} créditos",
+    "saved": "Pacote salvo",
+    "deleted": "Pacote excluído",
+    "confirmDelete": "Excluir pacote \"{name}\"?"
   }
 }

@@ -65,6 +65,13 @@ type Datastore interface {
 	GetActiveEnrollment(ctx context.Context, userID string) (models.PlanEnrollment, error)
 	WindowSpendUSD(ctx context.Context, userID string, window time.Duration) (float64, error)
 
+	// Credit packages: admin-defined top-up bundles with bonus credits
+	ListCreditPackages(ctx context.Context, activeOnly bool) ([]models.CreditPackage, error)
+	GetCreditPackage(ctx context.Context, id string) (models.CreditPackage, error)
+	CreateCreditPackage(ctx context.Context, p store.CreditPackageParams) (models.CreditPackage, error)
+	UpdateCreditPackage(ctx context.Context, id string, p store.CreditPackageParams) (models.CreditPackage, error)
+	DeleteCreditPackage(ctx context.Context, id string) error
+
 	// RBAC
 	HasRole(ctx context.Context, userID, slug string) (bool, error)
 	UserRoles(ctx context.Context, userID string) ([]string, error)

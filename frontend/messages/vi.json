@@ -139,7 +139,8 @@
       "usdToNprHint": "1 USD bằng bao nhiêu NPR (ví dụ 152)",
       "rateSaved": "Đã lưu tỷ giá hối đoái",
       "invalidRate": "Nhập tỷ giá hợp lệ lớn hơn không"
-    }
+    },
+    "creditPackages": "Gói Tín Dụng"
   },
   "dashboard": {
     "overview": "Tổng quan",
@@ -364,7 +365,9 @@
     "colCredits": "Tín dụng",
     "colStatus": "Trạng thái",
     "colDate": "Ngày",
-    "pay": "Thanh toán"
+    "pay": "Thanh toán",
+    "packagesHint": "Chọn gói để nhận tín dụng thưởng, hoặc nhập số tiền tùy chỉnh bên dưới.",
+    "bonusBadge": "+{percent}% thưởng"
   },
   "referral": {
     "loadError": "Không tải được danh sách giới thiệu",
@@ -484,5 +487,30 @@
     "apiReference": "Tham chiếu API",
     "apiReferenceDesc": "Tài liệu endpoint theo từng tài nguyên.",
     "viewDocs": "Xem tài liệu →"
+  },
+  "adminCreditPackages": {
+    "title": "Gói Tín Dụng",
+    "subtitle": "Cấu hình gói nạp và tín dụng thưởng.",
+    "addPackage": "Thêm Gói",
+    "editPackage": "Sửa Gói",
+    "packages": "Gói",
+    "noPackages": "Chưa có gói nào",
+    "noPackagesHint": "Tạo gói để cung cấp tín dụng thưởng.",
+    "colName": "Tên",
+    "colPrice": "Giá",
+    "colBonus": "Thưởng",
+    "colCredits": "Tín dụng",
+    "colStatus": "Trạng thái",
+    "formDesc": "Người mua gói này nhận được giá của gói cộng với tín dụng thưởng.",
+    "namePlaceholder": "vd. Starter",
+    "priceLabel": "Giá (USD)",
+    "bonusLabel": "Thưởng (%)",
+    "sortLabel": "Thứ tự",
+    "statusActive": "Hoạt động",
+    "statusInactive": "Không hoạt động",
+    "creditsPreview": "Người mua nhận {credits} tín dụng",
+    "saved": "Đã lưu gói",
+    "deleted": "Đã xóa gói",
+    "confirmDelete": "Xóa gói \"{name}\"?"
   }
 }

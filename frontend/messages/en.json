@@ -139,7 +139,8 @@
       "usdToNprHint": "1 USD equals how many NPR (e.g. 152)",
       "rateSaved": "Exchange rate saved",
       "invalidRate": "Enter a valid rate greater than zero"
-    }
+    },
+    "creditPackages": "Credit Packages"
   },
   "dashboard": {
     "overview": "Overview",
@@ -364,7 +365,9 @@
     "colCredits": "Credits",
     "colStatus": "Status",
     "colDate": "Date",
-    "pay": "Pay"
+    "pay": "Pay",
+    "packagesHint": "Choose a package for bonus credits, or enter a custom amount below.",
+    "bonusBadge": "+{percent}% bonus"
   },
   "referral": {
     "loadError": "Failed to load referrals",
@@ -484,5 +487,30 @@
     "apiReference": "API reference",
     "apiReferenceDesc": "Per-resource endpoint docs.",
     "viewDocs": "View docs →"
+  },
+  "adminCreditPackages": {
+    "title": "Credit Packages",
+    "subtitle": "Configure top-up bundles and bonus credits.",
+    "addPackage": "Add Package",
+    "editPackage": "Edit Package",
+    "packages": "Packages",
+    "noPackages": "No packages yet",
+    "noPackagesHint": "Create a package to offer bonus credits.",
+    "colName": "Name",
+    "colPrice": "Price",
+    "colBonus": "Bonus",
+    "colCredits": "Credits",
+    "colStatus": "Status",
+    "formDesc": "Buyers of this package receive its price plus the bonus in credits.",
+    "namePlaceholder": "e.g. Starter",
+    "priceLabel": "Price (USD)",
+    "bonusLabel": "Bonus (%)",
+    "sortLabel": "Sort order",
+    "statusActive": "Active",
+    "statusInactive": "Inactive",
+    "creditsPreview": "Buyer receives {credits} credits",
+    "saved": "Package saved",
+    "deleted": "Package deleted",
+    "confirmDelete": "Delete package \"{name}\"?"
   }
 }

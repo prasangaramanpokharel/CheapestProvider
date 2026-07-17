@@ -51,6 +51,7 @@ const adminItems = [
   { title: "models", url: "/admin/models", icon: CpuIcon },
   { title: "providers", url: "/admin/providers", icon: ShieldIcon },
   { title: "payments", url: "/admin/payments", icon: CreditCardIcon },
+  { title: "creditPackages", url: "/admin/credit-packages", icon: CreditCardIcon },
   { title: "revenue", url: "/admin/revenue", icon: ChartBarLineIcon },
   { title: "audit", url: "/admin/audit", icon: DocumentValidationIcon },
   { title: "settings", url: "/admin/settings", icon: SlidersVerticalIcon },

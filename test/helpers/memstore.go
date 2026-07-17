@@ -56,6 +56,7 @@ type MemStore struct {
 	refReward  float64             // referral_reward_credits
 
 	plans       map[string]models.Plan           // id -> plan
+	creditPkgs  map[string]models.CreditPackage  // id -> credit package
 	enrollments map[string]models.PlanEnrollment // id -> enrollment
 
 	// Fault injection.
@@ -90,6 +91,7 @@ func NewMemStore() *MemStore {
 		codeToUser:  map[string]string{},
 		referrals:   map[string]referral{},
 		plans:       map[string]models.Plan{},
+		creditPkgs:  map[string]models.CreditPackage{},
 		enrollments: map[string]models.PlanEnrollment{},
 		margin:      1.0,
 		rate:        1.0,
@@ -1520,6 +1522,87 @@ func (m *MemStore) DeletePlan(ctx context.Context, id string) error {
 		return store.ErrNotFound
 	}
 	delete(m.plans, id)
+	return nil
+}
+
+func (m *MemStore) ListCreditPackages(ctx context.Context, activeOnly bool) ([]models.CreditPackage, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]models.CreditPackage, 0, len(m.creditPkgs))
+	for _, p := range m.creditPkgs {
+		if activeOnly && p.Status != "active" {
+			continue
+		}
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+func (m *MemStore) GetCreditPackage(ctx context.Context, id string) (models.CreditPackage, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.CreditPackage{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p, ok := m.creditPkgs[id]
+	if !ok || p.Status != "active" {
+		return models.CreditPackage{}, store.ErrNotFound
+	}
+	return p, nil
+}
+
+func (m *MemStore) CreateCreditPackage(ctx context.Context, p store.CreditPackageParams) (models.CreditPackage, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.CreditPackage{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	status := p.Status
+	if status == "" {
+		status = "active"
+	}
+	now := time.Now()
+	pkg := models.CreditPackage{
+		ID: m.id("credit_package"), Name: p.Name, Price: p.Price,
+		BonusPercent: p.BonusPercent, SortOrder: p.SortOrder,
+		Status: status, CreatedAt: now, UpdatedAt: now,
+	}
+	m.creditPkgs[pkg.ID] = pkg
+	return pkg, nil
+}
+
+func (m *MemStore) UpdateCreditPackage(ctx context.Context, id string, p store.CreditPackageParams) (models.CreditPackage, error) {
+	if err := m.guard(ctx); err != nil {
+		return models.CreditPackage{}, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pkg, ok := m.creditPkgs[id]
+	if !ok {
+		return models.CreditPackage{}, store.ErrNotFound
+	}
+	pkg.Name, pkg.Price, pkg.BonusPercent, pkg.SortOrder = p.Name, p.Price, p.BonusPercent, p.SortOrder
+	if p.Status != "" {
+		pkg.Status = p.Status
+	}
+	pkg.UpdatedAt = time.Now()
+	m.creditPkgs[id] = pkg
+	return pkg, nil
+}
+
+func (m *MemStore) DeleteCreditPackage(ctx context.Context, id string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, ok := m.creditPkgs[id]; !ok {
+		return store.ErrNotFound
+	}
+	delete(m.creditPkgs, id)
 	return nil
 }
 

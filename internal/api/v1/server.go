@@ -11,6 +11,7 @@ import (
 	apikeysapi "github.com/prasanga/ai-gateway/internal/api/v1/apikeys"
 	authapi "github.com/prasanga/ai-gateway/internal/api/v1/auth"
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
+	creditpackagesapi "github.com/prasanga/ai-gateway/internal/api/v1/creditpackages"
 	dashboardapi "github.com/prasanga/ai-gateway/internal/api/v1/dashboard"
 	healthapi "github.com/prasanga/ai-gateway/internal/api/v1/health"
 	logsapi "github.com/prasanga/ai-gateway/internal/api/v1/logs"
@@ -142,6 +143,14 @@ func (s *Server) NewRouter() http.Handler {
 	admin("POST /api/v1/admin/plans", pl.AdminCreate)
 	admin("PATCH /api/v1/admin/plans/{id}", pl.AdminUpdate)
 	admin("DELETE /api/v1/admin/plans/{id}", pl.AdminDelete)
+
+	// Credit packages (JWT catalog; admin CRUD gated by role)
+	cp := creditpackagesapi.New(d)
+	authed("GET /api/v1/credit-packages", cp.List)
+	admin("GET /api/v1/admin/credit-packages", cp.AdminList)
+	admin("POST /api/v1/admin/credit-packages", cp.AdminCreate)
+	admin("PATCH /api/v1/admin/credit-packages/{id}", cp.AdminUpdate)
+	admin("DELETE /api/v1/admin/credit-packages/{id}", cp.AdminDelete)
 
 	// Payments (JWT; webhook is public + HMAC-verified)
 	ph := paymentsapi.New(d)

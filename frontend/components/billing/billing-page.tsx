@@ -36,13 +36,17 @@ import {
   ExternalLinkIcon,
 } from "@hugeicons/core-free-icons"
 import type { Payment } from "@/services/types"
+import type { CreditPackage } from "@/services/types"
 import { createPayment, listPayments, type PaymentMethod } from "@/services/payments/payments"
+import { listCreditPackages } from "@/services/credit-packages/credit-packages"
 import { ApiError } from "@/services/http"
 
 export function BillingPage() {
   const t = useTranslations("billing")
   const tc = useTranslations("common")
   const [payments, setPayments] = useState<Payment[]>([])
+  const [packages, setPackages] = useState<CreditPackage[]>([])
+  const [selectedPackage, setSelectedPackage] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
   const [amount, setAmount] = useState("")
   const [method, setMethod] = useState<PaymentMethod>("oxapay")
@@ -64,6 +68,9 @@ export function BillingPage() {
       .then((res) => setPayments(res.data))
       .catch(() => {})
       .finally(() => setLoading(false))
+    listCreditPackages(token)
+      .then((res) => setPackages(res.data))
+      .catch(() => {})
   }, [token])
 
   async function handleCreate() {
@@ -71,7 +78,7 @@ export function BillingPage() {
     if (!token || !Number.isFinite(value) || value < 1) return
     setCreating(true)
     try {
-      const payment = await createPayment(token, value, method)
+      const payment = await createPayment(token, value, method, selectedPackage ?? undefined)
       if (payment.payment_url) {
         toast.success(t("redirectingToast"))
         window.location.href = payment.payment_url
@@ -83,6 +90,7 @@ export function BillingPage() {
       setPayments(res.data)
       setOpen(false)
       setAmount("")
+      setSelectedPackage(null)
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -146,14 +154,38 @@ export function BillingPage() {
                 </Label>
               </RadioGroup>
               <label htmlFor="amount-input" className="text-sm font-medium block">{t("amountUsd")}</label>
+              {packages.length > 0 && (
+                <div className="space-y-2">
+                  <p className="text-xs text-muted-foreground">{t("packagesHint")}</p>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                    {packages.map((pkg) => {
+                      const active = selectedPackage === pkg.id
+                      return (
+                        <button
+                          key={pkg.id}
+                          type="button"
+                          onClick={() => { setSelectedPackage(pkg.id); setAmount(String(pkg.price)) }}
+                          className={`flex flex-col items-start gap-0.5 rounded-md border p-3 text-left transition-colors ${active ? "border-primary bg-primary/5" : "hover:border-primary/50"}`}
+                        >
+                          <span className="text-sm font-semibold">{formatMoney(pkg.price, "USD")}</span>
+                          <span className="text-xs text-muted-foreground">{pkg.name}</span>
+                          {pkg.bonus_percent > 0 && (
+                            <Badge variant="secondary" className="mt-1">{t("bonusBadge", { percent: pkg.bonus_percent })}</Badge>
+                          )}
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="flex flex-wrap gap-2">
                 {presets.map((v) => (
                   <Button
                     key={v}
                     type="button"
                     size="sm"
-                    variant={amount === String(v) ? "default" : "outline"}
-                    onClick={() => setAmount(String(v))}
+                    variant={!selectedPackage && amount === String(v) ? "default" : "outline"}
+                    onClick={() => { setSelectedPackage(null); setAmount(String(v)) }}
                   >
                     ${v}
                   </Button>
@@ -166,7 +198,7 @@ export function BillingPage() {
                 step="1"
                 placeholder="10"
                 value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                onChange={(e) => { setSelectedPackage(null); setAmount(e.target.value) }}
               />
               <p className="text-xs text-muted-foreground">
                 {t("redirectNote")}
@@ -184,7 +216,7 @@ export function BillingPage() {
               )}
             </div>
             <DialogFooter>
-              <Button variant="outline" onClick={() => { setOpen(false); setPaymentUrl("") }}>{tc("cancel")}</Button>
+              <Button variant="outline" onClick={() => { setOpen(false); setPaymentUrl(""); setSelectedPackage(null) }}>{tc("cancel")}</Button>
               <Button onClick={handleCreate} disabled={creating || !amount}>
                 {creating ? t("redirecting") : t("continueToPayment")}
               </Button>
