@@ -15,18 +15,24 @@ async function mutate<T>(call: Promise<T>): Promise<T> {
   return res
 }
 
-export const createKey = (token: string, name?: string, type?: string) =>
+export const createKey = (token: string, name?: string, type?: string, spendLimit?: number, expiresAt?: string) =>
   mutate(api<ApiKey>("/api-keys", {
     method: "POST",
     token,
-    body: JSON.stringify({ name, type }),
+    body: JSON.stringify({ name, type, spend_limit: spendLimit ?? null, expires_at: expiresAt ?? null }),
   }))
 
-export const updateKey = (token: string, id: string, name: string) =>
+// updateKey applies a partial change. Pass spendLimit as null to clear the cap;
+// omit a field to leave it unchanged.
+export const updateKey = (
+  token: string,
+  id: string,
+  changes: { name?: string; spend_limit?: number | null },
+) =>
   mutate(api<ApiKey>(`/api-keys/${id}`, {
     method: "PATCH",
     token,
-    body: JSON.stringify({ name }),
+    body: JSON.stringify(changes),
   }))
 
 export const deleteKey = (token: string, id: string) =>

@@ -20,7 +20,7 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		Type:       "message",
 		Role:       "assistant",
 		Model:      resp.Model,
-		Content:    []contentBlock{{Type: "text", Text: resp.Content}},
+		Content:    anthropicContent(resp),
 		StopReason: stopReason(resp.FinishReason),
 		Usage:      usageBlock{InputTokens: resp.Usage.PromptTokens, OutputTokens: resp.Usage.CompletionTokens},
 	})
@@ -55,6 +55,8 @@ func (h Handlers) processNative(w http.ResponseWriter, r *http.Request) (provide
 		Messages:    toProviderMessages(req.Messages),
 		MaxTokens:   req.MaxTokens,
 		Temperature: req.Temperature,
+		Tools:       toProviderTools(req.Tools),
+		ToolChoice:  toolChoiceString(req.ToolChoice),
 	}, metaFrom(r))
 	if cerr != nil {
 		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)

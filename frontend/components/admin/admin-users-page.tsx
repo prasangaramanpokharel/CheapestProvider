@@ -33,20 +33,23 @@ import { listUsers } from "@/services/admin/users"
 
 export function AdminUsersPage() {
   const [users, setUsers] = useState<AdminUser[]>([])
+  const [total, setTotal] = useState(0)
+  const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
   const [search, setSearch] = useState("")
 
+  const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
   React.useEffect(() => {
     if (!token) { setLoading(false); return }
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setLoading(true)
-    listUsers(token, 100, 0, search || undefined)
-      .then((res) => setUsers(res.data))
+    listUsers(token, PAGE_SIZE, offset, search || undefined)
+      .then((res) => { setUsers(res.data); setTotal(res.total ?? 0) })
       .catch(() => {})
       .finally(() => setLoading(false))
-  }, [token, search])
+  }, [token, search, offset])
 
   return (
     <div className="space-y-6">
@@ -60,7 +63,7 @@ export function AdminUsersPage() {
           <Input
             placeholder="Search users..."
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => { setSearch(e.target.value); setOffset(0) }}
             className="pl-8"
           />
         </div>
@@ -137,6 +140,32 @@ export function AdminUsersPage() {
           )}
         </CardContent>
       </Card>
+
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset === 0}
+              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset + PAGE_SIZE >= total}
+              onClick={() => setOffset(offset + PAGE_SIZE)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

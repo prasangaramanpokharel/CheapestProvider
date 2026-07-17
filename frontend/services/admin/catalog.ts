@@ -1,7 +1,13 @@
 import { api, cachedGet, invalidate } from "@/services/http"
 
-export const listProviders = (token: string) =>
-  cachedGet("admin:providers", () => api<{ data: unknown[] }>("/admin/providers", { token }), 15_000)
+export const listProviders = (token: string, limit?: number, offset?: number) => {
+  const params = new URLSearchParams()
+  if (limit) params.set("limit", String(limit))
+  if (offset) params.set("offset", String(offset))
+  const qs = params.toString()
+  return cachedGet(`admin:providers:${qs}`, () =>
+    api<{ data: unknown[]; total: number }>(`/admin/providers${qs ? `?${qs}` : ""}`, { token }), 15_000)
+}
 
 export const updateProvider = async (
   token: string,
@@ -27,8 +33,14 @@ export const syncProviders = async (token: string) => {
   return res
 }
 
-export const listModels = (token: string) =>
-  cachedGet("admin:models", () => api<{ data: unknown[] }>("/admin/models", { token }), 15_000)
+export const listModels = (token: string, limit?: number, offset?: number) => {
+  const params = new URLSearchParams()
+  if (limit) params.set("limit", String(limit))
+  if (offset) params.set("offset", String(offset))
+  const qs = params.toString()
+  return cachedGet(`admin:models:${qs}`, () =>
+    api<{ data: unknown[]; total: number }>(`/admin/models${qs ? `?${qs}` : ""}`, { token }), 15_000)
+}
 
 export const updateModel = async (
   token: string,

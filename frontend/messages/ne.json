@@ -181,7 +181,9 @@
     "window": {
       "5h": "५-घण्टे अवधि",
       "7d": "७-दिने अवधि"
-    }
+    },
+    "noUsage": "अहिलेसम्म कुनै प्रयोग छैन",
+    "noUsageHint": "तपाईंले API अनुरोधहरू गर्न सुरु गरेपछि, तपाईंको प्रयोग यहाँ देखिनेछ।"
   },
   "plans": {
     "title": "योजनाहरू",
@@ -194,7 +196,16 @@
     "enroll": "योजना छान्नुहोस्",
     "enrolling": "भर्ना गर्दै...",
     "enrolled": "{plan} योजनामा भर्ना भयो",
-    "enrollError": "यो योजनामा भर्ना गर्न सकिएन"
+    "enrollError": "यो योजनामा भर्ना गर्न सकिएन",
+    "features": {
+      "autoRouting": "स्वतः मोडेल रुटिङ (खुला पूल)",
+      "agentic": "एजेन्टिक Claude Code र Codex, टुल्ससहित",
+      "failover": "स्वतः मोडेल फेलओभर",
+      "caps": "${limit5h} / ५घ · ${limit7d} / ७दिन खर्च सीमा",
+      "premiumModels": "स्वतः मार्फत प्रिमियम मोडेल (Claude / GPT)",
+      "namedModel": "नामद्वारा निश्चित मोडेल छान्नुहोस्",
+      "priority": "प्राथमिकता रुटिङ र उच्च सीमा"
+    }
   },
   "profile": {
     "title": "प्रोफाइल",
@@ -272,6 +283,14 @@
     "colType": "प्रकार",
     "colCreated": "सिर्जना",
     "colActions": "कार्यहरू",
+    "colSpend": "खर्च",
+    "spendLimit": "खर्च सीमा (USD)",
+    "spendLimitHint": "वैकल्पिक। कुनै सीमा नराख्न खाली छोड्नुहोस्। कुल खर्च यो रकममा पुगेपछि कुञ्जीले काम गर्न बन्द गर्छ।",
+    "spendLimitPlaceholder": "कुनै सीमा छैन",
+    "unlimited": "असीमित",
+    "editLimit": "खर्च सीमा सम्पादन गर्नुहोस्",
+    "spendLimitSaved": "खर्च सीमा अद्यावधिक गरियो",
+    "spendLimitInvalid": "मान्य रकम प्रविष्ट गर्नुहोस्",
     "unnamed": "नामविहीन",
     "disableKey": "कुञ्जी असक्षम गर्नुहोस्",
     "rotateKey": "कुञ्जी घुमाउनुहोस्",
@@ -290,7 +309,11 @@
     "rotateConfirm": "घुमाउनुहोस्",
     "deleteConfirmTitle": "यो कुञ्जी मेट्ने?",
     "deleteConfirmDesc": "यसले कुञ्जीलाई स्थायी रूपमा मेट्छ। यसलाई प्रयोग गर्ने कुनै पनि एप्लिकेसन काम गर्न बन्द हुन्छ। यो पूर्ववत गर्न सकिँदैन।",
-    "deleteConfirm": "मेट्नुहोस्"
+    "deleteConfirm": "मेट्नुहोस्",
+    "expiresAt": "म्याद सकिने मिति",
+    "expiresAtHint": "वैकल्पिक। यो मितिपछि की काम गर्न बन्द हुन्छ। कहिल्यै म्याद नसकिने बनाउन खाली छोड्नुहोस्।",
+    "colExpires": "म्याद",
+    "noExpiry": "कहिल्यै होइन"
   },
   "wallet": {
     "title": "वालेट",
@@ -363,7 +386,9 @@
     "colFriend": "साथी",
     "colCredit": "क्रेडिट",
     "noReferrals": "अहिलेसम्म कुनै रेफरल छैन — सुरु गर्न आफ्नो लिङ्क साझा गर्नुहोस्।",
-    "pending": "बाँकी"
+    "pending": "बाँकी",
+    "heroTitle": "साथीहरूलाई निम्तो दिनुहोस्",
+    "heroSubtitle": "सामेल भई टप-अप गर्ने प्रत्येक साथीका लागि ${reward} क्रेडिट कमाउनुहोस्।"
   },
   "paymentReturn": {
     "waitingTitle": "पुष्टिको प्रतीक्षामा",
@@ -419,5 +444,45 @@
   "language": {
     "label": "भाषा",
     "select": "भाषा छान्नुहोस्"
+  },
+  "docs": {
+    "title": "दस्तावेजीकरण",
+    "subtitle": "Claude Code, Codex, Cursor, Cline, वा कुनै पनि Anthropic/OpenAI-कम्प्याटिबल उपकरण जडान गर्नुहोस्।",
+    "baseUrlTitle": "API बेस URL",
+    "baseUrlDesc": "Dashboard/API कलहरूले संस्करणयुक्त बेस प्रयोग गर्छन्; क्लाइन्ट उपकरणहरूले रुट होस्ट (तल) प्रयोग गर्छन्।",
+    "restApi": "REST API",
+    "clientTools": "क्लाइन्ट उपकरणहरू (रुट होस्ट)",
+    "autoTitle": "स्वचालित मोडेल राउटिङ",
+    "autoDesc": "मोडेल छान्न चाहनुहुन्न? \"model\": \"auto\" पठाउनुहोस् र गेटवेले तपाईंका लागि छनोट गर्छ — अरू कुनै परिवर्तन आवश्यक छैन।",
+    "autoFree": "निःशुल्क तह",
+    "autoFreeBody": "सबैभन्दा सस्तो उपलब्ध ओपन-वेट मोडेल (DeepSeek, GLM, Kimi, Qwen, MiniMax, Llama, CometAPI) तर्फ राउट गर्छ।",
+    "autoPaid": "सशुल्क तह",
+    "autoPaidBody": "जब प्रिमियम मोडेलहरू (GPT, Claude) सबैभन्दा सस्तो उपयुक्त हुन्छन् तब तिनीहरूतर्फ पनि राउट गर्न सक्छ।",
+    "autoConfigured": "गेटवेले केवल त्यस्तो प्रदायक छान्छ जसको की कन्फिगर गरिएको छ। बिलिङ र प्रयोग छनोट गरिएको ठोस मोडेलविरुद्ध रेकर्ड गरिन्छ।",
+    "autoNoProvider": "यदि कुनै योग्य प्रदायक कन्फिगर गरिएको छैन भने, कलले 503 no_auto_model फर्काउँछ।",
+    "testWithCurl": "curl सँग परीक्षण गर्नुहोस्",
+    "autoSameNote": "Claude Code र Codex का लागि उस्तै काम गर्छ — तपाईंको क्लाइन्ट कन्फिगमा मोडेललाई auto सेट गर्नुहोस्।",
+    "step1Title": "एउटा API की सिर्जना गर्नुहोस्",
+    "step1Body": "API Keys → Create मा जानुहोस्। sk-gw-… सिक्रेट कपी गर्नुहोस् (एक पटक मात्र देखाइन्छ)।",
+    "step2Title": "क्रेडिट थप्नुहोस्",
+    "step2Body": "Billing अन्तर्गत आफ्नो वालेट टप-अप गर्नुहोस् ताकि अनुरोधहरू चार्ज गर्न सकियोस्।",
+    "step3Title": "तपाईंको क्लाइन्ट औंल्याउनुहोस्",
+    "step3Body": "तल बेस URL + की सेट गर्नुहोस्। अरू कुनै कन्फिग आवश्यक छैन।",
+    "clientSetup": "क्लाइन्ट सेटअप",
+    "clientSetupDesc": "प्रत्येक क्लाइन्ट केवल बेस URL + API की परिवर्तनसँग काम गर्छ।",
+    "claudeCardTitle": "Claude Code / Cline / Anthropic SDK",
+    "claudeCardDesc": "Anthropic क्लाइन्टहरूले <url></url> कल गर्छन्। यसलाई ~/.claude/settings.json मा थप्नुहोस् (तपाईंको sk-gw-… की प्रयोग गर्नुहोस्)।",
+    "claudeAuthNote": "स्ट्रिमिङ समर्थन गर्छ। x-api-key वा Authorization: Bearer मार्फत Auth।",
+    "codexCardTitle": "Codex CLI (official @openai/codex)",
+    "codexCardDesc": "npm i -g @openai/codex सँग इन्स्टल गर्नुहोस्, त्यसपछि Codex लाई गेटवेतर्फ औंल्याउनुहोस्। यसले Responses API (<url></url>) बोल्छ।",
+    "codexStep1": "1. तपाईंको की ~/.codex/auth.json मा थप्नुहोस्",
+    "codexStep2": "2. ~/.codex/config.toml मा प्रदायक कन्फिगर गर्नुहोस्",
+    "codexRunNote": "codex चलाउनुहोस् र यो गेटवे मार्फत राउट हुन्छ। मोडेललाई कुनै पनि क्याटलग id (जस्तै gpt-5.5, gpt-5.5-mini) मा सेट गर्नुहोस्। GET /v1/models ले क्याटलग सूचीबद्ध गर्छ।",
+    "cursorCardTitle": "Cursor / OpenAI SDK",
+    "cursorCardDesc": "OpenAI क्लाइन्टहरूले <url></url> कल गर्छन्। यी env vars सेट गर्नुहोस् (बेस URL मा /v1 सफिक्समा ध्यान दिनुहोस्)।",
+    "cursorStreamNote": "स्ट्रिमिङ समर्थन गर्छ (data: [DONE])। GET /v1/models ले क्याटलग सूचीबद्ध गर्छ।",
+    "apiReference": "API सन्दर्भ",
+    "apiReferenceDesc": "प्रति-रिसोर्स एन्डपोइन्ट दस्तावेज।",
+    "viewDocs": "दस्तावेज हेर्नुहोस् →"
   }
 }

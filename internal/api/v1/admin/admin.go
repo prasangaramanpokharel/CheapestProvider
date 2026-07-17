@@ -31,12 +31,14 @@ func (h Handlers) audit(r *http.Request, action, targetType, targetID string, me
 
 func (h Handlers) ListUsers(w http.ResponseWriter, r *http.Request) {
 	limit, offset := core.Pagination(r, 50)
-	users, err := h.Store.ListUsers(r.Context(), limit, offset, r.URL.Query().Get("search"))
+	search := r.URL.Query().Get("search")
+	users, err := h.Store.ListUsers(r.Context(), limit, offset, search)
 	if err != nil {
 		core.WriteStoreError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": users, "limit": limit, "offset": offset})
+	total, _ := h.Store.CountUsers(r.Context(), search)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": users, "total": total, "limit": limit, "offset": offset})
 }
 
 func (h Handlers) GetUser(w http.ResponseWriter, r *http.Request) {
@@ -188,12 +190,14 @@ func (h Handlers) Credit(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handlers) ListProviders(w http.ResponseWriter, r *http.Request) {
-	p, err := h.Store.ListProviders(r.Context())
+	limit, offset := core.Pagination(r, 50)
+	p, err := h.Store.ListProviders(r.Context(), limit, offset)
 	if err != nil {
 		core.WriteStoreError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": p})
+	total, _ := h.Store.CountProviders(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": p, "total": total, "limit": limit, "offset": offset})
 }
 
 func (h Handlers) UpdateProvider(w http.ResponseWriter, r *http.Request) {
@@ -217,12 +221,14 @@ func (h Handlers) SyncProviders(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handlers) ListModels(w http.ResponseWriter, r *http.Request) {
-	m, err := h.Store.ListModels(r.Context())
+	limit, offset := core.Pagination(r, 50)
+	m, err := h.Store.ListModels(r.Context(), limit, offset)
 	if err != nil {
 		core.WriteStoreError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": m})
+	total, _ := h.Store.CountModels(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": m, "total": total, "limit": limit, "offset": offset})
 }
 
 func (h Handlers) UpdateModel(w http.ResponseWriter, r *http.Request) {

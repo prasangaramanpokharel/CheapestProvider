@@ -31,6 +31,7 @@ import {
 } from "@hugeicons/core-free-icons"
 
 import { CodeBlock } from "@/components/docs/code-block"
+import { useTranslations } from "next-intl"
 
 // The API client env var already includes /api/v1. Client tools (Claude Code,
 // Codex) need the ROOT host, so derive both.
@@ -63,19 +64,25 @@ const sections: DocSection[] = [
 ]
 
 export function DocsPage() {
+  const t = useTranslations("docs")
   const claudeSettings = `{
   "env": {
     "ANTHROPIC_API_KEY": "sk-gw-your-gateway-key",
     "ANTHROPIC_BASE_URL": "${ROOT}",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
-  }
+  },
+  "permissions": {
+    "allow": [],
+    "deny": []
+  },
+  "apiKeyHelper": "echo 'sk-gw-your-gateway-key'"
 }`
 
   const claudeCurl = `curl -X POST ${ROOT}/v1/messages \\
   -H "x-api-key: sk-gw-your-gateway-key" \\
   -H "anthropic-version: 2023-06-01" \\
   -H "content-type: application/json" \\
-  -d '{"model":"claude-3-5-sonnet","max_tokens":64,
+  -d '{"model":"auto","max_tokens":64,
        "messages":[{"role":"user","content":"Hello"}]}'`
 
   // Official @openai/codex CLI. It speaks the Responses API, so the provider
@@ -84,14 +91,14 @@ export function DocsPage() {
   "OPENAI_API_KEY": "sk-gw-your-gateway-key"
 }`
 
-  const codexConfig = `model_provider = "cheapestmodel"
-model = "gpt-5.5"
+  const codexConfig = `model_provider = "aigateway"
+model = "auto"
 model_reasoning_effort = "xhigh"
 disable_response_storage = true
 preferred_auth_method = "apikey"
 
-[model_providers.cheapestmodel]
-name = "cheapestmodel"
+[model_providers.aigateway]
+name = "aigateway"
 base_url = "${ROOT}/v1"
 wire_api = "responses"`
 
@@ -101,21 +108,31 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
   const codexCurl = `curl -X POST ${ROOT}/v1/chat/completions \\
   -H "Authorization: Bearer sk-gw-your-gateway-key" \\
   -H "content-type: application/json" \\
-  -d '{"model":"gpt-5.5-mini",
+  -d '{"model":"auto",
        "messages":[{"role":"user","content":"Hello"}]}'`
 
+  // model:"auto" lets the gateway pick the model. Free tier → cheapest open
+  // model; paid tier may also include premium models.
+  const autoCurl = `curl -X POST ${ROOT}/v1/messages \\
+  -H "x-api-key: sk-gw-your-gateway-key" \\
+  -H "anthropic-version: 2023-06-01" \\
+  -H "content-type: application/json" \\
+  -d '{"model":"auto","max_tokens":64,
+       "messages":[{"role":"user","content":"Hello"}]}'`
+
+
   const steps = [
-    { n: "01", title: "Create an API key", body: "Go to API Keys → Create. Copy the sk-gw-… secret (shown once)." },
-    { n: "02", title: "Add credits", body: "Top up your wallet under Billing so requests can be charged." },
-    { n: "03", title: "Point your client", body: "Set the base URL + key below. No other config needed." },
+    { n: "01", title: t("step1Title"), body: t("step1Body") },
+    { n: "02", title: t("step2Title"), body: t("step2Body") },
+    { n: "03", title: t("step3Title"), body: t("step3Body") },
   ]
 
   return (
     <div className="space-y-8">
       <div>
-        <h2 className="text-2xl font-bold tracking-tight">Documentation</h2>
+        <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
         <p className="text-muted-foreground text-sm">
-          Connect Claude Code, Codex, Cursor, Cline, or any Anthropic/OpenAI-compatible tool.
+          {t("subtitle")}
         </p>
       </div>
 
@@ -124,21 +141,60 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
             <HugeiconsIcon icon={TerminalIcon} className="size-4" />
-            API Base URL
+            {t("baseUrlTitle")}
           </CardTitle>
           <CardDescription>
-            Dashboard/API calls use the versioned base; client tools use the root host (below).
+            {t("baseUrlDesc")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           <div>
-            <p className="text-muted-foreground mb-1 text-xs font-medium">REST API</p>
+            <p className="text-muted-foreground mb-1 text-xs font-medium">{t("restApi")}</p>
             <CodeBlock code={`${ROOT}/api/v1`} label="API base URL" />
           </div>
           <div>
-            <p className="text-muted-foreground mb-1 text-xs font-medium">Client tools (root host)</p>
+            <p className="text-muted-foreground mb-1 text-xs font-medium">{t("clientTools")}</p>
             <CodeBlock code={ROOT} label="Client base URL" />
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Auto model routing */}
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="flex items-center gap-2 text-base">
+            <HugeiconsIcon icon={SparklesIcon} className="size-4" />
+            {t("autoTitle")}
+            <Badge variant="outline" className="font-mono text-[10px]">
+              model: &quot;auto&quot;
+            </Badge>
+          </CardTitle>
+          <CardDescription>
+            {t("autoDesc")}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <ul className="text-muted-foreground list-disc space-y-1 pl-5 text-sm">
+            <li>
+              <span className="text-foreground font-medium">{t("autoFree")}</span> {t("autoFreeBody")}
+            </li>
+            <li>
+              <span className="text-foreground font-medium">{t("autoPaid")}</span> {t("autoPaidBody")}
+            </li>
+            <li>
+              {t("autoConfigured")}
+            </li>
+            <li>
+              {t("autoNoProvider")}
+            </li>
+          </ul>
+          <div>
+            <p className="text-muted-foreground mb-1 text-xs font-medium">{t("testWithCurl")}</p>
+            <CodeBlock code={autoCurl} label="curl" />
+          </div>
+          <p className="text-muted-foreground text-xs">
+            {t("autoSameNote")}
+          </p>
         </CardContent>
       </Card>
 
@@ -159,10 +215,10 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
       <div>
         <h3 className="mb-1 flex items-center gap-2 text-lg font-semibold">
           <HugeiconsIcon icon={Rocket01Icon} className="size-5" />
-          Client setup
+          {t("clientSetup")}
         </h3>
         <p className="text-muted-foreground mb-4 text-sm">
-          Every client works with only a base URL + API key change.
+          {t("clientSetupDesc")}
         </p>
 
         <Tabs defaultValue="claude">
@@ -180,21 +236,19 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
           <TabsContent value="claude" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Claude Code / Cline / Anthropic SDK</CardTitle>
+                <CardTitle className="text-base">{t("claudeCardTitle")}</CardTitle>
                 <CardDescription>
-                  Anthropic clients call <code>{ROOT}/v1/messages</code>. Add this to{" "}
-                  <code>~/.claude/settings.json</code> (use your <code>sk-gw-…</code> key).
+                  {t.rich("claudeCardDesc", { url: () => <code>{`${ROOT}/v1/messages`}</code> })}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <CodeBlock code={claudeSettings} label="settings.json" />
                 <div>
-                  <p className="text-muted-foreground mb-1 text-xs font-medium">Test with curl</p>
+                  <p className="text-muted-foreground mb-1 text-xs font-medium">{t("testWithCurl")}</p>
                   <CodeBlock code={claudeCurl} label="curl" />
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  Supports streaming. Auth via <code>x-api-key</code> or{" "}
-                  <code>Authorization: Bearer</code>.
+                  {t("claudeAuthNote")}
                 </p>
               </CardContent>
             </Card>
@@ -203,50 +257,45 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
           <TabsContent value="codex" className="space-y-4">
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Codex CLI (official @openai/codex)</CardTitle>
+                <CardTitle className="text-base">{t("codexCardTitle")}</CardTitle>
                 <CardDescription>
-                  Install with <code>npm i -g @openai/codex</code>, then point Codex at the gateway.
-                  It speaks the Responses API (<code>{ROOT}/v1/responses</code>).
+                  {t.rich("codexCardDesc", { url: () => <code>{`${ROOT}/v1/responses`}</code> })}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div>
                   <p className="text-muted-foreground mb-1 text-xs font-medium">
-                    1. Add your key to <code>~/.codex/auth.json</code>
+                    {t("codexStep1")}
                   </p>
                   <CodeBlock code={codexAuth} label="auth.json" />
                 </div>
                 <div>
                   <p className="text-muted-foreground mb-1 text-xs font-medium">
-                    2. Configure the provider in <code>~/.codex/config.toml</code>
+                    {t("codexStep2")}
                   </p>
                   <CodeBlock code={codexConfig} label="config.toml" />
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  Run <code>codex</code> and it routes through the gateway. Set{" "}
-                  <code>model</code> to any catalog id (e.g. <code>gpt-5.5</code>,{" "}
-                  <code>gpt-5.5-mini</code>). <code>GET /v1/models</code> lists the catalog.
+                  {t("codexRunNote")}
                 </p>
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader>
-                <CardTitle className="text-base">Cursor / OpenAI SDK</CardTitle>
+                <CardTitle className="text-base">{t("cursorCardTitle")}</CardTitle>
                 <CardDescription>
-                  OpenAI clients call <code>{ROOT}/v1/chat/completions</code>. Set these env vars
-                  (note the <code>/v1</code> suffix on the base URL).
+                  {t.rich("cursorCardDesc", { url: () => <code>{`${ROOT}/v1/chat/completions`}</code> })}
                 </CardDescription>
               </CardHeader>
               <CardContent className="space-y-4">
                 <CodeBlock code={codexEnv} label="env" />
                 <div>
-                  <p className="text-muted-foreground mb-1 text-xs font-medium">Test with curl</p>
+                  <p className="text-muted-foreground mb-1 text-xs font-medium">{t("testWithCurl")}</p>
                   <CodeBlock code={codexCurl} label="curl" />
                 </div>
                 <p className="text-muted-foreground text-xs">
-                  Supports streaming (<code>data: [DONE]</code>). <code>GET /v1/models</code> lists
-                  the catalog.
+                  {t("cursorStreamNote")}
                 </p>
               </CardContent>
             </Card>
@@ -260,9 +309,9 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
       <div>
         <h3 className="mb-1 flex items-center gap-2 text-lg font-semibold">
           <HugeiconsIcon icon={BookOpen01Icon} className="size-5" />
-          API reference
+          {t("apiReference")}
         </h3>
-        <p className="text-muted-foreground mb-4 text-sm">Per-resource endpoint docs.</p>
+        <p className="text-muted-foreground mb-4 text-sm">{t("apiReferenceDesc")}</p>
         <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
           {sections.map((s) => (
             <Card
@@ -285,7 +334,7 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
               <CardContent>
                 <div className="text-muted-foreground flex items-center gap-1 text-xs">
                   <HugeiconsIcon icon={BookOpen01Icon} strokeWidth={2} className="size-3" />
-                  <span>View docs &rarr;</span>
+                  <span>{t("viewDocs")}</span>
                 </div>
               </CardContent>
             </Card>

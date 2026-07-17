@@ -17,6 +17,7 @@ import (
 	"time"
 
 	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
+	"github.com/prasanga/ai-gateway/internal/api/v1/core"
 	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/cache"
 	"github.com/prasanga/ai-gateway/internal/config"
@@ -27,8 +28,17 @@ import (
 	"github.com/prasanga/ai-gateway/internal/provider/anthropic"
 	"github.com/prasanga/ai-gateway/internal/provider/openai"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
+	"github.com/prasanga/ai-gateway/internal/queue"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/internal/worker/analytics"
 )
+
+// queueAdapter bridges the concrete *queue.Queue to the core.JobQueue port. The
+// two Job interfaces are structurally identical, so a core.Job value satisfies
+// queue.Job and forwards unchanged.
+type queueAdapter struct{ q *queue.Queue }
+
+func (a queueAdapter) Publish(job core.Job) bool { return a.q.Publish(job) }
 
 func main() {
 	ctx := context.Background()
@@ -99,9 +109,22 @@ func main() {
 		}
 	}
 
+	// Shared datastore, used by both the HTTP handlers and background workers.
+	st := store.New(db.Pool)
+
+	// Background worker pool + scheduler. Non-critical work (usage logging) is
+	// published here so it runs off the request path; periodic jobs (daily
+	// analytics rollup) are dispatched by the scheduler onto the same pool.
+	jobQueue := queue.New(queue.Config{Workers: 4, Buffer: 1024}, logger)
+	jobQueue.Start()
+	scheduler := queue.NewScheduler(jobQueue)
+	scheduler.Every(10*time.Minute, analytics.RollupJob{Store: st})
+	scheduler.Start()
+	log.Println("ai-gateway: background workers started")
+
 	// HTTP API.
 	srv := &v1.Server{
-		Store:           store.New(db.Pool),
+		Store:           st,
 		Registry:        reg,
 		Tokens:          auth.NewTokenManager(cfg.JWTSecret, 1*time.Hour, 30*24*time.Hour),
 		Config:          cfg,
@@ -109,6 +132,7 @@ func main() {
 		DefaultProvider: defaultProvider,
 		PublicBaseURL:   cfg.PublicBaseURL,
 		CacheTTL:        cfg.CacheTTL,
+		Queue:           queueAdapter{jobQueue},
 	}
 	if respCache != nil {
 		srv.Cache = respCache
@@ -145,5 +169,9 @@ func main() {
 	if err := httpSrv.Shutdown(shutdownCtx); err != nil {
 		log.Printf("ai-gateway: shutdown error: %v", err)
 	}
+	// HTTP is stopped, so no new jobs are enqueued. Halt the scheduler, then
+	// drain in-flight background jobs within the same deadline.
+	scheduler.Stop()
+	jobQueue.Shutdown(shutdownCtx)
 	log.Println("ai-gateway: stopped")
 }

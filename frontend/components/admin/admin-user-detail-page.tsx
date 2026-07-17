@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/table"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
+import { ButtonGroup } from "@/components/ui/button-group"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Avatar, AvatarFallback } from "@/components/ui/avatar"
@@ -28,6 +29,8 @@ import {
   ChartBarLineIcon,
   ApiIcon,
   Clock01Icon,
+  UserBlock01Icon,
+  CheckmarkCircle02Icon,
 } from "@hugeicons/core-free-icons"
 import type {
   AdminUserDetail,
@@ -156,7 +159,7 @@ export function AdminUserDetailPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <Button variant="ghost" size="icon-sm" nativeButton={false} render={<Link href="/admin/users" />}>
           <HugeiconsIcon icon={ArrowLeft01Icon} strokeWidth={2} className="size-4" />
         </Button>
@@ -165,9 +168,9 @@ export function AdminUserDetailPage() {
             {u.name?.charAt(0)?.toUpperCase() || u.email.charAt(0).toUpperCase()}
           </AvatarFallback>
         </Avatar>
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h2 className="text-2xl font-bold tracking-tight">{u.name || t("unnamed")}</h2>
+            <h2 className="truncate text-2xl font-bold tracking-tight">{u.name || t("unnamed")}</h2>
             <Badge variant={active ? "default" : "destructive"} className="capitalize">
               {u.status}
             </Badge>
@@ -178,8 +181,24 @@ export function AdminUserDetailPage() {
               </Badge>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">{u.email}</p>
+          <p className="truncate text-sm text-muted-foreground">{u.email}</p>
         </div>
+        {/* Primary account actions live at the top-right as a single grouped
+            control, so admins act on the user without scrolling to a card. */}
+        <ButtonGroup>
+          <Button variant="outline" onClick={() => toggleAdmin(isAdmin)}>
+            <HugeiconsIcon icon={ShieldIcon} strokeWidth={2} className="size-4" />
+            {isAdmin ? t("revokeAdmin") : t("grantAdmin")}
+          </Button>
+          <Button
+            variant="outline"
+            className={active ? "text-destructive hover:text-destructive" : ""}
+            onClick={() => toggleStatus(active)}
+          >
+            <HugeiconsIcon icon={active ? UserBlock01Icon : CheckmarkCircle02Icon} strokeWidth={2} className="size-4" />
+            {active ? t("suspend") : t("activate")}
+          </Button>
+        </ButtonGroup>
       </div>
 
       <div className="grid gap-4 md:grid-cols-4">
@@ -261,18 +280,6 @@ export function AdminUserDetailPage() {
                   {granting ? "…" : t("apply")}
                 </Button>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-2 border-t pt-4">
-              <Button size="sm" variant={isAdmin ? "outline" : "default"} onClick={() => toggleAdmin(isAdmin)}>
-                {isAdmin ? t("revokeAdmin") : t("grantAdmin")}
-              </Button>
-              <Button
-                size="sm"
-                variant={active ? "destructive" : "default"}
-                onClick={() => toggleStatus(active)}
-              >
-                {active ? t("suspend") : t("activate")}
-              </Button>
             </div>
           </CardContent>
         </Card>

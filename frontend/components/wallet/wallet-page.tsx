@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/ui/empty-state"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Wallet02Icon,
@@ -122,7 +123,7 @@ export function WalletPage() {
             <HugeiconsIcon icon={Wallet02Icon} strokeWidth={1.5} className="size-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tracking-tight text-primary tabular-nums">
+            <div className="font-mono text-2xl font-bold tracking-tight tabular-nums">
               <span className="text-muted-foreground">$</span>
               {formatBalance(wallet?.balance)}
             </div>
@@ -139,7 +140,7 @@ export function WalletPage() {
             <HugeiconsIcon icon={Coins01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tabular-nums text-primary">
+            <div className="font-mono text-2xl font-bold tabular-nums">
               +${formatBalance(wallet?.lifetime_earned)}
             </div>
           </CardContent>
@@ -165,12 +166,7 @@ export function WalletPage() {
         </CardHeader>
         <CardContent className="p-0">
           {transactions.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <HugeiconsIcon icon={Coins01Icon} strokeWidth={1} className="mb-4 size-12 text-muted-foreground/30" />
-              <p className="text-lg font-medium text-muted-foreground">
-                {t("noTransactions")}
-              </p>
-            </div>
+            <EmptyState illustration="wallet" title={t("noTransactions")} className="py-12" />
           ) : (
             <Table>
               <TableHeader>

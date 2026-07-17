@@ -24,7 +24,7 @@ func setupBenchUser(tb testing.TB, e *helpers.TestEnv) string {
 		tb.Fatalf("create user: %v", err)
 	}
 	gen, _ := auth.GenerateAPIKey()
-	if _, err := e.Store.CreateAPIKey(ctx, u.ID, nil, "personal", gen.Prefix, gen.Hash); err != nil {
+	if _, err := e.Store.CreateAPIKey(ctx, u.ID, nil, "personal", gen.Prefix, gen.Hash, nil, nil); err != nil {
 		tb.Fatalf("create key: %v", err)
 	}
 	e.Store.AddModel("gpt-bench", "openai", 1000, 2000)

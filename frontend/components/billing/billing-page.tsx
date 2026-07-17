@@ -27,6 +27,7 @@ import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { formatMoney } from "@/lib/utils"
 import { toast } from "sonner"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -221,7 +222,7 @@ export function BillingPage() {
               <TableBody>
                 {payments.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">${p.amount.toFixed(2)}</TableCell>
+                    <TableCell className="font-medium">{formatMoney(p.amount, p.currency)}</TableCell>
                     <TableCell>{p.credits_awarded}</TableCell>
                     <TableCell>
                       <Badge variant={statusBadge[p.status] || "outline"} className="capitalize">{p.status}</Badge>

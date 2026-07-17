@@ -16,20 +16,37 @@ var ErrNoAutoModel = errors.New("no auto model available")
 // provider has a registered adapter wins, so we never route to a provider with
 // no API key. Returns ErrNoAutoModel when nothing is routable.
 func (d *Deps) ResolveAuto(ctx context.Context, userID string) (string, error) {
-	plan, err := d.EffectivePlan(ctx, userID)
+	chain, err := d.ResolveAutoChain(ctx, userID)
 	if err != nil {
 		return "", err
+	}
+	if len(chain) == 0 {
+		return "", ErrNoAutoModel
+	}
+	return chain[0], nil
+}
+
+// ResolveAutoChain returns the ordered list of model slugs an "auto" request may
+// use, cheapest first, filtered to providers with a registered adapter. Callers
+// try them in order so a runtime provider failure (quota, 5xx, outage) fails over
+// to the next model instead of surfacing an error. Empty slice means nothing is
+// routable (caller maps to ErrNoAutoModel / 503).
+func (d *Deps) ResolveAutoChain(ctx context.Context, userID string) ([]string, error) {
+	plan, err := d.EffectivePlan(ctx, userID)
+	if err != nil {
+		return nil, err
 	}
 	includePremium := plan.Price > 0
 
 	candidates, err := d.Store.ListAutoModels(ctx, includePremium)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
+	chain := make([]string, 0, len(candidates))
 	for _, c := range candidates {
 		if _, ok := d.Registry.Get(c.ProviderSlug); ok {
-			return c.Slug, nil
+			chain = append(chain, c.Slug)
 		}
 	}
-	return "", ErrNoAutoModel
+	return chain, nil
 }

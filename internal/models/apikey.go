@@ -15,6 +15,11 @@ type APIKey struct {
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
 
+	// SpendLimit is an optional lifetime USD cap; nil means unlimited.
+	SpendLimit *float64 `json:"spend_limit,omitempty"`
+	// Spent is the key's cumulative charged spend; populated only by ListAPIKeys.
+	Spent float64 `json:"spent"`
+
 	// Plain is only populated on creation/rotation, shown to the user once.
 	Plain string `json:"plain,omitempty"`
 }

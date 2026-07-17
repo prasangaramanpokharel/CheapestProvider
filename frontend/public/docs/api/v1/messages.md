@@ -18,7 +18,7 @@ Anthropic-compatible client (Claude Code, Cline, …) at the base URL + your gat
 ### `model: "auto"` routing
 Send `"model": "auto"` to let the gateway pick the model for you. **Free-tier** callers are
 routed to the cheapest available **open-weight** model (DeepSeek, GLM, Qwen, MiniMax, Kimi,
-Llama); **paid** callers may also be routed to premium models. The gateway only routes to a
+Llama, CometAPI); **paid** callers may also be routed to premium models. The gateway only routes to a
 provider whose API key is configured, and billing/usage are recorded against the concrete
 model chosen. If no eligible provider is configured, the call returns `503 no_auto_model`.
 

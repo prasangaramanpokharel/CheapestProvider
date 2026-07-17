@@ -10,15 +10,16 @@ import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  CheckmarkCircle02Icon,
   Cancel01Icon,
   Clock01Icon,
   Wallet02Icon,
 } from "@hugeicons/core-free-icons"
+import { AnimatedIllustration } from "@/components/ui/animated-illustration"
+import { Confetti } from "@/components/ui/confetti"
 import type { Payment } from "@/services/types"
 import { getPayment, verifyPayment } from "@/services/payments/payments"
 import { invalidate } from "@/services/http"
-import { formatUsd } from "@/lib/utils"
+import { formatMoney } from "@/lib/utils"
 
 type Phase = "loading" | "pending" | "completed" | "failed" | "cancelled" | "error"
 
@@ -109,7 +110,7 @@ export function PaymentReturnPage() {
               </p>
               {payment && (
                 <p className="font-mono text-sm text-muted-foreground">
-                  ${formatUsd(payment.amount)} · {payment.currency}
+                  {formatMoney(payment.amount, payment.currency)}
                 </p>
               )}
             </>
@@ -117,9 +118,10 @@ export function PaymentReturnPage() {
 
           {phase === "completed" && (
             <>
-              <span className="flex size-16 items-center justify-center rounded-full bg-primary/10 text-primary">
-                <HugeiconsIcon icon={CheckmarkCircle02Icon} strokeWidth={2} className="size-8" />
-              </span>
+              <div className="relative flex justify-center">
+                <Confetti />
+                <AnimatedIllustration name="success" size="md" motion="pop" />
+              </div>
               <h2 className="text-xl font-bold">{t("successTitle")}</h2>
               <p className="text-sm text-muted-foreground">
                 {payment

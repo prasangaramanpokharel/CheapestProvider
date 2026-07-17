@@ -10,6 +10,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/ui/empty-state"
 import { Progress, ProgressValue } from "@/components/ui/progress"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -130,7 +131,14 @@ export function UsagePage() {
           </CardContent>
         </Card>
       </div>
-      {data && (
+      {data && data.requests === 0 && (
+        <Card>
+          <CardContent className="p-0">
+            <EmptyState illustration="usage" title={t("noUsage")} description={t("noUsageHint")} className="py-16" />
+          </CardContent>
+        </Card>
+      )}
+      {data && data.requests > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="text-lg">{t("creditsSpent")}</CardTitle>

@@ -181,7 +181,9 @@
     "window": {
       "5h": "5-hour window",
       "7d": "7-day window"
-    }
+    },
+    "noUsage": "No usage yet",
+    "noUsageHint": "Once you start making API requests, your usage will appear here."
   },
   "plans": {
     "title": "Plans",
@@ -194,7 +196,16 @@
     "enroll": "Choose plan",
     "enrolling": "Enrolling...",
     "enrolled": "Enrolled in the {plan} plan",
-    "enrollError": "Could not enroll in this plan"
+    "enrollError": "Could not enroll in this plan",
+    "features": {
+      "autoRouting": "Auto model routing (open pool)",
+      "agentic": "Agentic Claude Code & Codex with tools",
+      "failover": "Automatic model failover",
+      "caps": "${limit5h} / 5h · ${limit7d} / 7d spend caps",
+      "premiumModels": "Premium models (Claude / GPT) via auto",
+      "namedModel": "Pin a specific model by name",
+      "priority": "Priority routing & higher limits"
+    }
   },
   "profile": {
     "title": "Profile",
@@ -272,6 +283,14 @@
     "colType": "Type",
     "colCreated": "Created",
     "colActions": "Actions",
+    "colSpend": "Spend",
+    "spendLimit": "Spend limit (USD)",
+    "spendLimitHint": "Optional. Leave blank for no limit. The key stops working once its total spend reaches this amount.",
+    "spendLimitPlaceholder": "No limit",
+    "unlimited": "Unlimited",
+    "editLimit": "Edit spend limit",
+    "spendLimitSaved": "Spend limit updated",
+    "spendLimitInvalid": "Enter a valid amount",
     "unnamed": "Unnamed",
     "disableKey": "Disable key",
     "rotateKey": "Rotate key",
@@ -290,7 +309,11 @@
     "rotateConfirm": "Rotate",
     "deleteConfirmTitle": "Delete this key?",
     "deleteConfirmDesc": "This permanently deletes the key. Any application using it will stop working. This cannot be undone.",
-    "deleteConfirm": "Delete"
+    "deleteConfirm": "Delete",
+    "expiresAt": "Expiration date",
+    "expiresAtHint": "Optional. The key stops working after this date. Leave blank to never expire.",
+    "colExpires": "Expires",
+    "noExpiry": "Never"
   },
   "wallet": {
     "title": "Wallet",
@@ -363,7 +386,9 @@
     "colFriend": "Friend",
     "colCredit": "Credit",
     "noReferrals": "No referrals yet — share your link to get started.",
-    "pending": "Pending"
+    "pending": "Pending",
+    "heroTitle": "Invite friends",
+    "heroSubtitle": "Earn ${reward} credit for every friend who joins and tops up."
   },
   "paymentReturn": {
     "waitingTitle": "Waiting for confirmation",
@@ -419,5 +444,45 @@
   "language": {
     "label": "Language",
     "select": "Select language"
+  },
+  "docs": {
+    "title": "Documentation",
+    "subtitle": "Connect Claude Code, Codex, Cursor, Cline, or any Anthropic/OpenAI-compatible tool.",
+    "baseUrlTitle": "API Base URL",
+    "baseUrlDesc": "Dashboard/API calls use the versioned base; client tools use the root host (below).",
+    "restApi": "REST API",
+    "clientTools": "Client tools (root host)",
+    "autoTitle": "Auto model routing",
+    "autoDesc": "Don't want to pick a model? Send \"model\": \"auto\" and the gateway chooses for you — no other change needed.",
+    "autoFree": "Free tier",
+    "autoFreeBody": "routes to the cheapest available open-weight model (DeepSeek, GLM, Kimi, Qwen, MiniMax, Llama, CometAPI).",
+    "autoPaid": "Paid tier",
+    "autoPaidBody": "may also route to premium models (GPT, Claude) when they are the cheapest fit.",
+    "autoConfigured": "The gateway only picks a provider whose key is configured. Billing and usage are recorded against the concrete model chosen.",
+    "autoNoProvider": "If no eligible provider is configured, the call returns 503 no_auto_model.",
+    "testWithCurl": "Test with curl",
+    "autoSameNote": "Works the same for Claude Code and Codex — set the model to auto in your client config.",
+    "step1Title": "Create an API key",
+    "step1Body": "Go to API Keys → Create. Copy the sk-gw-… secret (shown once).",
+    "step2Title": "Add credits",
+    "step2Body": "Top up your wallet under Billing so requests can be charged.",
+    "step3Title": "Point your client",
+    "step3Body": "Set the base URL + key below. No other config needed.",
+    "clientSetup": "Client setup",
+    "clientSetupDesc": "Every client works with only a base URL + API key change.",
+    "claudeCardTitle": "Claude Code / Cline / Anthropic SDK",
+    "claudeCardDesc": "Anthropic clients call <url></url>. Add this to ~/.claude/settings.json (use your sk-gw-… key).",
+    "claudeAuthNote": "Supports streaming. Auth via x-api-key or Authorization: Bearer.",
+    "codexCardTitle": "Codex CLI (official @openai/codex)",
+    "codexCardDesc": "Install with npm i -g @openai/codex, then point Codex at the gateway. It speaks the Responses API (<url></url>).",
+    "codexStep1": "1. Add your key to ~/.codex/auth.json",
+    "codexStep2": "2. Configure the provider in ~/.codex/config.toml",
+    "codexRunNote": "Run codex and it routes through the gateway. Set model to any catalog id (e.g. gpt-5.5, gpt-5.5-mini). GET /v1/models lists the catalog.",
+    "cursorCardTitle": "Cursor / OpenAI SDK",
+    "cursorCardDesc": "OpenAI clients call <url></url>. Set these env vars (note the /v1 suffix on the base URL).",
+    "cursorStreamNote": "Supports streaming (data: [DONE]). GET /v1/models lists the catalog.",
+    "apiReference": "API reference",
+    "apiReferenceDesc": "Per-resource endpoint docs.",
+    "viewDocs": "View docs →"
   }
 }

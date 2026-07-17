@@ -16,8 +16,10 @@ import (
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
 	"github.com/prasanga/ai-gateway/internal/cache"
+	"github.com/prasanga/ai-gateway/internal/middleware"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/internal/worker/usage"
 )
 
 // providerFlight collapses concurrent identical provider calls into one upstream
@@ -48,34 +50,29 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		req.MaxTokens = 1024
 	}
 
-	// model="auto": let the gateway pick the concrete model for this caller
-	// (free → open pool, paid → +premium). Rewriting req.Model here means every
+	// model="auto": resolve the ordered candidate chain for this caller (free →
+	// open pool, paid → +premium), cheapest first. We try them in order so a
+	// runtime provider failure fails over to the next model. For an explicit model
+	// the chain is just that one slug. Rewriting req.Model per attempt means every
 	// downstream step — routing, cache key, billing, usage log — keys off the
 	// chosen slug, so the global margin applies and revenue flows unchanged.
+	var chain []string
 	if strings.EqualFold(req.Model, "auto") {
-		slug, aerr := d.ResolveAuto(ctx, userID)
+		slugs, aerr := d.ResolveAutoChain(ctx, userID)
 		if aerr != nil {
-			if errors.Is(aerr, core.ErrNoAutoModel) {
-				return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_auto_model",
-					"no auto model available; configure an open provider key")
-			}
 			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "auto routing failed")
 		}
-		req.Model = slug
-	}
-
-	rt, cerr := resolveModel(ctx, d, req.Model)
-	if cerr != nil {
-		return provider.ChatResponse{}, cerr
-	}
-	prov, ok := d.Registry.Get(rt.providerSlug)
-	if !ok {
-		if prov, ok = d.Registry.Get(d.DefaultProvider); !ok {
-			return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
+		if len(slugs) == 0 {
+			return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_auto_model",
+				"no auto model available; configure an open provider key")
 		}
+		chain = slugs
+	} else {
+		chain = []string{req.Model}
 	}
 
-	// Fail closed: no wallet or no balance means no provider call.
+	// Fail closed: no wallet or no balance means no provider call. These checks
+	// are model-independent, so they run once before the failover loop.
 	wallet, werr := d.Store.GetWalletByUser(ctx, userID)
 	if errors.Is(werr, store.ErrNotFound) || (werr == nil && wallet.Balance <= 0) {
 		return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds", "no credit balance; please top up")
@@ -91,6 +88,42 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	} else if exceeded != nil {
 		return provider.ChatResponse{}, fail(http.StatusTooManyRequests, "rate_limit_exceeded",
 			"plan spend limit reached for the "+exceeded.Window+" window; upgrade your plan or wait for it to reset")
+	}
+
+	// Try each candidate in turn; a provider-side failure fails over to the next
+	// model (relevant for auto, where the chain has more than one entry).
+	var lastErr *Error
+	for i, slug := range chain {
+		req.Model = slug
+		resp, aerr := attempt(ctx, d, userID, req, meta)
+		if aerr == nil {
+			return resp, nil
+		}
+		lastErr = aerr
+		// Only retry the next model on a provider-side failure; client/billing
+		// errors (disabled model, insufficient funds) are terminal.
+		if aerr.Code != "provider_error" || i == len(chain)-1 {
+			return provider.ChatResponse{}, aerr
+		}
+		d.Logger.Warn("auto failover: model failed, trying next",
+			"failed_model", slug, "next_model", chain[i+1], "error", aerr.Message)
+	}
+	return provider.ChatResponse{}, lastErr
+}
+
+// attempt runs routing, cache, the provider call, and billing for a single
+// concrete model (req.Model already set). A provider-side failure returns an
+// Error with code "provider_error" so the caller can decide whether to fail over.
+func attempt(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (provider.ChatResponse, *Error) {
+	rt, cerr := resolveModel(ctx, d, req.Model)
+	if cerr != nil {
+		return provider.ChatResponse{}, cerr
+	}
+	prov, ok := d.Registry.Get(rt.providerSlug)
+	if !ok {
+		if prov, ok = d.Registry.Get(d.DefaultProvider); !ok {
+			return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
+		}
 	}
 
 	// Exact-match response cache. Streams are never cached.
@@ -125,8 +158,7 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	if cacheable {
 		cacheWrite = resp.Usage.PromptTokens
 	}
-	out, berr := billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, 0, cacheWrite)
-	return out, berr
+	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, 0, cacheWrite)
 }
 
 // createMessage calls the provider, collapsing concurrent identical cacheable
@@ -215,13 +247,29 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 }
 
 func logUsage(d *core.Deps, ctx context.Context, status, userID string, txnID *string, rt modelRoute, resp provider.ChatResponse, cost, charged float64, latencyMs, cacheRead, cacheWrite int, meta Meta) {
-	if _, err := d.Store.InsertUsageLog(ctx, store.UsageParams{
-		UserID: userID, WalletTxnID: txnID, ProviderID: rt.providerID, ModelID: rt.modelID,
+	// Attribute the row to the authenticating API key (nil on the JWT plane) so
+	// per-key spend can be aggregated.
+	var apiKeyID *string
+	if id := middleware.APIKeyID(ctx); id != "" {
+		apiKeyID = &id
+	}
+	params := store.UsageParams{
+		UserID: userID, APIKeyID: apiKeyID, WalletTxnID: txnID, ProviderID: rt.providerID, ModelID: rt.modelID,
 		PromptTokens: resp.Usage.PromptTokens, CompletionTokens: resp.Usage.CompletionTokens,
 		CacheReadTokens: cacheRead, CacheWriteTokens: cacheWrite,
 		EstimatedCost: cost, CreditsCharged: charged, LatencyMs: latencyMs, RequestStatus: status,
 		RequestMethod: meta.Method, RequestPath: meta.Path, RequestRef: meta.Ref,
-	}); err != nil {
+	}
+
+	// Off the hot path when a worker pool is available: the response no longer
+	// waits on the usage_logs write. If the queue is full Publish returns false
+	// and we fall through to a synchronous insert so no record is lost.
+	if d.Queue != nil {
+		if d.Queue.Publish(usage.Job{Store: d.Store, Params: params}) {
+			return
+		}
+	}
+	if _, err := d.Store.InsertUsageLog(ctx, params); err != nil {
 		d.Logger.Warn("usage log insert failed", "error", err)
 	}
 }

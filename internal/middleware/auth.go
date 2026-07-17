@@ -16,6 +16,7 @@ import (
 // fakes both satisfy it.
 type APIKeyStore interface {
 	AuthenticateAPIKey(ctx context.Context, keyHash string) (models.User, models.APIKey, error)
+	APIKeySpend(ctx context.Context, apiKeyID string) (float64, error)
 }
 
 // RoleChecker is the auth surface RequireRole needs.
@@ -75,7 +76,7 @@ func RequireAPIKey(s APIKeyStore) func(http.Handler) http.Handler {
 				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "missing api key")
 				return
 			}
-			user, _, err := s.AuthenticateAPIKey(r.Context(), auth.HashAPIKey(key))
+			user, apiKey, err := s.AuthenticateAPIKey(r.Context(), auth.HashAPIKey(key))
 			if errors.Is(err, store.ErrNotFound) {
 				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "invalid api key")
 				return
@@ -84,7 +85,21 @@ func RequireAPIKey(s APIKeyStore) func(http.Handler) http.Handler {
 				httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "auth failed")
 				return
 			}
-			next.ServeHTTP(w, r.WithContext(withUserID(r.Context(), user.ID)))
+			// Enforce the key's optional lifetime spend cap before proxying, so a
+			// blocked request incurs no provider cost.
+			if apiKey.SpendLimit != nil {
+				spent, serr := s.APIKeySpend(r.Context(), apiKey.ID)
+				if serr != nil {
+					httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "spend check failed")
+					return
+				}
+				if spent >= *apiKey.SpendLimit {
+					httpx.WriteError(w, http.StatusTooManyRequests, "spend_limit_reached", "This API key has reached its spend limit.")
+					return
+				}
+			}
+			ctx := withAPIKeyID(withUserID(r.Context(), user.ID), apiKey.ID)
+			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
 }

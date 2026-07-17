@@ -31,6 +31,8 @@ func (h Handlers) Anthropic(w http.ResponseWriter, r *http.Request) {
 		Messages:    toProviderMessages(req.Messages),
 		MaxTokens:   req.MaxTokens,
 		Temperature: req.Temperature,
+		Tools:       toProviderTools(req.Tools),
+		ToolChoice:  toolChoiceString(req.ToolChoice),
 	}, metaFrom(r))
 	if cerr != nil {
 		writeAnthropicError(w, cerr.Status, anthropicErrorType(cerr.Code), cerr.Message)
@@ -43,18 +45,41 @@ func (h Handlers) Anthropic(w http.ResponseWriter, r *http.Request) {
 	}
 	httpx.WriteJSON(w, http.StatusOK, messageResponse{
 		ID: resp.ID, Type: "message", Role: "assistant", Model: req.Model,
-		Content:    []contentBlock{{Type: "text", Text: resp.Content}},
+		Content:    anthropicContent(resp),
 		StopReason: stopReason(resp.FinishReason),
 		Usage:      usageBlock{InputTokens: resp.Usage.PromptTokens, OutputTokens: resp.Usage.CompletionTokens},
 	})
 }
 
+// anthropicContent builds the response content blocks: a text block (when there
+// is text) followed by one tool_use block per tool call the model emitted.
+func anthropicContent(resp provider.ChatResponse) []contentBlock {
+	blocks := make([]contentBlock, 0, 1+len(resp.ToolCalls))
+	if resp.Content != "" || len(resp.ToolCalls) == 0 {
+		blocks = append(blocks, contentBlock{Type: "text", Text: resp.Content})
+	}
+	for _, tc := range resp.ToolCalls {
+		input := json.RawMessage(tc.Arguments)
+		if len(input) == 0 {
+			input = json.RawMessage("{}")
+		}
+		blocks = append(blocks, contentBlock{
+			Type: "tool_use", ID: tc.ID, Name: tc.Name, Input: input,
+		})
+	}
+	return blocks
+}
+
 // stopReason maps a provider finish reason to Anthropic's stop_reason values.
 func stopReason(finish string) string {
-	if finish == "length" {
+	switch finish {
+	case "length":
 		return "max_tokens"
+	case "tool_calls":
+		return "tool_use"
+	default:
+		return "end_turn"
 	}
-	return "end_turn"
 }
 
 // anthropicErrorType maps gateway error codes to Anthropic error types.
@@ -105,15 +130,37 @@ func writeAnthropicStream(w http.ResponseWriter, model string, resp provider.Cha
 		},
 	})
 	send("ping", map[string]any{"type": "ping"})
-	send("content_block_start", map[string]any{
-		"type": "content_block_start", "index": 0,
-		"content_block": map[string]any{"type": "text", "text": ""},
-	})
-	send("content_block_delta", map[string]any{
-		"type": "content_block_delta", "index": 0,
-		"delta": map[string]any{"type": "text_delta", "text": resp.Content},
-	})
-	send("content_block_stop", map[string]any{"type": "content_block_stop", "index": 0})
+
+	// Text block first (index 0), then one tool_use block per tool call.
+	idx := 0
+	if resp.Content != "" || len(resp.ToolCalls) == 0 {
+		send("content_block_start", map[string]any{
+			"type": "content_block_start", "index": idx,
+			"content_block": map[string]any{"type": "text", "text": ""},
+		})
+		send("content_block_delta", map[string]any{
+			"type": "content_block_delta", "index": idx,
+			"delta": map[string]any{"type": "text_delta", "text": resp.Content},
+		})
+		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": idx})
+		idx++
+	}
+	for _, tc := range resp.ToolCalls {
+		args := tc.Arguments
+		if args == "" {
+			args = "{}"
+		}
+		send("content_block_start", map[string]any{
+			"type": "content_block_start", "index": idx,
+			"content_block": map[string]any{"type": "tool_use", "id": tc.ID, "name": tc.Name, "input": map[string]any{}},
+		})
+		send("content_block_delta", map[string]any{
+			"type": "content_block_delta", "index": idx,
+			"delta": map[string]any{"type": "input_json_delta", "partial_json": args},
+		})
+		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": idx})
+		idx++
+	}
 	send("message_delta", map[string]any{
 		"type":  "message_delta",
 		"delta": map[string]any{"stop_reason": stopReason(resp.FinishReason), "stop_sequence": nil},

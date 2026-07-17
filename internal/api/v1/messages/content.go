@@ -35,6 +35,18 @@ type createMessageRequest struct {
 	Messages    []anthropicMessage `json:"messages"`
 	Temperature *float64           `json:"temperature,omitempty"`
 	Stream      bool               `json:"stream,omitempty"`
+	// Tools the model may call, and tool_choice — passed through for agentic
+	// clients (Claude Code). Empty means a plain completion.
+	Tools      []anthropicTool `json:"tools,omitempty"`
+	ToolChoice json.RawMessage `json:"tool_choice,omitempty"`
+}
+
+// anthropicTool is a Claude tool declaration; input_schema is the JSON Schema
+// that maps to the provider-neutral Tool.Parameters.
+type anthropicTool struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	InputSchema json.RawMessage `json:"input_schema,omitempty"`
 }
 
 type anthropicMessage struct {
@@ -55,7 +67,14 @@ type messageResponse struct {
 
 type contentBlock struct {
 	Type string `json:"type"`
-	Text string `json:"text"`
+	Text string `json:"text,omitempty"`
+	// tool_use fields (assistant requests a tool).
+	ID    string          `json:"id,omitempty"`
+	Name  string          `json:"name,omitempty"`
+	Input json.RawMessage `json:"input,omitempty"`
+	// tool_result fields (user replays a tool's output).
+	ToolUseID string          `json:"tool_use_id,omitempty"`
+	Content   json.RawMessage `json:"content,omitempty"`
 }
 
 type usageBlock struct {
@@ -63,12 +82,90 @@ type usageBlock struct {
 	OutputTokens int `json:"output_tokens"`
 }
 
+// toProviderMessages flattens Anthropic content blocks into provider messages.
+// tool_use blocks on an assistant turn become ToolCalls; tool_result blocks on a
+// user turn each become a separate "tool" role message (the OpenAI-wire shape the
+// downstream adapter expects).
 func toProviderMessages(in []anthropicMessage) []provider.Message {
 	out := make([]provider.Message, 0, len(in))
 	for _, m := range in {
-		out = append(out, provider.Message{Role: m.Role, Content: textFrom(m.Content)})
+		blocks, ok := parseBlocks(m.Content)
+		if !ok {
+			// Plain string content, or unrecognized — carry text through.
+			out = append(out, provider.Message{Role: m.Role, Content: textFrom(m.Content)})
+			continue
+		}
+		var text string
+		var toolCalls []provider.ToolCall
+		for _, b := range blocks {
+			switch b.Type {
+			case "text":
+				text += b.Text
+			case "tool_use":
+				toolCalls = append(toolCalls, provider.ToolCall{
+					ID: b.ID, Name: b.Name, Arguments: string(b.Input),
+				})
+			case "tool_result":
+				out = append(out, provider.Message{
+					Role: "tool", ToolCallID: b.ToolUseID, Content: textFrom(b.Content),
+				})
+			}
+		}
+		if text != "" || len(toolCalls) > 0 {
+			out = append(out, provider.Message{Role: m.Role, Content: text, ToolCalls: toolCalls})
+		}
 	}
 	return out
+}
+
+// parseBlocks decodes content as an array of Anthropic blocks. Returns false when
+// content is a plain JSON string (handled by textFrom).
+func parseBlocks(raw json.RawMessage) ([]contentBlock, bool) {
+	if len(raw) == 0 || raw[0] != '[' {
+		return nil, false
+	}
+	var blocks []contentBlock
+	if err := json.Unmarshal(raw, &blocks); err != nil {
+		return nil, false
+	}
+	return blocks, true
+}
+
+// toProviderTools maps Anthropic tool declarations to provider-neutral tools.
+func toProviderTools(in []anthropicTool) []provider.Tool {
+	if len(in) == 0 {
+		return nil
+	}
+	out := make([]provider.Tool, 0, len(in))
+	for _, t := range in {
+		out = append(out, provider.Tool{
+			Name: t.Name, Description: t.Description, Parameters: t.InputSchema,
+		})
+	}
+	return out
+}
+
+// toolChoiceString maps an Anthropic tool_choice ({"type":"auto"|"any"|"tool",
+// "name":...}) to the OpenAI-wire token the adapter forwards.
+func toolChoiceString(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var tc struct {
+		Type string `json:"type"`
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(raw, &tc); err != nil {
+		return ""
+	}
+	switch tc.Type {
+	case "any":
+		return "required"
+	case "tool":
+		return tc.Name
+	default:
+		return tc.Type // "auto" | "none"
+	}
 }
 
 // textFrom accepts content as a JSON string or an array of blocks/parts like

@@ -27,11 +27,11 @@ import {
   SelectValue,
 } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/ui/empty-state"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ArrowDown01Icon,
   ArrowRight01Icon,
-  File01Icon,
   Search01Icon,
   RefreshIcon,
 } from "@hugeicons/core-free-icons"
@@ -167,17 +167,7 @@ export function LogsPageView() {
               ))}
             </div>
           ) : rows.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-center">
-              <HugeiconsIcon
-                icon={File01Icon}
-                strokeWidth={1}
-                className="mb-4 size-12 text-muted-foreground/30"
-              />
-              <p className="text-lg font-medium text-muted-foreground">No requests yet</p>
-              <p className="text-sm text-muted-foreground/70">
-                Make an API request to see it logged here.
-              </p>
-            </div>
+            <EmptyState illustration="logs" title="No requests yet" description="Make an API request to see it logged here." className="py-16" />
           ) : (
             <Table>
               <TableHeader>

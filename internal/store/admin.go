@@ -40,6 +40,14 @@ func (s *Store) ListUsers(ctx context.Context, limit, offset int, search string)
 	return out, rows.Err()
 }
 
+// CountUsers returns the total user count matching the optional email search.
+func (s *Store) CountUsers(ctx context.Context, search string) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx,
+		`SELECT COUNT(*) FROM users WHERE ($1 = '' OR email ILIKE '%' || $1 || '%')`, search).Scan(&n)
+	return n, err
+}
+
 // UpdateUserStatus sets a user's status (active/suspended/deleted).
 func (s *Store) UpdateUserStatus(ctx context.Context, id, status string) error {
 	return s.execOwned(ctx, `UPDATE users SET status = $2 WHERE id = $1`, id, status)
@@ -47,11 +55,12 @@ func (s *Store) UpdateUserStatus(ctx context.Context, id, status string) error {
 
 // --- providers ---
 
-// ListProviders returns all AI providers.
-func (s *Store) ListProviders(ctx context.Context) ([]models.Provider, error) {
+// ListProviders returns AI providers, most-prioritized first.
+func (s *Store) ListProviders(ctx context.Context, limit, offset int) ([]models.Provider, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT id, slug, display_name, enabled, priority, region, health_status, created_at, updated_at
-		   FROM providers ORDER BY priority, slug`)
+		   FROM providers ORDER BY priority, slug
+		   LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -66,6 +75,13 @@ func (s *Store) ListProviders(ctx context.Context) ([]models.Provider, error) {
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+// CountProviders returns the total provider count.
+func (s *Store) CountProviders(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM providers`).Scan(&n)
+	return n, err
 }
 
 // ProviderUpdate carries optional provider fields to change.
@@ -90,17 +106,18 @@ func (s *Store) UpdateProvider(ctx context.Context, id string, u ProviderUpdate)
 
 // --- models ---
 
-// ListModels returns all AI models with provider slug and active pricing.
-func (s *Store) ListModels(ctx context.Context) ([]models.Model, error) {
+// ListModels returns AI models with provider slug and active pricing.
+func (s *Store) ListModels(ctx context.Context, limit, offset int) ([]models.Model, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT m.id, m.provider_id, p.slug, m.slug, m.display_name,
 		        m.supports_stream, m.supports_tools, m.supports_images,
-		        m.context_window, m.enabled, pr.input_cost, pr.output_cost,
+		        m.context_window, m.enabled, p.enabled, pr.input_cost, pr.output_cost,
 		        m.created_at, m.updated_at
 		   FROM models m
 		   JOIN providers p ON p.id = m.provider_id
 		   LEFT JOIN model_pricing pr ON pr.model_id = m.id AND pr.effective_to IS NULL
-		  ORDER BY p.slug, m.slug`)
+		  ORDER BY p.slug, m.slug
+		  LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
@@ -110,12 +127,19 @@ func (s *Store) ListModels(ctx context.Context) ([]models.Model, error) {
 		var m models.Model
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ProviderSlug, &m.Slug, &m.DisplayName,
 			&m.SupportsStream, &m.SupportsTools, &m.SupportsImages, &m.ContextWindow,
-			&m.Enabled, &m.InputCost, &m.OutputCost, &m.CreatedAt, &m.UpdatedAt); err != nil {
+			&m.Enabled, &m.ProviderEnabled, &m.InputCost, &m.OutputCost, &m.CreatedAt, &m.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// CountModels returns the total model count.
+func (s *Store) CountModels(ctx context.Context) (int, error) {
+	var n int
+	err := s.pool.QueryRow(ctx, `SELECT COUNT(*) FROM models`).Scan(&n)
+	return n, err
 }
 
 // ModelUpdate carries optional model fields to change.

@@ -10,6 +10,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { CreditCardIcon } from "@hugeicons/core-free-icons"
 import { adminListPayments } from "@/services/admin/payments"
 import type { Payment } from "@/services/types"
+import { formatMoney } from "@/lib/utils"
 
 export function AdminPaymentsPage() {
   const [payments, setPayments] = useState<Payment[]>([])
@@ -61,7 +62,7 @@ export function AdminPaymentsPage() {
                 {payments.map((p) => (
                   <TableRow key={p.id}>
                     <TableCell className="font-mono text-xs">{p.user_id.slice(0, 8)}…</TableCell>
-                    <TableCell className="font-medium">${p.amount.toFixed(2)}</TableCell>
+                    <TableCell className="font-medium">{formatMoney(p.amount, p.currency)}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{p.currency}</TableCell>
                     <TableCell>{p.credits_awarded}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{p.provider}</TableCell>

@@ -27,14 +27,16 @@ type Datastore interface {
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 
 	// API keys
-	CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string) (models.APIKey, error)
+	CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string, spendLimit *float64, expiresAt *time.Time) (models.APIKey, error)
 	ListAPIKeys(ctx context.Context, userID string) ([]models.APIKey, error)
 	GetAPIKey(ctx context.Context, userID, id string) (models.APIKey, error)
 	UpdateAPIKeyName(ctx context.Context, userID, id string, name *string) error
+	UpdateAPIKeySpendLimit(ctx context.Context, userID, id string, limit *float64) error
 	SetAPIKeyRevoked(ctx context.Context, userID, id string, revoked bool) error
 	RotateAPIKeySecret(ctx context.Context, userID, id, prefix, hash string) error
 	DeleteAPIKey(ctx context.Context, userID, id string) error
 	AuthenticateAPIKey(ctx context.Context, keyHash string) (models.User, models.APIKey, error)
+	APIKeySpend(ctx context.Context, apiKeyID string) (float64, error)
 
 	// Wallet / ledger
 	GetWalletByUser(ctx context.Context, userID string) (models.Wallet, error)
@@ -71,12 +73,15 @@ type Datastore interface {
 
 	// Admin: users, wallet credit, catalog, settings, analytics, audit
 	ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error)
+	CountUsers(ctx context.Context, search string) (int, error)
 	GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error)
 	UpdateUserStatus(ctx context.Context, id, status string) error
 	CreditWallet(ctx context.Context, p store.CreditParams) (models.WalletTransaction, error)
-	ListProviders(ctx context.Context) ([]models.Provider, error)
+	ListProviders(ctx context.Context, limit, offset int) ([]models.Provider, error)
+	CountProviders(ctx context.Context) (int, error)
 	UpdateProvider(ctx context.Context, id string, u store.ProviderUpdate) error
-	ListModels(ctx context.Context) ([]models.Model, error)
+	ListModels(ctx context.Context, limit, offset int) ([]models.Model, error)
+	CountModels(ctx context.Context) (int, error)
 	UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error
 	UpsertModelPricing(ctx context.Context, modelID string, inputCost, outputCost float64) error
 	ListSettings(ctx context.Context) ([]models.Setting, error)

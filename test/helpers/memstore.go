@@ -15,6 +15,18 @@ import (
 	"github.com/prasanga/ai-gateway/internal/store"
 )
 
+// paginate returns the [offset, offset+limit) slice window, clamped to bounds.
+func paginate[T any](s []T, limit, offset int) []T {
+	if offset >= len(s) {
+		return []T{}
+	}
+	end := offset + limit
+	if limit <= 0 || end > len(s) {
+		end = len(s)
+	}
+	return s[offset:end]
+}
+
 // MemStore is an in-memory implementation of the api/v1 Datastore interface.
 // It is safe for concurrent use and supports fault injection for negative tests.
 type MemStore struct {
@@ -229,14 +241,14 @@ func (m *MemStore) RevokeRefreshToken(ctx context.Context, tokenHash string) err
 
 // --- api keys ---
 
-func (m *MemStore) CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string) (models.APIKey, error) {
+func (m *MemStore) CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string, spendLimit *float64, expiresAt *time.Time) (models.APIKey, error) {
 	if err := m.guard(ctx); err != nil {
 		return models.APIKey{}, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := time.Now()
-	k := models.APIKey{ID: m.id("key"), UserID: userID, Name: name, KeyPrefix: prefix, Type: keyType, CreatedAt: now, UpdatedAt: now}
+	k := models.APIKey{ID: m.id("key"), UserID: userID, Name: name, KeyPrefix: prefix, Type: keyType, SpendLimit: spendLimit, ExpiresAt: expiresAt, CreatedAt: now, UpdatedAt: now}
 	m.keys[k.ID] = k
 	m.keyHash[hash] = k.ID
 	return k, nil
@@ -251,6 +263,11 @@ func (m *MemStore) ListAPIKeys(ctx context.Context, userID string) ([]models.API
 	out := []models.APIKey{}
 	for _, k := range m.keys {
 		if k.UserID == userID {
+			for _, p := range m.usage {
+				if p.APIKeyID != nil && *p.APIKeyID == k.ID {
+					k.Spent += p.CreditsCharged
+				}
+			}
 			out = append(out, k)
 		}
 	}
@@ -281,6 +298,21 @@ func (m *MemStore) UpdateAPIKeyName(ctx context.Context, userID, id string, name
 		return store.ErrNotFound
 	}
 	k.Name = name
+	m.keys[id] = k
+	return nil
+}
+
+func (m *MemStore) UpdateAPIKeySpendLimit(ctx context.Context, userID, id string, limit *float64) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	k, ok := m.keys[id]
+	if !ok || k.UserID != userID {
+		return store.ErrNotFound
+	}
+	k.SpendLimit = limit
 	m.keys[id] = k
 	return nil
 }
@@ -364,6 +396,21 @@ func (m *MemStore) AuthenticateAPIKey(ctx context.Context, keyHash string) (mode
 		return models.User{}, models.APIKey{}, store.ErrNotFound
 	}
 	return u, k, nil
+}
+
+func (m *MemStore) APIKeySpend(ctx context.Context, apiKeyID string) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var spent float64
+	for _, p := range m.usage {
+		if p.APIKeyID != nil && *p.APIKeyID == apiKeyID {
+			spent += p.CreditsCharged
+		}
+	}
+	return spent, nil
 }
 
 // --- wallet / ledger ---
@@ -608,7 +655,16 @@ func (m *MemStore) ListUsers(ctx context.Context, limit, offset int, search stri
 		}
 		out = append(out, a)
 	}
-	return out, nil
+	return paginate(out, limit, offset), nil
+}
+
+func (m *MemStore) CountUsers(ctx context.Context, search string) (int, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.users), nil
 }
 
 func (m *MemStore) GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error) {
@@ -662,14 +718,20 @@ func (m *MemStore) CreditWallet(ctx context.Context, p store.CreditParams) (mode
 
 // --- admin: catalog (minimal stubs — real CRUD is integration-tested) ---
 
-func (m *MemStore) ListProviders(ctx context.Context) ([]models.Provider, error) {
+func (m *MemStore) ListProviders(ctx context.Context, limit, offset int) ([]models.Provider, error) {
 	return []models.Provider{}, m.guard(ctx)
+}
+func (m *MemStore) CountProviders(ctx context.Context) (int, error) {
+	return 0, m.guard(ctx)
 }
 func (m *MemStore) UpdateProvider(ctx context.Context, id string, u store.ProviderUpdate) error {
 	return m.guard(ctx)
 }
-func (m *MemStore) ListModels(ctx context.Context) ([]models.Model, error) {
+func (m *MemStore) ListModels(ctx context.Context, limit, offset int) ([]models.Model, error) {
 	return []models.Model{}, m.guard(ctx)
+}
+func (m *MemStore) CountModels(ctx context.Context) (int, error) {
+	return 0, m.guard(ctx)
 }
 func (m *MemStore) UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error {
 	return m.guard(ctx)

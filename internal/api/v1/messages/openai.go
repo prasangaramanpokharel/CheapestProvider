@@ -18,11 +18,35 @@ type openAIChatRequest struct {
 	MaxTokens   int             `json:"max_tokens,omitempty"`
 	Temperature *float64        `json:"temperature,omitempty"`
 	Stream      bool            `json:"stream,omitempty"`
+	Tools       []openAITool    `json:"tools,omitempty"`
+	ToolChoice  json.RawMessage `json:"tool_choice,omitempty"`
+}
+
+// openAITool is a Chat Completions function-tool declaration.
+type openAITool struct {
+	Type     string `json:"type"`
+	Function struct {
+		Name        string          `json:"name"`
+		Description string          `json:"description,omitempty"`
+		Parameters  json.RawMessage `json:"parameters,omitempty"`
+	} `json:"function"`
 }
 
 type openAIMessage struct {
-	Role    string          `json:"role"`
-	Content json.RawMessage `json:"content"`
+	Role       string             `json:"role"`
+	Content    json.RawMessage    `json:"content"`
+	ToolCalls  []openAIToolCall   `json:"tool_calls,omitempty"`
+	ToolCallID string             `json:"tool_call_id,omitempty"`
+}
+
+// openAIToolCall is a tool_call on a replayed assistant turn.
+type openAIToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
 }
 
 // ChatCompletions handles POST /v1/chat/completions — the OpenAI-wire-compatible
@@ -51,12 +75,26 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 			system += text
 			continue
 		}
-		msgs = append(msgs, provider.Message{Role: m.Role, Content: text})
+		pm := provider.Message{Role: m.Role, Content: text, ToolCallID: m.ToolCallID}
+		for _, tc := range m.ToolCalls {
+			pm.ToolCalls = append(pm.ToolCalls, provider.ToolCall{
+				ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments,
+			})
+		}
+		msgs = append(msgs, pm)
+	}
+
+	tools := make([]provider.Tool, 0, len(req.Tools))
+	for _, t := range req.Tools {
+		tools = append(tools, provider.Tool{
+			Name: t.Function.Name, Description: t.Function.Description, Parameters: t.Function.Parameters,
+		})
 	}
 
 	resp, cerr := chat.Process(r.Context(), h.Deps, userID, provider.ChatRequest{
 		Model: req.Model, System: system, Messages: msgs,
 		MaxTokens: req.MaxTokens, Temperature: req.Temperature,
+		Tools: tools, ToolChoice: openAIToolChoice(req.ToolChoice),
 	}, metaFrom(r))
 	if cerr != nil {
 		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
@@ -77,6 +115,48 @@ func finishReason(finish string) string {
 	return finish
 }
 
+// openAIToolChoice normalizes the client's tool_choice to the string token the
+// provider adapter forwards. Accepts a bare string ("auto"|"none"|"required") or
+// the object form {"type":"function","function":{"name":...}}.
+func openAIToolChoice(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s
+	}
+	var obj struct {
+		Type     string `json:"type"`
+		Function struct {
+			Name string `json:"name"`
+		} `json:"function"`
+	}
+	if err := json.Unmarshal(raw, &obj); err == nil && obj.Function.Name != "" {
+		return obj.Function.Name
+	}
+	return ""
+}
+
+// oaiToolCalls converts provider tool calls to the OpenAI wire shape, or nil.
+func oaiToolCalls(calls []provider.ToolCall) []any {
+	if len(calls) == 0 {
+		return nil
+	}
+	out := make([]any, 0, len(calls))
+	for i, tc := range calls {
+		args := tc.Arguments
+		if args == "" {
+			args = "{}"
+		}
+		out = append(out, map[string]any{
+			"id": tc.ID, "type": "function", "index": i,
+			"function": map[string]any{"name": tc.Name, "arguments": args},
+		})
+	}
+	return out
+}
+
 func openAIUsage(u provider.Usage) map[string]any {
 	return map[string]any{
 		"prompt_tokens":     u.PromptTokens,
@@ -93,17 +173,30 @@ func openAIResponse(model string, resp provider.ChatResponse) map[string]any {
 	if id == "" {
 		id = "chatcmpl-gw"
 	}
+	message := map[string]any{"role": "assistant", "content": nilIfEmpty(resp.Content)}
+	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
+		message["tool_calls"] = tc
+	}
 	return map[string]any{
 		"id": id, "object": "chat.completion", "created": time.Now().Unix(),
 		"model": model, "system_fingerprint": "fp_gateway",
 		"choices": []any{map[string]any{
 			"index":         0,
-			"message":       map[string]any{"role": "assistant", "content": resp.Content},
+			"message":       message,
 			"logprobs":      nil,
 			"finish_reason": finishReason(resp.FinishReason),
 		}},
 		"usage": openAIUsage(resp.Usage),
 	}
+}
+
+// nilIfEmpty returns nil for an empty string so a tool-only assistant message
+// serializes content as JSON null (per the OpenAI spec) rather than "".
+func nilIfEmpty(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
 }
 
 // writeOpenAIStream emits the response as OpenAI SSE chunks + [DONE].
@@ -131,7 +224,11 @@ func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatRe
 		f.Flush()
 	}
 	chunk(map[string]any{"role": "assistant", "content": ""}, nil, nil)
-	chunk(map[string]any{"content": resp.Content}, nil, nil)
+	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
+		chunk(map[string]any{"tool_calls": tc}, nil, nil)
+	} else {
+		chunk(map[string]any{"content": resp.Content}, nil, nil)
+	}
 	chunk(map[string]any{}, finishReason(resp.FinishReason), openAIUsage(resp.Usage))
 	fmt.Fprint(w, "data: [DONE]\n\n")
 	f.Flush()
@@ -141,7 +238,7 @@ func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatRe
 // schema, so `models` stays an empty list while `data` carries the standard
 // OpenAI catalog for every other client.
 func (h Handlers) Models(w http.ResponseWriter, r *http.Request) {
-	all, err := h.Store.ListModels(r.Context())
+	all, err := h.Store.ListModels(r.Context(), 200, 0)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list models")
 		return
@@ -158,7 +255,7 @@ func (h Handlers) Models(w http.ResponseWriter, r *http.Request) {
 
 // Model handles GET /v1/models/{id}.
 func (h Handlers) Model(w http.ResponseWriter, r *http.Request) {
-	all, err := h.Store.ListModels(r.Context())
+	all, err := h.Store.ListModels(r.Context(), 200, 0)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list models")
 		return

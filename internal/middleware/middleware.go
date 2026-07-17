@@ -18,11 +18,19 @@ type ctxKey int
 const (
 	ctxUserID ctxKey = iota
 	ctxRequestID
+	ctxAPIKeyID
 )
 
 // UserID returns the authenticated user id set by an auth middleware.
 func UserID(ctx context.Context) string {
 	v, _ := ctx.Value(ctxUserID).(string)
+	return v
+}
+
+// APIKeyID returns the authenticating API key id set by RequireAPIKey (empty on
+// the JWT plane).
+func APIKeyID(ctx context.Context) string {
+	v, _ := ctx.Value(ctxAPIKeyID).(string)
 	return v
 }
 
@@ -34,6 +42,10 @@ func RequestIDFromContext(ctx context.Context) string {
 
 func withUserID(ctx context.Context, id string) context.Context {
 	return context.WithValue(ctx, ctxUserID, id)
+}
+
+func withAPIKeyID(ctx context.Context, id string) context.Context {
+	return context.WithValue(ctx, ctxAPIKeyID, id)
 }
 
 // RequestID attaches an X-Request-ID (generating one if absent).

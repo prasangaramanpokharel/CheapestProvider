@@ -52,11 +52,12 @@ var openProviderDefaults = []struct {
 	completionsPath string
 }{
 	{"deepseek", "https://api.deepseek.com", ""},
-	{"kimi", "https://api.moonshot.cn", ""},
+	{"kimi", "https://api.moonshot.ai", ""},
 	{"qwen", "https://dashscope.aliyuncs.com/compatible-mode", ""},
 	{"llama", "https://api.groq.com/openai", ""},
 	{"minimax", "https://api.minimaxi.chat", ""},
 	{"glm", "https://open.bigmodel.cn", "/api/paas/v4/chat/completions"},
+	{"comet", "https://api.cometapi.com", ""},
 }
 
 // loadOpenProviders reads the open-model pool from the environment. A provider is

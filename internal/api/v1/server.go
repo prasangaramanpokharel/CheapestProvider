@@ -46,6 +46,7 @@ type Server struct {
 	MarginTTL       time.Duration    // margin cache TTL (0 = 30s, negative = no cache)
 	Cache           core.ResponseCache // exact-match response cache; nil disables caching
 	CacheTTL        time.Duration    // response cache TTL (0 = 5m)
+	Queue           core.JobQueue    // background worker pool; nil = run work inline
 }
 
 // NewRouter builds the full route table with middleware applied.
@@ -55,7 +56,7 @@ func (s *Server) NewRouter() http.Handler {
 		Logger: s.Logger, DefaultProvider: s.DefaultProvider, Payments: s.Payments,
 		PaymentProviders: s.PaymentProviders,
 		PublicBaseURL: s.PublicBaseURL, FrontendBaseURL: s.Config.FrontendBaseURL, MarginTTL: s.MarginTTL,
-		Cache: s.Cache, CacheTTL: s.CacheTTL,
+		Cache: s.Cache, CacheTTL: s.CacheTTL, Queue: s.Queue,
 	}
 
 	mux := http.NewServeMux()

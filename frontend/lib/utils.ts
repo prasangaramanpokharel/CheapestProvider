@@ -16,6 +16,22 @@ export function formatUsd(v: number | null | undefined): string {
   return (v ?? 0).toFixed(2)
 }
 
+// Currency symbols for the payment providers we support. USD (crypto/oxapay)
+// uses "$"; NPR (Khalti) uses "Rs" so a NPR 1520 charge never reads as $1520.
+const CURRENCY_SYMBOLS: Record<string, string> = {
+  USD: "$",
+  NPR: "Rs ",
+}
+
+// formatMoney renders an amount with the symbol for its own currency, falling
+// back to "<CODE> <amount>" for anything we don't have a symbol for.
+export function formatMoney(v: number | null | undefined, currency?: string | null): string {
+  const amount = (v ?? 0).toFixed(2)
+  const code = (currency || "USD").toUpperCase()
+  const symbol = CURRENCY_SYMBOLS[code]
+  return symbol ? `${symbol}${amount}` : `${code} ${amount}`
+}
+
 // formatCost picks precision by magnitude: sub-cent values show up to 8 decimals
 // with trailing zeros trimmed (0.0009, not 0.00090000) so micro-costs stay
 // compact and don't wrap; larger totals show a steady 2 decimals.

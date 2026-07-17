@@ -13,7 +13,7 @@ export const listUsers = (token: string, limit?: number, offset?: number, search
   if (search) params.set("search", search)
   const qs = params.toString()
   return cachedGet(`admin:users:${qs}`, () =>
-    api<{ data: AdminUser[] }>(
+    api<{ data: AdminUser[]; total: number }>(
       `/admin/users${qs ? `?${qs}` : ""}`,
       { token },
     ), 15_000)

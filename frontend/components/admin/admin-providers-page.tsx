@@ -31,19 +31,22 @@ function healthVariant(status: string): "default" | "secondary" | "destructive" 
 
 export function AdminProvidersPage() {
   const [providers, setProviders] = useState<Array<{ id: string; slug: string; display_name: string; enabled: boolean; priority: number; health_status: string; region?: string }>>([])
+  const [total, setTotal] = useState(0)
+  const [offset, setOffset] = useState(0)
   const [loading, setLoading] = useState(true)
   const [syncing, setSyncing] = useState(false)
 
+  const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
   React.useEffect(() => {
     if (!token) { setLoading(false); return }
     setLoading(true)
-    listProviders(token)
-      .then((res) => setProviders((res.data || []) as typeof providers))
+    listProviders(token, PAGE_SIZE, offset)
+      .then((res) => { setProviders((res.data || []) as typeof providers); setTotal(res.total ?? 0) })
       .catch(() => toast.error("Failed to load providers"))
       .finally(() => setLoading(false))
-  }, [token])
+  }, [token, offset])
 
   async function handleToggle(id: string, enabled: boolean) {
     if (!token) { setLoading(false); return }
@@ -62,8 +65,9 @@ export function AdminProvidersPage() {
     try {
       await syncProviders(token)
       toast.success("Providers synced")
-      const res = await listProviders(token)
+      const res = await listProviders(token, PAGE_SIZE, offset)
       setProviders((res.data || []) as typeof providers)
+      setTotal(res.total ?? 0)
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
@@ -134,6 +138,32 @@ export function AdminProvidersPage() {
           )}
         </CardContent>
       </Card>
+
+      {total > PAGE_SIZE && (
+        <div className="flex items-center justify-between text-sm text-muted-foreground">
+          <span>
+            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset === 0}
+              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={offset + PAGE_SIZE >= total}
+              onClick={() => setOffset(offset + PAGE_SIZE)}
+            >
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

@@ -24,6 +24,9 @@ export interface ApiKey {
   created_at: string
   updated_at: string
   revoked_at?: string | null
+  expires_at?: string | null
+  spend_limit?: number | null
+  spent?: number
   plain?: string
 }
 

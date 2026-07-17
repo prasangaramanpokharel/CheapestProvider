@@ -49,6 +49,8 @@ import {
 } from "@/components/ui/tooltip"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
+import { EmptyState } from "@/components/ui/empty-state"
+import { AnimatedIllustration } from "@/components/ui/animated-illustration"
 import { toast } from "sonner"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -60,10 +62,12 @@ import {
   SquareUnlock01Icon,
   Copy01Icon,
   CheckmarkCircle01Icon,
+  Edit02Icon,
 } from "@hugeicons/core-free-icons"
 import type { ApiKey } from "@/services/types"
-import { listKeys, createKey, deleteKey, rotateKey, disableKey, enableKey } from "@/services/api-keys/api-keys"
+import { listKeys, createKey, updateKey, deleteKey, rotateKey, disableKey, enableKey } from "@/services/api-keys/api-keys"
 import { ApiError } from "@/services/http"
+import { formatMoney, formatCost } from "@/lib/utils"
 
 export function ApiKeysPage() {
   const t = useTranslations("apiKeys")
@@ -73,9 +77,15 @@ export function ApiKeysPage() {
   const [creating, setCreating] = useState(false)
   const [newKeyName, setNewKeyName] = useState("")
   const [newKeyType, setNewKeyType] = useState<string>("personal")
+  const [newKeySpendLimit, setNewKeySpendLimit] = useState("")
+  const [newKeyExpiry, setNewKeyExpiry] = useState("")
   const [newKeyResult, setNewKeyResult] = useState<ApiKey | null>(null)
   const [open, setOpen] = useState(false)
   const [revealKey, setRevealKey] = useState<{ plain: string; rotated: boolean } | null>(null)
+  // Key currently being edited for its spend limit, plus the draft value.
+  const [editKey, setEditKey] = useState<ApiKey | null>(null)
+  const [editLimit, setEditLimit] = useState("")
+  const [savingLimit, setSavingLimit] = useState(false)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
@@ -93,7 +103,11 @@ export function ApiKeysPage() {
     if (!token) { setLoading(false); return }
     setCreating(true)
     try {
-      const key = await createKey(token, newKeyName || undefined, newKeyType)
+      const limit = parseFloat(newKeySpendLimit)
+      const spendLimit = newKeySpendLimit.trim() !== "" && !isNaN(limit) && limit > 0 ? limit : undefined
+      // A date-only input yields YYYY-MM-DD; expire at end of that day, sent as RFC3339 UTC.
+      const expiresAt = newKeyExpiry.trim() !== "" ? new Date(`${newKeyExpiry}T23:59:59`).toISOString() : undefined
+      const key = await createKey(token, newKeyName || undefined, newKeyType, spendLimit, expiresAt)
       setNewKeyResult(key)
       toast.success(t("keyCreatedToast"))
       const res = await listKeys(token)
@@ -102,6 +116,31 @@ export function ApiKeysPage() {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {
       setCreating(false)
+    }
+  }
+
+  async function handleSaveLimit() {
+    if (!token || !editKey) return
+    setSavingLimit(true)
+    try {
+      const raw = editLimit.trim()
+      const parsed = parseFloat(raw)
+      // Blank clears the cap (null); a positive number sets it.
+      const spend_limit = raw === "" ? null : parsed
+      if (raw !== "" && (isNaN(parsed) || parsed < 0)) {
+        toast.error(t("spendLimitInvalid"))
+        setSavingLimit(false)
+        return
+      }
+      await updateKey(token, editKey.id, { spend_limit })
+      toast.success(t("spendLimitSaved"))
+      setEditKey(null)
+      const res = await listKeys(token)
+      setKeys(res.data)
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    } finally {
+      setSavingLimit(false)
     }
   }
 
@@ -176,6 +215,9 @@ export function ApiKeysPage() {
           <DialogContent>
             {newKeyResult ? (
               <>
+                <div className="flex justify-center pt-2">
+                  <AnimatedIllustration name="success" size="md" motion="pop" />
+                </div>
                 <DialogHeader>
                   <DialogTitle>{t("keyCreated")}</DialogTitle>
                   <DialogDescription>
@@ -196,7 +238,7 @@ export function ApiKeysPage() {
                   </Button>
                 </div>
                 <DialogFooter>
-                  <Button onClick={() => { setNewKeyResult(null); setOpen(false); setNewKeyName("") }}>
+                  <Button onClick={() => { setNewKeyResult(null); setOpen(false); setNewKeyName(""); setNewKeySpendLimit(""); setNewKeyExpiry("") }}>
                     {t("done")}
                   </Button>
                 </DialogFooter>
@@ -231,6 +273,28 @@ export function ApiKeysPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">{t("spendLimit")}</label>
+                    <Input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      inputMode="decimal"
+                      placeholder={t("spendLimitPlaceholder")}
+                      value={newKeySpendLimit}
+                      onChange={(e) => setNewKeySpendLimit(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">{t("spendLimitHint")}</p>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium">{t("expiresAt")}</label>
+                    <Input
+                      type="date"
+                      value={newKeyExpiry}
+                      onChange={(e) => setNewKeyExpiry(e.target.value)}
+                    />
+                    <p className="text-xs text-muted-foreground">{t("expiresAtHint")}</p>
+                  </div>
                 </div>
                 <DialogFooter>
                   <Button variant="outline" onClick={() => setOpen(false)}>{tc("cancel")}</Button>
@@ -253,11 +317,7 @@ export function ApiKeysPage() {
               ))}
             </div>
           ) : keys.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <HugeiconsIcon icon={KeyIcon} strokeWidth={1} className="size-12 text-muted-foreground/30 mb-4" />
-              <p className="text-lg font-medium text-muted-foreground">{t("noKeys")}</p>
-              <p className="text-sm text-muted-foreground/60 mt-1">{t("noKeysHint")}</p>
-            </div>
+            <EmptyState illustration="apiKeys" title={t("noKeys")} description={t("noKeysHint")} className="py-12" />
           ) : (
             <Table>
               <TableHeader>
@@ -265,7 +325,9 @@ export function ApiKeysPage() {
                   <TableHead>{t("colName")}</TableHead>
                   <TableHead>{t("colPrefix")}</TableHead>
                   <TableHead>{t("colType")}</TableHead>
+                  <TableHead className="text-right">{t("colSpend")}</TableHead>
                   <TableHead>{t("colStatus")}</TableHead>
+                  <TableHead>{t("colExpires")}</TableHead>
                   <TableHead>{t("colCreated")}</TableHead>
                   <TableHead className="w-[140px]">{t("colActions")}</TableHead>
                 </TableRow>
@@ -284,6 +346,14 @@ export function ApiKeysPage() {
                         {key.type}
                       </Badge>
                     </TableCell>
+                    <TableCell className="text-right font-mono text-xs tabular-nums whitespace-nowrap">
+                      <span>${formatCost(key.spent ?? 0)}</span>
+                      {key.spend_limit != null ? (
+                        <span className="text-muted-foreground"> / {formatMoney(key.spend_limit, "USD")}</span>
+                      ) : (
+                        <span className="text-muted-foreground"> / {t("unlimited")}</span>
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={disabled ? "destructive" : "secondary"} className="gap-1">
                         <HugeiconsIcon
@@ -295,10 +365,37 @@ export function ApiKeysPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">
+                      {key.expires_at ? (
+                        <span className={new Date(key.expires_at) < new Date() ? "text-destructive" : undefined}>
+                          {new Date(key.expires_at).toLocaleDateString()}
+                        </span>
+                      ) : (
+                        t("noExpiry")
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
                       {new Date(key.created_at).toLocaleDateString()}
                     </TableCell>
                     <TableCell>
                       <div className="flex items-center gap-1">
+                        <Tooltip>
+                          <TooltipTrigger
+                            render={
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                onClick={() => {
+                                  setEditKey(key)
+                                  setEditLimit(key.spend_limit != null ? String(key.spend_limit) : "")
+                                }}
+                              />
+                            }
+                          >
+                            <HugeiconsIcon icon={Edit02Icon} strokeWidth={2} className="size-4" />
+                          </TooltipTrigger>
+                          <TooltipContent>{t("editLimit")}</TooltipContent>
+                        </Tooltip>
+
                         <Tooltip>
                           <TooltipTrigger
                             render={
@@ -380,6 +477,33 @@ export function ApiKeysPage() {
           )}
         </CardContent>
       </Card>
+
+      <Dialog open={!!editKey} onOpenChange={(o) => { if (!o) setEditKey(null) }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t("editLimit")}</DialogTitle>
+            <DialogDescription>{t("spendLimitHint")}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-2">
+            <label className="text-sm font-medium">{t("spendLimit")}</label>
+            <Input
+              type="number"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              placeholder={t("spendLimitPlaceholder")}
+              value={editLimit}
+              onChange={(e) => setEditLimit(e.target.value)}
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditKey(null)}>{tc("cancel")}</Button>
+            <Button onClick={handleSaveLimit} disabled={savingLimit}>
+              {savingLimit ? tc("saving") : tc("save")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={!!revealKey} onOpenChange={(o) => { if (!o) setRevealKey(null) }}>
         <DialogContent>

@@ -27,6 +27,7 @@ type Model struct {
 	SupportsImages bool      `json:"supports_images"`
 	ContextWindow  *int      `json:"context_window,omitempty"`
 	Enabled        bool      `json:"enabled"`
+	ProviderEnabled bool     `json:"provider_enabled"`
 	InputCost      *float64  `json:"input_cost,omitempty"`
 	OutputCost     *float64  `json:"output_cost,omitempty"`
 	CreatedAt      time.Time `json:"created_at"`

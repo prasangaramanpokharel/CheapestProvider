@@ -52,7 +52,7 @@ func TestRequireAPIKey(t *testing.T) {
 	m := helpers.NewMemStore()
 	u, _ := m.CreateUser(t.Context(), "mw@test.local", "hash", nil)
 	gen, _ := auth.GenerateAPIKey()
-	_, _ = m.CreateAPIKey(t.Context(), u.ID, nil, "personal", gen.Prefix, gen.Hash)
+	_, _ = m.CreateAPIKey(t.Context(), u.ID, nil, "personal", gen.Prefix, gen.Hash, nil, nil)
 
 	h := middleware.RequireAPIKey(m)(okHandler())
 

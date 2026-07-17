@@ -82,6 +82,34 @@ func (c *Client) Name() string { return c.name }
 type chatMessage struct {
 	Role    string `json:"role"`
 	Content string `json:"content"`
+	// Tool-calling fields. ToolCalls is set on assistant turns that requested
+	// tools; ToolCallID links a "tool" role result back to its call.
+	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
+	ToolCallID string         `json:"tool_call_id,omitempty"`
+}
+
+// wireTool is the OpenAI function-tool declaration ({"type":"function",...}).
+type wireTool struct {
+	Type     string           `json:"type"`
+	Function wireToolFunction `json:"function"`
+}
+
+type wireToolFunction struct {
+	Name        string          `json:"name"`
+	Description string          `json:"description,omitempty"`
+	Parameters  json.RawMessage `json:"parameters,omitempty"`
+}
+
+// wireToolCall is an OpenAI tool_call, on both the request (replayed assistant
+// turns) and the response (what the model emitted).
+type wireToolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Index    int    `json:"index,omitempty"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
 }
 
 type chatRequest struct {
@@ -89,17 +117,23 @@ type chatRequest struct {
 	Messages []chatMessage `json:"messages"`
 	// max_completion_tokens replaces the deprecated max_tokens; newer models
 	// (o-series, gpt-5.x) reject max_tokens outright.
-	MaxCompletionTokens int      `json:"max_completion_tokens,omitempty"`
-	Temperature         *float64 `json:"temperature,omitempty"`
-	Stream              bool     `json:"stream"`
+	MaxCompletionTokens int         `json:"max_completion_tokens,omitempty"`
+	Temperature         *float64    `json:"temperature,omitempty"`
+	Stream              bool        `json:"stream"`
+	Tools               []wireTool  `json:"tools,omitempty"`
+	ToolChoice          any         `json:"tool_choice,omitempty"`
 }
 
 type chatResponse struct {
 	ID      string `json:"id"`
 	Model   string `json:"model"`
 	Choices []struct {
-		Message      chatMessage `json:"message"`
-		FinishReason string      `json:"finish_reason"`
+		Message struct {
+			Role      string         `json:"role"`
+			Content   string         `json:"content"`
+			ToolCalls []wireToolCall `json:"tool_calls"`
+		} `json:"message"`
+		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
 	Usage struct {
 		PromptTokens        int `json:"prompt_tokens"`
@@ -124,7 +158,28 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		msgs = append(msgs, chatMessage{Role: "system", Content: req.System})
 	}
 	for _, m := range req.Messages {
-		msgs = append(msgs, chatMessage{Role: m.Role, Content: m.Content})
+		cm := chatMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID}
+		for _, tc := range m.ToolCalls {
+			wc := wireToolCall{ID: tc.ID, Type: "function"}
+			wc.Function.Name = tc.Name
+			wc.Function.Arguments = tc.Arguments
+			cm.ToolCalls = append(cm.ToolCalls, wc)
+		}
+		msgs = append(msgs, cm)
+	}
+
+	tools := make([]wireTool, 0, len(req.Tools))
+	for _, t := range req.Tools {
+		tools = append(tools, wireTool{
+			Type: "function",
+			Function: wireToolFunction{
+				Name: t.Name, Description: t.Description, Parameters: t.Parameters,
+			},
+		})
+	}
+	var toolChoice any
+	if req.ToolChoice != "" {
+		toolChoice = req.ToolChoice
 	}
 
 	body, err := json.Marshal(chatRequest{
@@ -133,6 +188,8 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		MaxCompletionTokens: req.MaxTokens,
 		Temperature:         req.Temperature,
 		Stream:              false,
+		Tools:               tools,
+		ToolChoice:          toolChoice,
 	})
 	if err != nil {
 		return provider.ChatResponse{}, fmt.Errorf("%s: marshal request: %w", c.name, err)
@@ -170,11 +227,20 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		return provider.ChatResponse{}, fmt.Errorf("%s: empty choices", c.name)
 	}
 
+	choice := parsed.Choices[0]
+	toolCalls := make([]provider.ToolCall, 0, len(choice.Message.ToolCalls))
+	for _, tc := range choice.Message.ToolCalls {
+		toolCalls = append(toolCalls, provider.ToolCall{
+			ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments,
+		})
+	}
+
 	return provider.ChatResponse{
 		ID:           parsed.ID,
 		Model:        parsed.Model,
-		Content:      parsed.Choices[0].Message.Content,
-		FinishReason: parsed.Choices[0].FinishReason,
+		Content:      choice.Message.Content,
+		FinishReason: choice.FinishReason,
+		ToolCalls:    toolCalls,
 		Usage: provider.Usage{
 			PromptTokens:     parsed.Usage.PromptTokens,
 			CompletionTokens: parsed.Usage.CompletionTokens,

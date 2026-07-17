@@ -27,6 +27,19 @@ type ResponseCache interface {
 	Set(ctx context.Context, key, val string, ttl time.Duration)
 }
 
+// Job is a unit of background work; mirrors queue.Job without importing it, so
+// core stays free of the queue package (which imports store).
+type Job interface {
+	Run(ctx context.Context) error
+	Name() string
+}
+
+// JobQueue is the port for the background worker pool. A nil Queue means the
+// caller must run the work synchronously instead (see chat.logUsage).
+type JobQueue interface {
+	Publish(job Job) bool
+}
+
 // Deps carries everything handlers need. Built once in v1.NewRouter.
 type Deps struct {
 	Store           Datastore
@@ -42,6 +55,7 @@ type Deps struct {
 	MarginTTL       time.Duration // margin cache TTL; 0 = 30s, negative = no cache
 	Cache           ResponseCache // exact-match response cache; nil disables caching
 	CacheTTL        time.Duration // response cache TTL; 0 = 5m
+	Queue           JobQueue      // background worker pool; nil = run work inline
 
 	marginMu  sync.Mutex
 	margin    float64
