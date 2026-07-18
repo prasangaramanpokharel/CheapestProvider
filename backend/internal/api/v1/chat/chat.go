@@ -40,9 +40,9 @@ type Meta struct {
 }
 
 func Process(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (provider.ChatResponse, *Error) {
-	if req.MaxTokens <= 0 {
-		req.MaxTokens = 1024
-	}
+	// No max-tokens default here: when the client omits it, MaxTokens stays 0 and
+	// OpenAI-compatible providers drop the field (omitempty), letting each model
+	// use its own natural output limit. Anthropic keeps its own required floor.
 
 	// Resolve the caller's effective plan once and reuse it for routing and the
 	// spend-limit check below — the hot path must not look the plan up twice.
