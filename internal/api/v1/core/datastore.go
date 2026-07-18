@@ -26,6 +26,11 @@ type Datastore interface {
 	GetValidRefreshToken(ctx context.Context, tokenHash string) (string, error)
 	RevokeRefreshToken(ctx context.Context, tokenHash string) error
 
+	// Password reset
+	SavePasswordResetToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error
+	ConsumePasswordResetToken(ctx context.Context, tokenHash string) (string, error)
+	UpdatePassword(ctx context.Context, userID, passwordHash string) error
+
 	// API keys
 	CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string, spendLimit *float64, expiresAt *time.Time) (models.APIKey, error)
 	ListAPIKeys(ctx context.Context, userID string) ([]models.APIKey, error)
@@ -95,6 +100,7 @@ type Datastore interface {
 	UpdateProvider(ctx context.Context, id string, u store.ProviderUpdate) error
 	ListModels(ctx context.Context, limit, offset int) ([]models.Model, error)
 	CountModels(ctx context.Context) (int, error)
+	CreateModel(ctx context.Context, c store.ModelCreate) (string, error)
 	UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error
 	UpsertModelPricing(ctx context.Context, modelID string, inputCost, outputCost float64) error
 	ListSettings(ctx context.Context) ([]models.Setting, error)

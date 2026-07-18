@@ -10,11 +10,12 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/config"
 	"github.com/prasanga/ai-gateway/internal/middleware"
 	"github.com/prasanga/ai-gateway/internal/payment"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
+	"github.com/prasanga/ai-gateway/pkg/auth"
+	"github.com/prasanga/ai-gateway/pkg/ratelimit"
 )
 
 // Datastore is the persistence surface handlers depend on.
@@ -28,6 +29,7 @@ type Server struct {
 	Config           config.Config
 	Logger           *slog.Logger
 	DefaultProvider  string                      // provider slug used when a model isn't in the catalog
+	FallbackProvider string                      // aggregator slug retried when a model's native provider fails; empty disables
 	Payments         payment.Provider            // crypto payment gateway (OxaPay); may be nil if unconfigured
 	PaymentProviders map[string]payment.Provider // all configured gateways, keyed by slug
 	PublicBaseURL    string                      // used to build payment callback/return URLs
@@ -36,27 +38,40 @@ type Server struct {
 	CacheTTL         time.Duration               // response cache TTL (0 = 5m)
 	Queue            core.JobQueue               // background worker pool; nil = run work inline
 	Neon             *auth.NeonVerifier          // Managed Better Auth verifier; nil disables Neon sign-in
+	Emailer          core.Emailer                // transactional email; nil disables outbound mail
 }
 
 // NewRouter builds the full route table with middleware applied.
 func (s *Server) NewRouter() http.Handler {
 	d := &core.Deps{
 		Store: s.Store, Registry: s.Registry, Tokens: s.Tokens, Config: s.Config,
-		Logger: s.Logger, DefaultProvider: s.DefaultProvider, Payments: s.Payments,
+		Logger: s.Logger, DefaultProvider: s.DefaultProvider, FallbackProvider: s.FallbackProvider, Payments: s.Payments,
 		PaymentProviders: s.PaymentProviders,
 		PublicBaseURL:    s.PublicBaseURL, FrontendBaseURL: s.Config.FrontendBaseURL, MarginTTL: s.MarginTTL,
-		Cache: s.Cache, CacheTTL: s.CacheTTL, Queue: s.Queue, Neon: s.Neon,
+		Cache: s.Cache, CacheTTL: s.CacheTTL, Queue: s.Queue, Neon: s.Neon, Emailer: s.Emailer,
 	}
 
 	mux := http.NewServeMux()
 	jwt := middleware.RequireJWT(s.Tokens)
 	apiKey := middleware.RequireAPIKey(s.Store)
+	keyed := apiKey
+	if s.Config.RateLimitRPS > 0 {
+		limiter := ratelimit.New(ratelimit.Config{
+			RPS:   s.Config.RateLimitRPS,
+			Burst: s.Config.RateLimitBurst,
+			TTL:   10 * time.Minute,
+		})
+		byKey := limiter.Middleware(func(r *http.Request) string {
+			return middleware.APIKeyID(r.Context())
+		})
+		keyed = func(next http.Handler) http.Handler { return apiKey(byKey(next)) }
+	}
 
 	// The four registration planes each module mounts its routes on.
 	rt := core.Router{
 		Pub:    func(pattern string, h http.HandlerFunc) { mux.HandleFunc(pattern, h) },
 		Authed: func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, jwt(h)) },
-		Keyed:  func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, apiKey(h)) },
+		Keyed:  func(pattern string, h http.HandlerFunc) { mux.Handle(pattern, keyed(h)) },
 		Admin: func(pattern string, h http.HandlerFunc) {
 			mux.Handle(pattern, jwt(middleware.RequireRole(s.Store, "admin")(h)))
 		},

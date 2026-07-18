@@ -11,12 +11,15 @@ import (
 	"sync"
 	"time"
 
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/config"
 	"github.com/prasanga/ai-gateway/internal/payment"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/auth"
+	apperr "github.com/prasanga/ai-gateway/pkg/errors"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
+	"github.com/prasanga/ai-gateway/pkg/pagination"
+	"github.com/prasanga/ai-gateway/pkg/response"
 )
 
 // ResponseCache is the port for the exact-match response cache (Redis-backed).
@@ -38,6 +41,12 @@ type Job interface {
 // caller must run the work synchronously instead (see chat.logUsage).
 type JobQueue interface {
 	Publish(job Job) bool
+}
+
+// Emailer is the port for sending transactional email. A nil Emailer disables
+// outbound mail; callers treat sending as best-effort.
+type Emailer interface {
+	Send(ctx context.Context, to, subject, html string) error
 }
 
 // Register is how a resource module mounts one route on a registration plane.
@@ -69,6 +78,7 @@ type Deps struct {
 	Config           config.Config
 	Logger           *slog.Logger
 	DefaultProvider  string
+	FallbackProvider string                      // aggregator slug retried when a model's native provider fails; empty disables
 	Payments         payment.Provider            // default gateway (OxaPay); may be nil if unconfigured
 	PaymentProviders map[string]payment.Provider // all configured gateways, keyed by slug
 	PublicBaseURL    string
@@ -78,6 +88,7 @@ type Deps struct {
 	CacheTTL         time.Duration      // response cache TTL; 0 = 5m
 	Queue            JobQueue           // background worker pool; nil = run work inline
 	Neon             *auth.NeonVerifier // Managed Better Auth verifier; nil disables Neon sign-in
+	Emailer          Emailer            // transactional email; nil disables outbound mail
 
 	marginMu  sync.Mutex
 	margin    float64
@@ -128,15 +139,8 @@ func (d *Deps) Margin(ctx context.Context) float64 {
 
 // Pagination reads limit/offset query params, clamped to sane bounds.
 func Pagination(r *http.Request, def int) (limit, offset int) {
-	limit = QueryInt(r, "limit", def)
-	if limit <= 0 || limit > 200 {
-		limit = def
-	}
-	offset = QueryInt(r, "offset", 0)
-	if offset < 0 {
-		offset = 0
-	}
-	return limit, offset
+	p := pagination.New(QueryInt(r, "limit", def), QueryInt(r, "offset", 0), def)
+	return p.Limit(), p.Offset()
 }
 
 // QueryInt reads an integer query param, returning def when absent or invalid.
@@ -149,17 +153,17 @@ func QueryInt(r *http.Request, key string, def int) int {
 	return def
 }
 
-// WriteStoreError maps store errors to HTTP responses.
+// WriteStoreError maps store errors to HTTP responses via typed pkg/errors.
 func WriteStoreError(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, store.ErrNotFound):
-		httpx.WriteError(w, http.StatusNotFound, "not_found", "resource not found")
+		response.Fail(w, apperr.NotFound("resource not found"))
 	case errors.Is(err, store.ErrDuplicate):
-		httpx.WriteError(w, http.StatusConflict, "conflict", "resource already exists")
+		response.Fail(w, apperr.Conflict("resource already exists"))
 	case errors.Is(err, store.ErrInsufficientFunds):
-		httpx.WriteError(w, http.StatusPaymentRequired, "insufficient_funds", "insufficient credits")
+		response.Fail(w, apperr.New(http.StatusPaymentRequired, "insufficient_funds", "insufficient credits"))
 	default:
-		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "internal server error")
+		response.Fail(w, apperr.Internal("internal server error"))
 	}
 }
 

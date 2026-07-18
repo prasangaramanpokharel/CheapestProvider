@@ -9,7 +9,6 @@ import (
 	"context"
 	"errors"
 	"log"
-	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -18,7 +17,6 @@ import (
 
 	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/cache"
 	"github.com/prasanga/ai-gateway/internal/config"
 	"github.com/prasanga/ai-gateway/internal/database"
@@ -31,6 +29,10 @@ import (
 	"github.com/prasanga/ai-gateway/internal/queue"
 	"github.com/prasanga/ai-gateway/internal/store"
 	"github.com/prasanga/ai-gateway/internal/worker/analytics"
+	"github.com/prasanga/ai-gateway/internal/worker/mail"
+	"github.com/prasanga/ai-gateway/pkg/auth"
+	"github.com/prasanga/ai-gateway/pkg/logx"
+	"github.com/prasanga/ai-gateway/pkg/version"
 )
 
 // queueAdapter bridges the concrete *queue.Queue to the core.JobQueue port. The
@@ -42,10 +44,11 @@ func (a queueAdapter) Publish(job core.Job) bool { return a.q.Publish(job) }
 
 func main() {
 	ctx := context.Background()
-	logger := slog.New(slog.NewTextHandler(os.Stdout, nil))
 	cfg := config.Load()
+	logger := logx.New(cfg.Env)
 
-	log.Println("ai-gateway: starting...")
+	v := version.Get()
+	logger.Info("ai-gateway: starting", "version", v.Version, "commit", v.Commit)
 
 	// Postgres (Neon). Prefer the pooled endpoint for the stateless API server.
 	db, err := database.New(ctx, database.DefaultConfig(cfg.AppDatabaseURL()))
@@ -130,18 +133,27 @@ func main() {
 		log.Println("ai-gateway: neon auth enabled")
 	}
 
+	// Transactional email (Resend). Optional: without a key, mail is skipped.
+	var emailer core.Emailer
+	if cfg.ResendAPIKey != "" {
+		emailer = mail.New(cfg.ResendAPIKey, cfg.ResendFromEmail)
+		log.Println("ai-gateway: resend email enabled")
+	}
+
 	// HTTP API.
 	srv := &v1.Server{
-		Store:           st,
-		Registry:        reg,
-		Tokens:          auth.NewTokenManager(cfg.JWTSecret, 1*time.Hour, 30*24*time.Hour),
-		Config:          cfg,
-		Logger:          logger,
-		DefaultProvider: defaultProvider,
-		PublicBaseURL:   cfg.PublicBaseURL,
-		CacheTTL:        cfg.CacheTTL,
-		Queue:           queueAdapter{jobQueue},
-		Neon:            neon,
+		Store:            st,
+		Registry:         reg,
+		Tokens:           auth.NewTokenManager(cfg.JWTSecret, 1*time.Hour, 30*24*time.Hour),
+		Config:           cfg,
+		Logger:           logger,
+		DefaultProvider:  defaultProvider,
+		FallbackProvider: cfg.FallbackProvider,
+		PublicBaseURL:    cfg.PublicBaseURL,
+		CacheTTL:         cfg.CacheTTL,
+		Queue:            queueAdapter{jobQueue},
+		Neon:             neon,
+		Emailer:          emailer,
 	}
 	if respCache != nil {
 		srv.Cache = respCache

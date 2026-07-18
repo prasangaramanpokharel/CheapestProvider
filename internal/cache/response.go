@@ -5,14 +5,13 @@ package cache
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"log/slog"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/provider"
+	"github.com/prasanga/ai-gateway/pkg/crypto"
 )
 
 // ResponseCache wraps a Redis client with request-keyed get/set. All operations
@@ -78,8 +77,8 @@ func ResponseKey(req provider.ChatRequest) string {
 	if req.Temperature != nil {
 		b.WriteString(strconv.FormatFloat(*req.Temperature, 'f', -1, 64))
 	}
-	sum := sha256.Sum256([]byte(b.String()))
-	return "resp:v2:" + hex.EncodeToString(sum[:])
+	sum := crypto.SHA256Hex(b.String())
+	return "resp:v2:" + sum
 }
 
 // normalizePrompt canonicalizes transport-level whitespace without altering the

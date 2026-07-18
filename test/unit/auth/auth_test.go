@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prasanga/ai-gateway/internal/auth"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 )
 
 func TestPasswordHashAndCheck(t *testing.T) {

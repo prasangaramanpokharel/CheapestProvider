@@ -20,18 +20,18 @@ import (
 var providerFlight singleflight.Group
 
 // attempt runs routing, cache, the provider call, and billing for a single
-// concrete model (req.Model already set). A provider-side failure returns an
-// Error with code "provider_error" so the caller can decide whether to fail over.
+// concrete model (req.Model already set). The model's native provider is tried
+// first, then the fallback aggregator on the same model. A provider-side failure
+// (all upstreams exhausted) returns an Error with code "provider_error" so the
+// caller can decide whether to fail over to the next model.
 func attempt(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (provider.ChatResponse, *Error) {
 	rt, cerr := resolveModel(ctx, d, req.Model)
 	if cerr != nil {
 		return provider.ChatResponse{}, cerr
 	}
-	prov, ok := d.Registry.Get(rt.providerSlug)
-	if !ok {
-		if prov, ok = d.Registry.Get(d.DefaultProvider); !ok {
-			return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
-		}
+	providers := providerChain(d, rt.providerSlug)
+	if len(providers) == 0 {
+		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
 	}
 
 	// Exact-match response cache. Streams are never cached.
@@ -47,13 +47,37 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 	}
 
-	start := time.Now()
-	resp, err := createMessage(ctx, prov, req, cacheable, cacheKey)
-	latencyMs := int(time.Since(start).Milliseconds())
+	// Native provider first, then the fallback aggregator on the same model.
+	// Billing/pricing key off rt (the native route), so the chosen upstream never
+	// changes the user-facing cost or our margin. The native provider may take a
+	// different wire name (rt.upstreamModel) than the branded slug; the fallback
+	// aggregator serves the slug verbatim.
+	var resp provider.ChatResponse
+	var err error
+	var latencyMs int
+	for i, prov := range providers {
+		wire := req
+		if rt.upstreamModel != "" && prov.Name() == rt.providerSlug {
+			wire.Model = rt.upstreamModel
+		}
+		start := time.Now()
+		resp, err = createMessage(ctx, prov, wire, cacheable, cacheKey)
+		latencyMs = int(time.Since(start).Milliseconds())
+		if err == nil {
+			break
+		}
+		if i < len(providers)-1 {
+			d.Logger.Warn("provider fallback: native failed, retrying on fallback",
+				"model", req.Model, "failed_provider", prov.Name(),
+				"next_provider", providers[i+1].Name(), "error", err.Error())
+		}
+	}
 	if err != nil {
 		logUsage(d, ctx, "error", userID, nil, rt, provider.ChatResponse{}, 0, 0, latencyMs, 0, 0, meta)
 		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_error", err.Error())
 	}
+	// The client always sees the requested slug, never the upstream wire name.
+	resp.Model = req.Model
 
 	if cacheable {
 		if raw, mErr := json.Marshal(resp); mErr == nil {
@@ -67,6 +91,31 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		cacheWrite = resp.Usage.PromptTokens
 	}
 	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, 0, cacheWrite)
+}
+
+// providerChain returns the ordered, deduped adapters to try for a model: the
+// model's native provider first, then d.FallbackProvider (the aggregator) as a
+// safety net. When the native slug has no registered adapter it falls back to
+// d.DefaultProvider. Empty or unregistered slugs are skipped, so an unconfigured
+// fallback is simply a no-op.
+func providerChain(d *core.Deps, nativeSlug string) []provider.Provider {
+	out := make([]provider.Provider, 0, 2)
+	seen := map[string]bool{}
+	add := func(slug string) {
+		if slug == "" || seen[slug] {
+			return
+		}
+		if p, ok := d.Registry.Get(slug); ok {
+			seen[slug] = true
+			out = append(out, p)
+		}
+	}
+	add(nativeSlug)
+	if len(out) == 0 {
+		add(d.DefaultProvider)
+	}
+	add(d.FallbackProvider)
+	return out
 }
 
 // createMessage calls the provider, collapsing concurrent identical cacheable
@@ -86,6 +135,7 @@ func createMessage(ctx context.Context, prov provider.Provider, req provider.Cha
 
 type modelRoute struct {
 	providerSlug   string
+	upstreamModel  string
 	modelID        *string
 	providerID     *string
 	inputCost      float64
@@ -103,8 +153,9 @@ func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, 
 			return modelRoute{}, fail(http.StatusForbidden, "model_disabled", "model is disabled")
 		}
 		return modelRoute{
-			providerSlug: route.ProviderSlug,
-			modelID:      core.Ptr(route.ModelID), providerID: core.Ptr(route.ProviderID),
+			providerSlug:  route.ProviderSlug,
+			upstreamModel: route.UpstreamModelID,
+			modelID:       core.Ptr(route.ModelID), providerID: core.Ptr(route.ProviderID),
 			inputCost: route.InputCost, outputCost: route.OutputCost,
 			cacheReadCost: route.CacheReadCost, marginOverride: route.MarginOverride,
 		}, nil

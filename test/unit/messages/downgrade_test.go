@@ -47,7 +47,7 @@ func newDowngradeDeps(t *testing.T, st *helpers.MemStore, prov provider.Provider
 	}
 }
 
-func newFundedUser(t *testing.T, st *helpers.MemStore, email string) string {
+func newFundedUser(t testing.TB, st *helpers.MemStore, email string) string {
 	t.Helper()
 	user, err := st.CreateUser(t.Context(), email, "hash", nil)
 	if err != nil {

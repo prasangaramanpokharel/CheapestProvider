@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/models"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 

@@ -8,11 +8,12 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/middleware"
 	"github.com/prasanga/ai-gateway/internal/models"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
+	"github.com/prasanga/ai-gateway/pkg/validator"
 )
 
 type Handlers struct{ *core.Deps }
@@ -20,8 +21,8 @@ type Handlers struct{ *core.Deps }
 func New(d *core.Deps) Handlers { return Handlers{d} }
 
 type registerRequest struct {
-	Email        string  `json:"email"`
-	Password     string  `json:"password"`
+	Email        string  `json:"email" validate:"required,email"`
+	Password     string  `json:"password" validate:"required,min=8"`
 	Name         *string `json:"name"`
 	ReferralCode string  `json:"referral_code"`
 }
@@ -40,8 +41,8 @@ func (h Handlers) Register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
-	if req.Email == "" || len(req.Password) < 8 {
-		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "email required and password must be >= 8 chars")
+	if msg := validator.Struct(req); msg != "" {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", msg)
 		return
 	}
 

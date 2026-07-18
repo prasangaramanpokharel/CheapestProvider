@@ -13,10 +13,10 @@ import (
 	"time"
 
 	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/payment"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 )
 
 // TestEnv bundles a fully wired in-memory gateway for handler tests.
@@ -187,4 +187,36 @@ func (p *MockProvider) Calls() int {
 // WithNeon enables the Neon exchange endpoint against a test verifier.
 func WithNeon(v *auth.NeonVerifier) func(*v1.Server) {
 	return func(s *v1.Server) { s.Neon = v }
+}
+
+// FakeEmailer captures sent email for assertions. Safe for concurrent use.
+type FakeEmailer struct {
+	mu   sync.Mutex
+	Sent []SentEmail
+}
+
+// SentEmail is one captured message.
+type SentEmail struct {
+	To      string
+	Subject string
+	HTML    string
+}
+
+func (f *FakeEmailer) Send(ctx context.Context, to, subject, html string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Sent = append(f.Sent, SentEmail{To: to, Subject: subject, HTML: html})
+	return nil
+}
+
+// Messages returns a copy of the captured emails.
+func (f *FakeEmailer) Messages() []SentEmail {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]SentEmail(nil), f.Sent...)
+}
+
+// WithEmailer wires a transactional email sender into the test gateway.
+func WithEmailer(e *FakeEmailer) func(*v1.Server) {
+	return func(s *v1.Server) { s.Emailer = e }
 }

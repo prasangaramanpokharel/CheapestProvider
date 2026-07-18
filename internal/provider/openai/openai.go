@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/provider"
+	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
 // DefaultBaseURL is the public OpenAI API root.
@@ -58,20 +59,8 @@ func NewCompatible(name, apiKey, baseURL, completionsPath string) *Client {
 		apiKey:          apiKey,
 		baseURL:         strings.TrimRight(baseURL, "/"),
 		completionsPath: completionsPath,
-		httpClient:      &http.Client{Timeout: 60 * time.Second, Transport: newTransport()},
+		httpClient:      httpx.PooledClient(60 * time.Second),
 	}
-}
-
-// newTransport tunes connection reuse for a single upstream host. The default
-// http.Transport caps MaxIdleConnsPerHost at 2, forcing a fresh TLS handshake
-// on every concurrent call past the second; raising it keeps warm keep-alive
-// connections to the provider and removes per-request dial + handshake latency.
-func newTransport() *http.Transport {
-	t := http.DefaultTransport.(*http.Transport).Clone()
-	t.MaxIdleConns = 100
-	t.MaxIdleConnsPerHost = 100
-	t.IdleConnTimeout = 90 * time.Second
-	return t
 }
 
 // Name returns the provider slug.

@@ -152,7 +152,7 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
               {groups.map((group) => {
                 const active = group.items.some((i) => pathname === i.url)
                 return (
-                  <Collapsible key={group.title} defaultOpen={active} className="group/collapsible">
+                  <Collapsible key={`${group.title}-${active}`} defaultOpen={active} className="group/collapsible">
                     <SidebarMenuItem>
                       <CollapsibleTrigger
                         render={

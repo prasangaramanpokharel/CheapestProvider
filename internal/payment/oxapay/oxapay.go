@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/payment"
+	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
 // DefaultBaseURL is the OxaPay v1 API root.
@@ -36,7 +37,7 @@ func New(apiKey, baseURL string) *Client {
 	return &Client{
 		apiKey:     apiKey,
 		baseURL:    strings.TrimRight(baseURL, "/"),
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+		httpClient: httpx.Client(30 * time.Second),
 	}
 }
 

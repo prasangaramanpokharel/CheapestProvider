@@ -11,7 +11,7 @@ the gateway verifies it against the project JWKS and swaps it for its own tokens
 4. Everything after (JWT plane, refresh, API keys) is unchanged.
 
 ## Pieces
-- `internal/auth/neon.go` — `NeonVerifier` (JWKS cache; refetch once on unknown kid, ≥1 min apart). Built in `cmd/gateway/main.go` from `NEON_AUTH_BASE_URL`; empty env = endpoint answers 501.
+- `pkg/auth/neon.go` — `NeonVerifier` (JWKS cache; refetch once on unknown kid, ≥1 min apart; uses `retry.NewClient`). Built in `cmd/gateway/main.go` from `NEON_AUTH_BASE_URL`; empty env = endpoint answers 501.
 - `internal/api/v1/auth/neon.go` — `NeonExchange` handler; route in auth/store.go (public plane).
 - `frontend/lib/auth/{server,client}.ts` + `app/api/auth/[...path]/route.ts` — SDK per Neon's Next.js quickstart. Env: `NEON_AUTH_BASE_URL`, `NEON_AUTH_COOKIE_SECRET` in `frontend/.env.local` (gitignored).
 - `frontend/services/auth/neon.ts` — `neonSignUp`/`neonSignIn` (Neon → exchange) and `neonSignOut`.
@@ -24,4 +24,4 @@ the gateway verifies it against the project JWKS and swaps it for its own tokens
 - Tests: `test/unit/auth/neon_test.go` signs tokens with a local Ed25519 key against an httptest JWKS; use `helpers.WithNeon(v)`.
 
 ## Related
-[[auth]] [[api]] [[security]] [[postgres]]
+[[auth]] [[api]] [[security]] [[postgres]] [[shared-pkg]]

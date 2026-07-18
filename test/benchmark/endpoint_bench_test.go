@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/prasanga/ai-gateway/internal/auth"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/test/helpers"
 )
 

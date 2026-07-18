@@ -27,6 +27,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Switch } from "@/components/ui/switch"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -36,8 +37,9 @@ import {
   RefreshIcon,
   Database01Icon,
   CpuIcon,
+  Add01Icon,
 } from "@hugeicons/core-free-icons"
-import { listModels, updateModel, updateModelPricing } from "@/services/admin/catalog"
+import { listModels, updateModel, updateModelPricing, createModel, listProviders } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
 import { formatCost } from "@/lib/utils"
 
@@ -52,12 +54,30 @@ interface Model {
   output_cost?: number
 }
 
+interface Provider {
+  id: string
+  slug: string
+  display_name?: string
+}
+
 export function AdminModelsPage() {
   const [offset, setOffset] = useState(0)
   const [pricingOpen, setPricingOpen] = useState(false)
   const [selectedModel, setSelectedModel] = useState<Model | null>(null)
   const [inputCost, setInputCost] = useState("")
   const [outputCost, setOutputCost] = useState("")
+
+  const [createOpen, setCreateOpen] = useState(false)
+  const [form, setForm] = useState({
+    provider_slug: "",
+    slug: "",
+    display_name: "",
+    upstream_model_id: "",
+    input_cost: "",
+    output_cost: "",
+    enabled: true,
+  })
+  const [creating, setCreating] = useState(false)
 
   const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
@@ -68,6 +88,12 @@ export function AdminModelsPage() {
   )
   const models = (res?.data as Model[]) ?? []
   const total = res?.total ?? 0
+
+  const { data: provRes } = useSWR(
+    token ? authKey(token, "admin:providers", "all") : null,
+    () => listProviders(token, 100, 0),
+  )
+  const providers = (provRes?.data as Provider[]) ?? []
 
   async function handleToggle(modelId: string, enabled: boolean) {
     if (!token) return
@@ -91,6 +117,30 @@ export function AdminModelsPage() {
     }
   }
 
+  async function handleCreate() {
+    if (!token) return
+    setCreating(true)
+    try {
+      await createModel(token, {
+        provider_slug: form.provider_slug,
+        slug: form.slug,
+        display_name: form.display_name,
+        upstream_model_id: form.upstream_model_id || undefined,
+        input_cost: parseFloat(form.input_cost) || 0,
+        output_cost: parseFloat(form.output_cost) || 0,
+        enabled: form.enabled,
+      })
+      toast.success("Model created")
+      setCreateOpen(false)
+      setForm({ provider_slug: "", slug: "", display_name: "", upstream_model_id: "", input_cost: "", output_cost: "", enabled: true })
+      await mutate()
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    } finally {
+      setCreating(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -98,10 +148,16 @@ export function AdminModelsPage() {
           <h2 className="text-2xl font-bold tracking-tight">Models</h2>
           <p className="text-sm text-muted-foreground">Manage AI model catalog and pricing</p>
         </div>
-        <Button variant="outline" onClick={() => mutate()}>
-          <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="mr-2 size-4" />
-          Refresh
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button variant="outline" onClick={() => mutate()}>
+            <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="mr-2 size-4" />
+            Refresh
+          </Button>
+          <Button onClick={() => setCreateOpen(true)}>
+            <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
+            Add model
+          </Button>
+        </div>
       </div>
 
       <Card>
@@ -136,7 +192,7 @@ export function AdminModelsPage() {
                   const providerOff = m.provider_enabled === false
                   return (
                   <TableRow key={m.id}>
-                    <TableCell className="font-mono text-sm">{m.id}</TableCell>
+                    <TableCell className="font-mono text-sm">{m.slug || m.id}</TableCell>
                     <TableCell>{m.display_name || m.id}</TableCell>
                     <TableCell className="text-sm text-muted-foreground">{m.provider_slug || "—"}</TableCell>
                     <TableCell className="text-right font-mono text-sm tabular-nums">
@@ -230,6 +286,67 @@ export function AdminModelsPage() {
           <DialogFooter>
             <Button variant="outline" onClick={() => setPricingOpen(false)}>Cancel</Button>
             <Button onClick={handleUpdatePricing}>Save</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add model</DialogTitle>
+            <DialogDescription>Register a model under a provider with its initial pricing.</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Provider</label>
+              <NativeSelect
+                value={form.provider_slug}
+                onChange={(e) => setForm({ ...form, provider_slug: e.target.value })}
+                className="w-full"
+              >
+                <NativeSelectOption value="">Select a provider…</NativeSelectOption>
+                {providers.map((p) => (
+                  <NativeSelectOption key={p.id} value={p.slug}>{p.display_name || p.slug}</NativeSelectOption>
+                ))}
+              </NativeSelect>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Model slug</label>
+              <Input placeholder="deepseek-v4-flash" value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} />
+              <p className="text-xs text-muted-foreground">What users request and what billing keys off.</p>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Display name</label>
+              <Input placeholder="DeepSeek V4 Flash" value={form.display_name} onChange={(e) => setForm({ ...form, display_name: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Upstream model id <span className="text-muted-foreground">(optional)</span></label>
+              <Input placeholder="deepseek-chat — blank = same as slug" value={form.upstream_model_id} onChange={(e) => setForm({ ...form, upstream_model_id: e.target.value })} />
+              <p className="text-xs text-muted-foreground">The wire name sent to the provider when it differs from the slug.</p>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Input / 1M</label>
+                <Input type="number" step="0.01" placeholder="0.00" value={form.input_cost} onChange={(e) => setForm({ ...form, input_cost: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Output / 1M</label>
+                <Input type="number" step="0.01" placeholder="0.00" value={form.output_cost} onChange={(e) => setForm({ ...form, output_cost: e.target.value })} />
+              </div>
+            </div>
+            <div className="flex items-center justify-between">
+              <label className="text-sm font-medium">Enabled</label>
+              <Switch checked={form.enabled} onCheckedChange={(v) => setForm({ ...form, enabled: v })} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCreateOpen(false)}>Cancel</Button>
+            <Button
+              onClick={handleCreate}
+              disabled={creating || !form.provider_slug || !form.slug || !form.display_name}
+            >
+              {creating ? "Creating…" : "Create"}
+            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

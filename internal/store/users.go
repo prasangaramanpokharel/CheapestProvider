@@ -2,20 +2,18 @@ package store
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/prasanga/ai-gateway/internal/models"
+	"github.com/prasanga/ai-gateway/pkg/crypto"
 )
 
 // newReferralCode returns a short unique-ish invite code, e.g. "FRE-a1b2c3d4e5".
 func newReferralCode() string {
-	b := make([]byte, 5)
-	_, _ = rand.Read(b)
-	return "FRE-" + hex.EncodeToString(b)
+	token, _ := crypto.RandomHex(5)
+	return "FRE-" + token
 }
 
 // CreateUser inserts a user and their wallet in a single transaction.
@@ -142,4 +140,56 @@ func (s *Store) RevokeRefreshToken(ctx context.Context, tokenHash string) error 
 		`UPDATE refresh_tokens SET revoked_at = now() WHERE token_hash = $1 AND revoked_at IS NULL`,
 		tokenHash)
 	return err
+}
+
+// --- password reset tokens ---
+
+// SavePasswordResetToken stores a hashed single-use reset token.
+func (s *Store) SavePasswordResetToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error {
+	_, err := s.pool.Exec(ctx,
+		`INSERT INTO password_reset_tokens (user_id, token_hash, expires_at) VALUES ($1, $2, $3)`,
+		userID, tokenHash, expiresAt)
+	return err
+}
+
+// ConsumePasswordResetToken atomically redeems a live reset token, returning the
+// owning user id. Marking used_at in the same UPDATE prevents token reuse under
+// concurrency. Returns ErrNotFound when the token is missing, expired, or used.
+func (s *Store) ConsumePasswordResetToken(ctx context.Context, tokenHash string) (string, error) {
+	var userID string
+	err := s.pool.QueryRow(ctx,
+		`UPDATE password_reset_tokens SET used_at = now()
+		  WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+		  RETURNING user_id`,
+		tokenHash).Scan(&userID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return userID, err
+}
+
+// UpdatePassword sets a user's password hash. Also revokes their refresh tokens
+// so a reset invalidates existing sessions.
+func (s *Store) UpdatePassword(ctx context.Context, userID, passwordHash string) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback(ctx)
+
+	ct, err := tx.Exec(ctx,
+		`UPDATE users SET password_hash = $2 WHERE id = $1 AND status <> 'deleted'`,
+		userID, passwordHash)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return ErrNotFound
+	}
+	if _, err := tx.Exec(ctx,
+		`UPDATE refresh_tokens SET revoked_at = now() WHERE user_id = $1 AND revoked_at IS NULL`,
+		userID); err != nil {
+		return err
+	}
+	return tx.Commit(ctx)
 }

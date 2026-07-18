@@ -22,7 +22,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { register } from "@/services/auth/auth"
 import { neonSignUp } from "@/services/auth/neon"
-import { GoogleButton } from "@/components/auth/google-button"
+import { SocialButtons } from "@/components/auth/social-buttons"
 import { ApiError } from "@/services/http"
 
 export function SignupForm({ ...props }: React.ComponentProps<"div">) {
@@ -112,7 +112,7 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
                 <Button type="submit" disabled={loading} className="w-full">
                   {loading ? t("creatingAccount") : t("createAccount")}
                 </Button>
-                <GoogleButton />
+                <SocialButtons />
                 <FieldDescription className="text-center">
                   {t("haveAccount")}{" "}
                   <a href="/login" className="underline underline-offset-2">

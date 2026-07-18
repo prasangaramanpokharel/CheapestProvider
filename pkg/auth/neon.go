@@ -9,16 +9,18 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/prasanga/ai-gateway/pkg/retry"
 )
 
 // NeonVerifier validates Managed Better Auth (Neon) JWTs against the project's
 // JWKS endpoint. Keys are cached and refetched once on an unknown kid.
 type NeonVerifier struct {
-	issuer  string
+	issuers []string
 	jwksURL string
 	client  *http.Client
 
@@ -38,10 +40,11 @@ func NewNeonVerifier(baseURL string) (*NeonVerifier, error) {
 	if err != nil || u.Host == "" {
 		return nil, fmt.Errorf("auth: invalid neon auth url %q", baseURL)
 	}
+	base := strings.TrimRight(baseURL, "/")
 	return &NeonVerifier{
-		issuer:  u.Scheme + "://" + u.Host,
-		jwksURL: baseURL + "/.well-known/jwks.json",
-		client:  &http.Client{Timeout: 10 * time.Second},
+		issuers: []string{base, u.Scheme + "://" + u.Host},
+		jwksURL: base + "/.well-known/jwks.json",
+		client:  retry.NewClient(retry.Options{MaxRetries: 3, MinWait: 200 * time.Millisecond, MaxWait: 2 * time.Second, Timeout: 10 * time.Second}),
 		keys:    map[string]ed25519.PublicKey{},
 	}, nil
 }
@@ -58,11 +61,13 @@ func (v *NeonVerifier) Verify(ctx context.Context, token string) (NeonIdentity, 
 		return v.key(ctx, kid)
 	},
 		jwt.WithValidMethods([]string{"EdDSA"}),
-		jwt.WithIssuer(v.issuer),
 		jwt.WithExpirationRequired(),
 	)
 	if err != nil {
 		return NeonIdentity{}, err
+	}
+	if !v.validIssuer(claims.Issuer) {
+		return NeonIdentity{}, fmt.Errorf("auth: unexpected neon issuer %q", claims.Issuer)
 	}
 	if claims.Email == "" || claims.Subject == "" {
 		return NeonIdentity{}, errors.New("auth: neon token missing email or sub")
@@ -71,6 +76,15 @@ func (v *NeonVerifier) Verify(ctx context.Context, token string) (NeonIdentity, 
 		return NeonIdentity{}, errors.New("auth: neon account banned")
 	}
 	return NeonIdentity{Sub: claims.Subject, Email: claims.Email, Name: claims.Name}, nil
+}
+
+func (v *NeonVerifier) validIssuer(iss string) bool {
+	for _, want := range v.issuers {
+		if iss == want {
+			return true
+		}
+	}
+	return false
 }
 
 func (v *NeonVerifier) key(ctx context.Context, kid string) (ed25519.PublicKey, error) {

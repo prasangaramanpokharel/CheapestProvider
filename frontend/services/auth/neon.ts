@@ -8,8 +8,16 @@ import type { TokenResponse } from "@/services/types"
 // short-lived Neon JWT, and exchange it for gateway tokens. The gateway
 // remains the source of truth for wallets, keys, and roles.
 export async function neonExchange(referral_code?: string): Promise<TokenResponse> {
-  const { data, error } = await authClient.$fetch<{ token: string }>("/token")
-  if (error || !data?.token) throw new Error("Could not fetch auth token")
+  // On the OAuth return the session cookie isn't set until getSession consumes
+  // the neon_auth_session_verifier query param; skipping it makes /token fail.
+  const session = await authClient.getSession()
+  if (session.error || !session.data?.user) {
+    throw new Error(session.error?.message || "No active session after sign-in")
+  }
+  const { data, error } = await authClient.token()
+  if (error || !data?.token) {
+    throw new Error(error?.message || "Could not fetch auth token")
+  }
   const res = await api<TokenResponse>("/auth/neon", {
     method: "POST",
     body: JSON.stringify({ token: data.token, ...(referral_code ? { referral_code } : {}) }),
@@ -30,9 +38,9 @@ export async function neonSignIn(email: string, password: string) {
   return neonExchange()
 }
 
-export async function neonGoogle(callbackURL: string) {
-  const { error } = await authClient.signIn.social({ provider: "google", callbackURL })
-  if (error) throw new Error(error.message || "Google sign-in failed")
+export async function neonSocial(provider: "google" | "github", callbackURL: string) {
+  const { error } = await authClient.signIn.social({ provider, callbackURL })
+  if (error) throw new Error(error.message || "Sign-in failed")
 }
 
 export function neonSignOut() {

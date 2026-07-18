@@ -46,6 +46,41 @@ func (h Handlers) SyncProviders(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "providers": h.Registry.List()})
 }
 
+type createModelRequest struct {
+	ProviderSlug    string  `json:"provider_slug"`
+	Slug            string  `json:"slug"`
+	DisplayName     string  `json:"display_name"`
+	UpstreamModelID string  `json:"upstream_model_id"`
+	InputCost       float64 `json:"input_cost"`
+	OutputCost      float64 `json:"output_cost"`
+	Enabled         bool    `json:"enabled"`
+}
+
+// CreateModel adds a catalog model under a provider with its initial price.
+// Provider is chosen by slug; upstream_model_id is the wire name (empty = slug).
+func (h Handlers) CreateModel(w http.ResponseWriter, r *http.Request) {
+	var req createModelRequest
+	if err := httpx.Decode(r, &req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
+	}
+	if req.ProviderSlug == "" || req.Slug == "" || req.DisplayName == "" || req.InputCost < 0 || req.OutputCost < 0 {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "provider_slug, slug, display_name required; costs >= 0")
+		return
+	}
+	id, err := h.Store.CreateModel(r.Context(), store.ModelCreate{
+		ProviderSlug: req.ProviderSlug, Slug: req.Slug, DisplayName: req.DisplayName,
+		UpstreamModelID: req.UpstreamModelID, InputCost: req.InputCost,
+		OutputCost: req.OutputCost, Enabled: req.Enabled,
+	})
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+	audit.Record(r, h.Deps, "create_model", "model", id, map[string]any{"slug": req.Slug, "provider_slug": req.ProviderSlug})
+	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"id": id, "status": "created"})
+}
+
 func (h Handlers) ListModels(w http.ResponseWriter, r *http.Request) {
 	limit, offset := core.Pagination(r, 50)
 	m, err := h.Store.ListModels(r.Context(), limit, offset)

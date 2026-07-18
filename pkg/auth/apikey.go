@@ -1,10 +1,6 @@
 package auth
 
-import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/hex"
-)
+import "github.com/prasanga/ai-gateway/pkg/crypto"
 
 // APIKeyPrefix is the human-visible prefix for gateway API keys.
 const APIKeyPrefix = "sk-gw-"
@@ -22,11 +18,11 @@ type GeneratedKey struct {
 
 // GenerateAPIKey mints a new random API key.
 func GenerateAPIKey() (GeneratedKey, error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	token, err := crypto.RandomHex(32)
+	if err != nil {
 		return GeneratedKey{}, err
 	}
-	full := APIKeyPrefix + hex.EncodeToString(b)
+	full := APIKeyPrefix + token
 	prefix := full
 	if len(full) > prefixDisplayLen {
 		prefix = full[:prefixDisplayLen]
@@ -37,6 +33,5 @@ func GenerateAPIKey() (GeneratedKey, error) {
 // HashAPIKey returns the hex SHA-256 of a full API key. Lookups compare hashes,
 // so the plaintext key is never stored.
 func HashAPIKey(full string) string {
-	sum := sha256.Sum256([]byte(full))
-	return hex.EncodeToString(sum[:])
+	return crypto.SHA256Hex(full)
 }

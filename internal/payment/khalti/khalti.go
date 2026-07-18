@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/payment"
+	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
 // DefaultBaseURL is the Khalti sandbox API root. Production is
@@ -37,7 +38,7 @@ func New(secretKey, baseURL string) *Client {
 	return &Client{
 		secretKey:  secretKey,
 		baseURL:    strings.TrimRight(baseURL, "/"),
-		httpClient: &http.Client{Timeout: 30 * time.Second},
+		httpClient: httpx.Client(30 * time.Second),
 	}
 }
 

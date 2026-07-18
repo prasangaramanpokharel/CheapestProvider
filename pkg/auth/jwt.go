@@ -1,15 +1,13 @@
 package auth
 
 import (
-	"crypto/rand"
-	"crypto/sha256"
-	"encoding/base64"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
 
 	"github.com/golang-jwt/jwt/v5"
+
+	"github.com/prasanga/ai-gateway/pkg/crypto"
 )
 
 // ErrInvalidToken is returned when an access token cannot be validated.
@@ -29,6 +27,9 @@ func NewTokenManager(secret string, accessTTL, refreshTTL time.Duration) *TokenM
 
 // RefreshTTL exposes the configured refresh-token lifetime.
 func (m *TokenManager) RefreshTTL() time.Duration { return m.refreshTTL }
+
+// PasswordResetTTL is how long a password-reset link stays valid.
+func (m *TokenManager) PasswordResetTTL() time.Duration { return time.Hour }
 
 // IssueAccess returns a signed access token for userID and its expiry.
 func (m *TokenManager) IssueAccess(userID string) (string, time.Time, error) {
@@ -65,16 +66,20 @@ func (m *TokenManager) ParseAccess(token string) (string, error) {
 // GenerateRefreshToken returns a new opaque refresh token (raw, to hand to the
 // client) and its SHA-256 hash (to store).
 func GenerateRefreshToken() (raw, hash string, err error) {
-	b := make([]byte, 32)
-	if _, err := rand.Read(b); err != nil {
+	raw, err = crypto.RandomURLToken(32)
+	if err != nil {
 		return "", "", err
 	}
-	raw = base64.RawURLEncoding.EncodeToString(b)
 	return raw, HashToken(raw), nil
+}
+
+// GeneratePasswordResetToken returns a new opaque reset token and its hash. Same
+// construction as refresh tokens: only the hash is ever stored.
+func GeneratePasswordResetToken() (raw, hash string, err error) {
+	return GenerateRefreshToken()
 }
 
 // HashToken returns the hex SHA-256 of a token (refresh tokens, etc.).
 func HashToken(raw string) string {
-	sum := sha256.Sum256([]byte(raw))
-	return hex.EncodeToString(sum[:])
+	return crypto.SHA256Hex(raw)
 }

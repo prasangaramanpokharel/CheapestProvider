@@ -19,11 +19,11 @@ import (
 	"time"
 
 	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/database"
 	"github.com/prasanga/ai-gateway/internal/provider/openai"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 )
 
 func TestEndToEndFlow(t *testing.T) {

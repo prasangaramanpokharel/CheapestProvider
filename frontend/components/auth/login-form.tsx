@@ -23,7 +23,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { login } from "@/services/auth/auth"
 import { neonSignIn } from "@/services/auth/neon"
-import { GoogleButton } from "@/components/auth/google-button"
+import { SocialButtons } from "@/components/auth/social-buttons"
 import { ApiError } from "@/services/http"
 
 export function LoginForm({
@@ -87,7 +87,7 @@ export function LoginForm({
                 <div className="flex items-center">
                   <FieldLabel htmlFor="password">{t("password")}</FieldLabel>
                   <a
-                    href="#"
+                    href="/forgot-password"
                     className="ml-auto inline-block text-sm underline-offset-4 hover:underline"
                   >
                     {t("forgotPassword")}
@@ -99,7 +99,7 @@ export function LoginForm({
                 <Button type="submit" disabled={loading} className="w-full">
                   {loading ? t("loggingIn") : t("login")}
                 </Button>
-                <GoogleButton />
+                <SocialButtons />
                 <FieldDescription className="text-center">
                   {t("noAccount")}{" "}
                   <a href="/signup" className="underline underline-offset-2">

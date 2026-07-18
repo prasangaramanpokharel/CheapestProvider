@@ -10,6 +10,7 @@ import (
 	adminapi "github.com/prasanga/ai-gateway/internal/api/v1/admin"
 	apikeysapi "github.com/prasanga/ai-gateway/internal/api/v1/apikeys"
 	authapi "github.com/prasanga/ai-gateway/internal/api/v1/auth"
+	forgetpasswordapi "github.com/prasanga/ai-gateway/internal/api/v1/auth/forget-password"
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
 	creditpackagesapi "github.com/prasanga/ai-gateway/internal/api/v1/creditpackages"
 	dashboardapi "github.com/prasanga/ai-gateway/internal/api/v1/dashboard"
@@ -27,10 +28,11 @@ import (
 
 // registerRoutes mounts every resource module's routes on the shared planes.
 func registerRoutes(rt core.Router, d *core.Deps) {
-	healthapi.Register(rt, d)   // public probes
-	authapi.Register(rt, d)     // auth + profile (+ /user aliases)
-	apikeysapi.Register(rt, d)  // API-key management
-	messagesapi.Register(rt, d) // AI data plane (+ /v1 wire-compat)
+	healthapi.Register(rt, d)         // public probes
+	authapi.Register(rt, d)           // auth + profile (+ /user aliases)
+	forgetpasswordapi.Register(rt, d) // forgot/reset password
+	apikeysapi.Register(rt, d)        // API-key management
+	messagesapi.Register(rt, d)       // AI data plane (+ /v1 wire-compat)
 	walletapi.Register(rt, d)
 	redeemapi.Register(rt, d)
 	usageapi.Register(rt, d)

@@ -42,6 +42,27 @@ export const listModels = (token: string, limit?: number, offset?: number) => {
     api<{ data: unknown[]; total: number }>(`/admin/models${qs ? `?${qs}` : ""}`, { token }), 15_000)
 }
 
+export const createModel = async (
+  token: string,
+  data: {
+    provider_slug: string
+    slug: string
+    display_name: string
+    upstream_model_id?: string
+    input_cost: number
+    output_cost: number
+    enabled?: boolean
+  },
+) => {
+  const res = await api<{ id: string; status: string }>("/admin/models", {
+    method: "POST",
+    token,
+    body: JSON.stringify(data),
+  })
+  invalidate("admin:models")
+  return res
+}
+
 export const updateModel = async (
   token: string,
   id: string,

@@ -165,46 +165,43 @@ Every design decision should support these goals.
 │
 ├── configs/                  # Config files (yaml/toml) per environment
 │
-├── internal/                 # Private application code
+├── internal/                 # Private application code (business logic)
 │   ├── api/
 │   │   └── v1/               # Versioned HTTP handlers (Messages API)
 │   │
-│   ├── anthropic/            # Anthropic Messages API types & translation
-│   ├── auth/                 # API key auth, sessions, permissions
-│   ├── billing/              # Credit billing & metering
 │   ├── cache/                # Prompt & response caching (Redis)
-│   ├── config/               # Config loading & validation
+│   ├── config/               # Config schema + Load() (delegates parsing to pkg/config)
 │   ├── database/             # PostgreSQL access & migrations wiring
-│   ├── logger/               # Structured logging
-│   ├── middleware/           # HTTP middleware (auth, rate limit, logging)
-│   ├── models/              # Domain models & model catalog
-│   ├── observability/        # Metrics, tracing, health
+│   ├── middleware/           # HTTP middleware (auth, request-id, logging, recover)
+│   ├── models/               # Domain models & model catalog
+│   ├── payment/              # Payment gateways (oxapay, khalti)
 │   ├── provider/             # Provider abstraction layer
 │   │   ├── registry/         # Provider registration & lookup
-│   │   ├── router/           # Provider selection & failover
-│   │   ├── deepseek/
-│   │   ├── qwen/
-│   │   ├── gemini/
-│   │   ├── claude/
-│   │   ├── openai/
-│   │   ├── grok/
-│   │   └── kimi/
+│   │   ├── openai/           # OpenAI-compatible adapter (backs the open-model pool)
+│   │   └── anthropic/        # Anthropic adapter
 │   │
 │   ├── queue/                # Async job queue
-│   ├── storage/              # Object storage (images/attachments)
-│   ├── stream/               # SSE streaming primitives
-│   ├── usage/                # Usage tracking & aggregation
-│   └── worker/               # Background workers
+│   ├── store/                # The ONLY SQL layer
+│   ├── usage/                # Usage tracking, email templates
+│   └── worker/               # Background workers (analytics, mail)
 │
-├── pkg/                      # Reusable libraries (importable)
-│   ├── httpx/                # HTTP helpers
-│   ├── jsonx/                # JSON helpers
-│   ├── retry/                # Retry & backoff
-│   └── validator/            # Request validation
+├── pkg/                      # Generic reusable libraries (no gateway business logic)
+│   ├── auth/                # JWT, API keys, password (bcrypt), Neon verifier
+│   ├── config/              # Generic env readers (String/Int/Bool/Float/Duration/List)
+│   ├── crypto/              # SHA256, random hex/url-token/bytes
+│   ├── errors/              # Typed API errors (Status+Code+Message)
+│   ├── httpx/               # JSON request/response helpers + HTTP client factory
+│   ├── logx/                # slog logger factory (New(env))
+│   ├── pagination/          # Clamped limit/offset + Meta
+│   ├── ratelimit/           # Per-key token-bucket limiter + middleware
+│   ├── response/            # HTTP wire format ({"error":{code,message}})
+│   ├── retry/               # Retrying HTTP client (backoff + jitter)
+│   ├── validator/           # Single shared struct validator
+│   └── version/             # Build metadata (ldflags)
 │
 ├── migrations/               # SQL migrations
 ├── scripts/                  # Dev & ops scripts
-├── test/                     # Integration & e2e tests
+├── test/                     # Unit, integration & e2e tests
 └── docs/                     # Additional documentation
 ```
 
@@ -212,18 +209,27 @@ Every design decision should support these goals.
 
 # Skill Library (read first — saves tokens)
 
-Before working in a domain, read the matching reference in `.skills/<domain>/skill.md`
-instead of re-scanning the codebase. Index: `.skills/README.md`. Domains: architecture,
-go, api, auth, billing, database, postgres, redis, cache, provider, anthropic,
-migrations, testing, security, logging. Update the relevant `skill.md` when a
-convention changes.
+Before working in a domain, read the matching reference in `.claude/skills/<domain>/skill.md`
+instead of re-scanning the codebase. Index: `.claude/skills/README.md`. Domains: architecture,
+go, api, auth, neon-auth, billing, database, postgres, redis, cache, provider, anthropic,
+migrations, testing, security, logging, rbac, queue, oxapay. The shared `pkg/`
+modules are documented in `.agents/skills/shared-pkg/SKILL.md`. Update the relevant
+`skill.md` when a convention changes.
 
 ---
 
 # Conventions for Agents
 
-- `internal/` holds private code that must not be imported by external modules.
-- `pkg/` holds generic, reusable libraries with no gateway-specific business logic.
+- `internal/` holds private business logic that must not be imported by external modules.
+- `pkg/` holds generic, reusable libraries with no gateway-specific business logic;
+  `pkg/` must never import `internal/` (keeps the dependency graph acyclic).
+- Reuse the shared `pkg/` modules instead of re-implementing: JSON/errors via
+  `pkg/httpx`+`pkg/response`, env via `pkg/config`, hashing/random via `pkg/crypto`,
+  JWT/API-key/password via `pkg/auth`, validation via `pkg/validator`, retrying
+  HTTP via `pkg/retry`, outbound clients via `httpx.Client`/`httpx.PooledClient`,
+  logging via `pkg/logx`, pagination via `pkg/pagination`. Never hand-build error
+  JSON or `&http.Client{}` literals. See `.agents/skills/shared-pkg/SKILL.md`.
+- IDs are generated by Postgres (`uuid DEFAULT uuidv7()`), never in Go handlers.
 - Every new provider lives under `internal/provider/<name>/`, implements the
   shared Provider interface, and is registered in `internal/provider/registry/`.
 - Business logic must never branch on a specific provider name; route through

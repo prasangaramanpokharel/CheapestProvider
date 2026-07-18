@@ -4,13 +4,23 @@
 SHELL := /bin/bash
 LOAD_ENV := set -a; [ -f .env ] && . ./.env; set +a;
 
-.PHONY: build vet run migrate migrate-status \
+VERSION_PKG := github.com/prasanga/ai-gateway/pkg/version
+VERSION := $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+COMMIT := $(shell git rev-parse --short HEAD 2>/dev/null)
+DATE := $(shell date -u +%Y-%m-%dT%H:%M:%SZ)
+LDFLAGS := -X $(VERSION_PKG).Version=$(VERSION) -X $(VERSION_PKG).Commit=$(COMMIT) -X $(VERSION_PKG).Date=$(DATE)
+
+.PHONY: build gateway vet run migrate migrate-status \
         test test-unit test-integration test-live \
         bench load cover
 
 ## build: compile everything
 build:
 	go build ./...
+
+## gateway: build the gateway binary with version metadata stamped in
+gateway:
+	go build -ldflags "$(LDFLAGS)" -o gateway ./cmd/gateway
 
 ## vet: static analysis
 vet:

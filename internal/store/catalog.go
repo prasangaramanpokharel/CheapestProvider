@@ -12,10 +12,14 @@ type ModelRoute struct {
 	ModelID string
 	// Slug is the concrete model slug. It equals the requested slug for a direct
 	// lookup, and identifies the chosen model when auto routing forwards upstream.
-	Slug         string
-	ProviderID   string
-	ProviderSlug string
-	Enabled      bool
+	Slug string
+	// UpstreamModelID is the model name sent to the provider on the wire; empty
+	// means "same as Slug". Lets a branded catalog slug map to a different
+	// provider-facing name (e.g. deepseek-v4-flash → deepseek-chat).
+	UpstreamModelID string
+	ProviderID      string
+	ProviderSlug    string
+	Enabled         bool
 	// Costs are credits per 1,000,000 tokens; zero if no active pricing row.
 	InputCost  float64
 	OutputCost float64
@@ -40,8 +44,9 @@ type ModelRoute struct {
 func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, error) {
 	var r ModelRoute
 	var input, output, cacheRead *float64
+	var upstream *string
 	err := s.pool.QueryRow(ctx,
-		`SELECT m.id, m.slug, p.id, p.slug, (m.enabled AND p.enabled),
+		`SELECT m.id, m.slug, m.upstream_model_id, p.id, p.slug, (m.enabled AND p.enabled),
 		        pr.input_cost, pr.output_cost, pr.cache_read_cost, m.margin_override
 		   FROM models m
 		   JOIN providers p ON p.id = m.provider_id
@@ -53,13 +58,16 @@ func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, er
 		           COALESCE(pr.input_cost, 0) + COALESCE(pr.output_cost, 0) ASC,
 		           p.priority ASC
 		  LIMIT 1`, slug).
-		Scan(&r.ModelID, &r.Slug, &r.ProviderID, &r.ProviderSlug, &r.Enabled,
+		Scan(&r.ModelID, &r.Slug, &upstream, &r.ProviderID, &r.ProviderSlug, &r.Enabled,
 			&input, &output, &cacheRead, &r.MarginOverride)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ModelRoute{}, ErrNotFound
 	}
 	if err != nil {
 		return ModelRoute{}, err
+	}
+	if upstream != nil {
+		r.UpstreamModelID = *upstream
 	}
 	if input != nil {
 		r.InputCost = *input

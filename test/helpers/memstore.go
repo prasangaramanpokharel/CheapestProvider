@@ -40,6 +40,7 @@ type MemStore struct {
 	keys     map[string]models.APIKey // id -> key
 	keyHash  map[string]string        // key_hash -> id
 	refresh  map[string]refreshRow    // token_hash -> row
+	reset    map[string]resetRow      // token_hash -> reset token row
 	catalog  map[string]store.ModelRoute
 	catOpen  map[string]bool // model slug -> provider is_open (auto pool eligibility)
 	usage    []store.UsageParams
@@ -73,6 +74,12 @@ type refreshRow struct {
 	revoked bool
 }
 
+type resetRow struct {
+	userID  string
+	expires time.Time
+	used    bool
+}
+
 // NewMemStore returns an empty in-memory store.
 func NewMemStore() *MemStore {
 	return &MemStore{
@@ -82,6 +89,7 @@ func NewMemStore() *MemStore {
 		keys:        map[string]models.APIKey{},
 		keyHash:     map[string]string{},
 		refresh:     map[string]refreshRow{},
+		reset:       map[string]resetRow{},
 		catalog:     map[string]store.ModelRoute{},
 		catOpen:     map[string]bool{},
 		roles:       map[string]map[string]bool{},
@@ -239,6 +247,54 @@ func (m *MemStore) RevokeRefreshToken(ctx context.Context, tokenHash string) err
 	if row, ok := m.refresh[tokenHash]; ok {
 		row.revoked = true
 		m.refresh[tokenHash] = row
+	}
+	return nil
+}
+
+// --- password reset tokens ---
+
+func (m *MemStore) SavePasswordResetToken(ctx context.Context, userID, tokenHash string, expiresAt time.Time) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.reset[tokenHash] = resetRow{userID: userID, expires: expiresAt}
+	return nil
+}
+
+func (m *MemStore) ConsumePasswordResetToken(ctx context.Context, tokenHash string) (string, error) {
+	if err := m.guard(ctx); err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	row, ok := m.reset[tokenHash]
+	if !ok || row.used || time.Now().After(row.expires) {
+		return "", store.ErrNotFound
+	}
+	row.used = true
+	m.reset[tokenHash] = row
+	return row.userID, nil
+}
+
+func (m *MemStore) UpdatePassword(ctx context.Context, userID, passwordHash string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	u, ok := m.users[userID]
+	if !ok || u.Status == "deleted" {
+		return store.ErrNotFound
+	}
+	u.PasswordHash = passwordHash
+	m.users[userID] = u
+	for h, row := range m.refresh {
+		if row.userID == userID {
+			row.revoked = true
+			m.refresh[h] = row
+		}
 	}
 	return nil
 }
@@ -767,6 +823,26 @@ func (m *MemStore) CountModels(ctx context.Context) (int, error) {
 }
 func (m *MemStore) UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error {
 	return m.guard(ctx)
+}
+
+// CreateModel registers a model route so the created slug becomes routable, and
+// reports ErrDuplicate on a repeated slug (mirrors the unique (provider, slug)).
+func (m *MemStore) CreateModel(ctx context.Context, c store.ModelCreate) (string, error) {
+	if err := m.guard(ctx); err != nil {
+		return "", err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if _, exists := m.catalog[c.Slug]; exists {
+		return "", store.ErrDuplicate
+	}
+	id := m.id("model")
+	m.catalog[c.Slug] = store.ModelRoute{
+		ModelID: id, Slug: c.Slug, UpstreamModelID: c.UpstreamModelID,
+		ProviderID: m.id("provider"), ProviderSlug: c.ProviderSlug, Enabled: c.Enabled,
+		InputCost: c.InputCost, OutputCost: c.OutputCost,
+	}
+	return id, nil
 }
 func (m *MemStore) UpsertModelPricing(ctx context.Context, modelID string, in, out float64) error {
 	return m.guard(ctx)
@@ -1373,6 +1449,16 @@ func (m *MemStore) AddOpenModel(slug, providerSlug string, inputCost, outputCost
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.catOpen[slug] = true
+}
+
+// SetModelUpstream sets the upstream (wire) name on an existing model route,
+// so the slug the user requests can differ from what the provider receives.
+func (m *MemStore) SetModelUpstream(slug, upstream string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r := m.catalog[slug]
+	r.UpstreamModelID = upstream
+	m.catalog[slug] = r
 }
 
 // SetModelCacheReadCost sets the provider cache-read rate on an existing model

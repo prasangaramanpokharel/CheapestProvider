@@ -9,8 +9,8 @@ import (
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/audit"
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 

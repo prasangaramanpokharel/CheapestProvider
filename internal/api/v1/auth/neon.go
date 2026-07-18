@@ -1,14 +1,13 @@
 package auth
 
 import (
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"net/http"
 	"strings"
 
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/store"
+	"github.com/prasanga/ai-gateway/pkg/auth"
+	"github.com/prasanga/ai-gateway/pkg/crypto"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
@@ -41,12 +40,12 @@ func (h Handlers) NeonExchange(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, store.ErrNotFound) {
 		// Local password is never used for Neon-born accounts: random secret,
 		// bcrypt-hashed, so password login stays uniformly rejected.
-		buf := make([]byte, 32)
-		if _, rerr := rand.Read(buf); rerr != nil {
+		secret, rerr := crypto.RandomHex(32)
+		if rerr != nil {
 			httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not create user")
 			return
 		}
-		hash, herr := auth.HashPassword(hex.EncodeToString(buf))
+		hash, herr := auth.HashPassword(secret)
 		if herr != nil {
 			httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not create user")
 			return

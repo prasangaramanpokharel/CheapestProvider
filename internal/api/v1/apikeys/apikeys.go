@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/middleware"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 

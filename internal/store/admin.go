@@ -182,6 +182,65 @@ func (s *Store) UpdateModel(ctx context.Context, id string, u ModelUpdate) error
 		id, u.Enabled, u.DisplayName)
 }
 
+// ModelCreate carries the fields to create a catalog model plus its initial
+// price. ProviderSlug picks the provider; UpstreamModelID is the wire name sent
+// to that provider (empty = same as Slug).
+type ModelCreate struct {
+	ProviderSlug    string
+	Slug            string
+	DisplayName     string
+	UpstreamModelID string
+	InputCost       float64
+	OutputCost      float64
+	Enabled         bool
+}
+
+// CreateModel inserts a model under the named provider and opens its first
+// active price, in one transaction. Returns ErrNotFound if the provider slug is
+// unknown and ErrDuplicate if the provider already has a model with that slug.
+func (s *Store) CreateModel(ctx context.Context, c ModelCreate) (string, error) {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback(ctx)
+
+	var providerID string
+	err = tx.QueryRow(ctx, `SELECT id FROM providers WHERE slug = $1`, c.ProviderSlug).Scan(&providerID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+
+	var upstream *string
+	if c.UpstreamModelID != "" {
+		upstream = &c.UpstreamModelID
+	}
+	var modelID string
+	err = tx.QueryRow(ctx,
+		`INSERT INTO models (provider_id, slug, display_name, upstream_model_id, enabled)
+		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
+		providerID, c.Slug, c.DisplayName, upstream, c.Enabled).Scan(&modelID)
+	if isUniqueViolation(err) {
+		return "", ErrDuplicate
+	}
+	if err != nil {
+		return "", err
+	}
+
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO model_pricing (model_id, input_cost, output_cost) VALUES ($1, $2, $3)`,
+		modelID, c.InputCost, c.OutputCost); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return "", err
+	}
+	return modelID, nil
+}
+
 // UpsertModelPricing closes the current active price and inserts a new one,
 // preserving pricing history (time-versioned). Costs are credits per 1M tokens.
 func (s *Store) UpsertModelPricing(ctx context.Context, modelID string, inputCost, outputCost float64) error {

@@ -2,9 +2,9 @@ package auth
 
 import "github.com/prasanga/ai-gateway/internal/api/v1/core"
 
-// Register mounts auth (public register/login/refresh/logout + password/email
+// Register mounts auth (public register/login/refresh/logout + email verify
 // stubs) and the JWT-protected profile handlers, including their /api/v1/user
-// aliases.
+// aliases. Forgot/reset password lives in the forget-password subpackage.
 func Register(rt core.Router, d *core.Deps) {
 	h := New(d)
 
@@ -16,8 +16,6 @@ func Register(rt core.Router, d *core.Deps) {
 	rt.Authed("GET /api/v1/auth/me", h.Me)
 	rt.Authed("PATCH /api/v1/auth/profile", h.UpdateProfile)
 	rt.Authed("DELETE /api/v1/auth/account", h.DeleteAccount)
-	rt.Pub("POST /api/v1/auth/forgot-password", core.Stub)
-	rt.Pub("POST /api/v1/auth/reset-password", core.Stub)
 	rt.Pub("POST /api/v1/auth/verify-email", core.Stub)
 	rt.Pub("POST /api/v1/auth/resend-verification", core.Stub)
 

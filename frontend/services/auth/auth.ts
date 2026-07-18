@@ -25,6 +25,18 @@ export const refresh = (refresh_token: string) =>
     body: JSON.stringify({ refresh_token }),
   })
 
+export const forgotPassword = (email: string) =>
+  api<{ status: string; detail: string }>("/auth/forgot-password", {
+    method: "POST",
+    body: JSON.stringify({ email }),
+  })
+
+export const resetPassword = (token: string, password: string) =>
+  api<{ status: string }>("/auth/reset-password", {
+    method: "POST",
+    body: JSON.stringify({ token, password }),
+  })
+
 export const logout = async (refresh_token: string) => {
   const res = await api<{ status: string }>("/auth/logout", {
     method: "POST",

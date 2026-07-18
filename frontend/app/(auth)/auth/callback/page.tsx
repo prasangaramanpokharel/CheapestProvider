@@ -24,8 +24,9 @@ export default function AuthCallbackPage() {
         localStorage.setItem("refresh_token", res.refresh_token)
         router.replace("/")
       })
-      .catch(() => {
-        setError(t("googleError"))
+      .catch((err) => {
+        console.error("neon exchange failed:", err)
+        setError(err instanceof Error ? err.message : t("googleError"))
       })
   }, [router, t])
 

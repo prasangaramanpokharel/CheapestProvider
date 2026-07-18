@@ -1,34 +1,20 @@
-// Package httpx holds small HTTP helpers shared across handlers.
 package httpx
 
 import (
 	"encoding/json"
 	"net/http"
+
+	"github.com/prasanga/ai-gateway/pkg/response"
 )
-
-// ErrorBody is the standard error envelope: {"error": {"code","message"}}.
-type ErrorBody struct {
-	Error ErrorDetail `json:"error"`
-}
-
-// ErrorDetail describes a single error.
-type ErrorDetail struct {
-	Code    string `json:"code"`
-	Message string `json:"message"`
-}
 
 // WriteJSON encodes v as JSON with the given status code.
 func WriteJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	if v != nil {
-		_ = json.NewEncoder(w).Encode(v)
-	}
+	response.JSON(w, status, v)
 }
 
 // WriteError writes a standard error envelope.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
-	WriteJSON(w, status, ErrorBody{Error: ErrorDetail{Code: code, Message: message}})
+	response.Err(w, status, code, message)
 }
 
 // Decode reads and strictly decodes a JSON request body into dst.

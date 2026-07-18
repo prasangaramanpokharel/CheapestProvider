@@ -47,7 +47,13 @@ Each is a `core.Register` = `func(pattern string, h http.HandlerFunc)`.
 - Reuse first: prefer an existing `Handlers` method, store call, and `core` helper
   over adding a near-duplicate. One route pattern is registered exactly once.
 - Responses `httpx.WriteJSON(w, status, v)`; errors `httpx.WriteError(w, status,
-  code, msg)` → `{"error":{"code","message"}}`; store errors `core.WriteStoreError`.
+  code, msg)` → `{"error":{"code","message"}}` (both delegate to `pkg/response`).
+  Store errors: `core.WriteStoreError` builds a typed `pkg/errors.Error` and renders
+  it via `response.Fail`. Never hand-build error JSON.
+- Outbound HTTP: `httpx.Client(timeout)` or `httpx.PooledClient(timeout)` — never
+  `&http.Client{}` literals. Retrying calls use `pkg/retry`. See [[shared-pkg]].
+- Request validation: tag structs (`validate:"required,email"`) and check with
+  `validator.Struct(req)` (single shared instance in `pkg/validator`).
 - Decode: `httpx.Decode` (strict) for dashboard APIs; `httpx.DecodeLenient` for
   wire-compat endpoints (clients send extra fields).
 - Compat entrypoints call `chat.Process(ctx, h.Deps, userID, req, meta)`; the model
@@ -57,7 +63,7 @@ Each is a `core.Register` = `func(pattern string, h http.HandlerFunc)`.
   stream events; Anthropic uses `{"type":"error","error":{...}}` + `stop_reason`.
   See [[anthropic]].
 - Auth: dashboard = JWT (`RequireJWT`); data plane = `x-api-key` (`RequireAPIKey`).
-  See [[auth]].
+  Data plane is additionally rate-limited per API key (`pkg/ratelimit`). See [[auth]].
 
 ## Related
-[[architecture]] [[auth]] [[rbac]] [[anthropic]] [[provider]] [[billing]] [[testing]]
+[[architecture]] [[auth]] [[rbac]] [[anthropic]] [[provider]] [[billing]] [[testing]] [[shared-pkg]]

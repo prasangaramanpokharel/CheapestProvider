@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/middleware"
+	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/test/helpers"
 )
 
