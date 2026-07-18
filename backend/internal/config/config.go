@@ -11,6 +11,7 @@ import (
 
 // Config holds runtime configuration.
 type Config struct {
+	Host              string // interface to bind (empty = all interfaces)
 	Port              string
 	Env               string
 	DatabaseURL       string // direct endpoint (migrations, workers)
@@ -91,6 +92,7 @@ func loadOpenProviders() []OpenProviderConfig {
 // Load reads configuration from environment variables, applying defaults.
 func Load() Config {
 	return Config{
+		Host:               env.String("HOST", "0.0.0.0"),
 		Port:               env.String("PORT", "8080"),
 		Env:                env.String("ENV", "development"),
 		DatabaseURL:        os.Getenv("DATABASE_URL"),

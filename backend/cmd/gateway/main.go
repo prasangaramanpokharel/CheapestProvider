@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -214,7 +215,7 @@ func main() {
 	}
 
 	httpSrv := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler:           srv.NewRouter(),
 		ReadHeaderTimeout: 10 * time.Second,
 		IdleTimeout:       120 * time.Second,
@@ -222,7 +223,7 @@ func main() {
 
 	// Graceful shutdown.
 	go func() {
-		log.Printf("ai-gateway: listening on :%s", cfg.Port)
+		log.Printf("ai-gateway: listening on %s", net.JoinHostPort(cfg.Host, cfg.Port))
 		if err := httpSrv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Fatalf("ai-gateway: http server: %v", err)
 		}
