@@ -13,7 +13,7 @@ Canonical map of the AI Gateway. Read this before cross-cutting changes.
 - `internal/middleware` — RequestID, Logger, Recover, RequireJWT, RequireAPIKey, RequireRole, CORS.
 - `internal/api/v1` — router (`server.go`) + one subpackage per resource (`auth/`, `apikeys/`, `messages/`, `wallet/`, `usage/`, `dashboard/`, `payments/`, `referrals/`, `support/`, `admin/`, `health/`); `core/` holds shared `Deps` + `Datastore` interface + helpers; `chat/` holds the shared AI pipeline. See [[api]].
 - `pkg/` — generic reusable libs (no `internal/` imports): `auth`, `config`, `crypto`, `errors`, `httpx`, `logx`, `pagination`, `ratelimit`, `response`, `retry`, `validator`, `version`. See [[shared-pkg]].
-- `migrations/` — numbered SQL; applied by `scripts/migrate.sh`.
+- `internal/migrate/migrations/` — numbered goose SQL; embedded and applied by `gateway migrate`.
 - `test/` — see [[testing]].
 
 ## Request flow

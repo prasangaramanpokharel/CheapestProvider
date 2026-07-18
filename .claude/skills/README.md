@@ -22,7 +22,7 @@ links related skills with `[[name]]`.
 | [queue](queue/skill.md) | Background jobs, worker pool, scheduler |
 | [provider](provider/skill.md) | Adding/using AI providers |
 | [anthropic](anthropic/skill.md) | Messages API compatibility |
-| [migrations](migrations/skill.md) | Schema changes, `scripts/migrate.sh` |
+| [migrations](migrations/skill.md) | Schema changes, `gateway migrate` |
 | [testing](testing/skill.md) | Writing tests, helpers, load/bench |
 | [security](security/skill.md) | Secrets, authz, input handling |
 | [logging](logging/skill.md) | Logs, request IDs, metrics |

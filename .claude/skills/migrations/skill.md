@@ -1,27 +1,27 @@
 # Skill: Migrations
 
-Plain numbered SQL applied by a dependency-free runner. Direct Neon endpoint only.
+Goose migrations, embedded in the binary and applied in-process. Direct Neon endpoint only.
 
 ## Files
-`migrations/NNNNNN_name.up.sql` + `.down.sql`. Current: 0001 helpers/settings, 0002 identity, 0003 wallets+ledger, 0004 ai_catalog, 0005 usage, 0006 payments, 0007 seed_settings, 0008 auth, 0009 seed_catalog.
+`internal/migrate/migrations/NNNNNN_name.sql` — one file per migration in goose combined format (`-- +goose Up` / `-- +goose Down`; wrap `$`-quoted function bodies in `-- +goose StatementBegin/End`). Embedded via `//go:embed`, so no SQL ships loose on the deploy host.
 
-## Runner (`scripts/migrate.sh`)
+## Runner (`gateway migrate`)
 ```bash
-./scripts/migrate.sh up       # apply pending (tracked in schema_migrations)
-./scripts/migrate.sh status   # applied vs pending
-./scripts/migrate.sh down     # revert most recent
+./gateway migrate up       # apply pending (tracked in goose_db_version)
+./gateway migrate status   # applied vs pending
+./gateway migrate down     # revert most recent
 ```
-Uses `$DATABASE_URL` (direct), each file in `--single-transaction` with `ON_ERROR_STOP`. `make migrate` / `make migrate-status`.
+Connects to `$DATABASE_URL` (direct endpoint) in-process — no psql or shell script. `make migrate` / `make migrate-status` build the binary then call it. A one-time bridge (`internal/migrate/bridge.go`) seeds `goose_db_version` from the legacy `schema_migrations` table so a database migrated by the old runner is not re-run.
 
 ## Authoring rules
 - Idempotent seeds: `ON CONFLICT DO NOTHING` / guard with `NOT EXISTS`.
-- Always write a matching `.down.sql`.
+- Always write the `-- +goose Down` section.
 - Conventions (see [[database]]): uuidv7 PK, timestamptz, `set_updated_at` trigger on mutable tables, FKs + indexes, enums for fixed sets, partial unique index for "one active".
 - Never edit an already-applied migration — add a new one.
-- DDL is transactional in Postgres; but `ALTER TYPE ... ADD VALUE` can't run in a tx block — put it alone.
+- DDL is transactional in Postgres; but `ALTER TYPE ... ADD VALUE` can't run in a tx block — put it in its own migration with `-- +goose NO TRANSACTION`.
 
 ## Verify after applying
-`psql "$DATABASE_URL" -c "\dt"` and check constraints/indexes.
+`./gateway migrate status`, then `psql "$DATABASE_URL" -c "\dt"` and check constraints/indexes.
 
 ## Related
 [[database]] [[postgres]] [[billing]]

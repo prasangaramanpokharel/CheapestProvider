@@ -42,8 +42,9 @@ pkg/
 
 > No `pkg/id` or `pkg/migration` in this project: every table PK is
 > `uuid DEFAULT uuidv7()` (Postgres generates IDs — never in Go), and migrations
-> are plain SQL under `migrations/` applied by `scripts/migrate.sh`. Do not add a
-> `google/uuid`/`ulid` dependency. See `.agents/skills/shared-pkg/SKILL.md`.
+> are goose SQL under `internal/migrate/migrations/`, embedded and applied by
+> `gateway migrate`. Do not add a `google/uuid`/`ulid` dependency. See
+> `.agents/skills/shared-pkg/SKILL.md`.
 
 ---
 
