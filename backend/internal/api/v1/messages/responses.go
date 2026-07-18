@@ -106,17 +106,20 @@ func parseResponsesInput(raw json.RawMessage) []provider.Message {
 	out := make([]provider.Message, 0, len(items))
 	for _, it := range items {
 		// A replayed assistant tool call becomes an assistant turn with ToolCalls.
+		// The Responses API emits parallel calls as consecutive function_call items;
+		// chat/completions requires them merged into one assistant message so each
+		// tool result that follows still answers a call in the latest turn.
 		if it.Type == "function_call" {
 			args := it.Arguments
 			if args == "" {
 				args = "{}"
 			}
-			out = append(out, provider.Message{
-				Role: "assistant",
-				ToolCalls: []provider.ToolCall{
-					{ID: it.CallID, Name: it.Name, Arguments: args},
-				},
-			})
+			tc := provider.ToolCall{ID: it.CallID, Name: it.Name, Arguments: args}
+			if n := len(out); n > 0 && out[n-1].Role == "assistant" && len(out[n-1].ToolCalls) > 0 {
+				out[n-1].ToolCalls = append(out[n-1].ToolCalls, tc)
+				continue
+			}
+			out = append(out, provider.Message{Role: "assistant", ToolCalls: []provider.ToolCall{tc}})
 			continue
 		}
 		// Tool results feed back as a "tool" turn keyed by the call_id.
