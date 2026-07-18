@@ -153,6 +153,7 @@ type modelRoute struct {
 	inputCost      float64
 	outputCost     float64
 	cacheReadCost  float64
+	cacheReadSet   bool
 	marginOverride *float64
 }
 
@@ -172,7 +173,8 @@ func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, 
 			upstreamModel: route.UpstreamModelID,
 			modelID:       core.Ptr(route.ModelID), providerID: core.Ptr(route.ProviderID),
 			inputCost: route.InputCost, outputCost: route.OutputCost,
-			cacheReadCost: route.CacheReadCost, marginOverride: route.MarginOverride,
+			cacheReadCost: route.CacheReadCost, cacheReadSet: route.CacheReadSet,
+			marginOverride: route.MarginOverride,
 		}, nil
 	}
 	if !errors.Is(err, store.ErrNotFound) {

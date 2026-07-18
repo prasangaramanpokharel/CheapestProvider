@@ -24,10 +24,12 @@ type ModelRoute struct {
 	InputCost  float64
 	OutputCost float64
 	// CacheReadCost is the provider's discounted rate for cached input tokens
-	// (credits per 1,000,000 tokens); zero if unpriced. Used to lower our
-	// recorded cost on cache reads while the user still pays the full input
-	// rate — the difference is captured as margin.
+	// (credits per 1,000,000 tokens). CacheReadSet reports whether the pricing
+	// row actually carried a value: a NULL means the provider gives no cache
+	// discount (e.g. Comet bills cached tokens at full input rate), which must
+	// NOT be read as "cache is free".
 	CacheReadCost float64
+	CacheReadSet  bool
 	// MarginOverride, when non-nil, replaces the global margin multiplier for
 	// this model. nil means "use the platform-wide margin_multiplier".
 	MarginOverride *float64
@@ -77,6 +79,7 @@ func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, er
 	}
 	if cacheRead != nil {
 		r.CacheReadCost = *cacheRead
+		r.CacheReadSet = true
 	}
 	return r, nil
 }
@@ -117,6 +120,7 @@ func (s *Store) ListAutoModels(ctx context.Context, includePremium bool) ([]Mode
 		}
 		if cacheRead != nil {
 			r.CacheReadCost = *cacheRead
+			r.CacheReadSet = true
 		}
 		out = append(out, r)
 	}

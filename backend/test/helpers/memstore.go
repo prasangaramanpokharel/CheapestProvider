@@ -1468,6 +1468,7 @@ func (m *MemStore) SetModelCacheReadCost(slug string, cacheReadCost float64) {
 	defer m.mu.Unlock()
 	if r, ok := m.catalog[slug]; ok {
 		r.CacheReadCost = cacheReadCost
+		r.CacheReadSet = true
 		m.catalog[slug] = r
 	}
 }

@@ -46,9 +46,10 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 	switch {
 	case cached:
 		providerCost = 0
-	case nativeServed && resp.Usage.CacheReadTokens > 0 && rt.cacheReadCost < rt.inputCost:
+	case nativeServed && resp.Usage.CacheReadTokens > 0 && rt.cacheReadSet && rt.cacheReadCost < rt.inputCost:
 		// Native prompt-cache hit: our spend drops, user still pays full → margin.
-		// Gated on nativeServed because the fallback aggregator bills full rate.
+		// Requires an explicit cache-read rate; a NULL rate means the provider
+		// gives no discount (Comet bills cached tokens at full input rate).
 		discounted := resp.Usage.CacheReadTokens
 		if discounted > resp.Usage.PromptTokens {
 			discounted = resp.Usage.PromptTokens

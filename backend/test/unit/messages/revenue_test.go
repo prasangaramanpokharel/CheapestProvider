@@ -51,15 +51,40 @@ func TestCacheDiscountCapturedAsMargin(t *testing.T) {
 	}
 }
 
-// TestCacheDiscountIgnoredWithoutRate confirms that without a cache-read rate
-// (or one not cheaper than input) the discount path is skipped and cost equals
-// the full metered price.
+// TestCacheDiscountSkippedWithoutCacheRate guards the production bug: a model
+// whose active pricing row has a NULL cache_read_cost (e.g. deepseek-v3.2 on
+// Comet, which bills cached tokens at the full input rate) must record the full
+// provider cost — a missing rate is "no discount", not "cache is free".
+func TestCacheDiscountSkippedWithoutCacheRate(t *testing.T) {
+	e, key := prepare(t, 100)
+	e.Store.SetMargin(1.0)
+	// No SetModelCacheReadCost → CacheReadSet stays false → discount must skip.
+
+	e.Provider.Resp = provider.ChatResponse{
+		ID: "r", Model: "m", Content: "hi",
+		Usage: provider.Usage{PromptTokens: 1000, CompletionTokens: 2000, TotalTokens: 3000, CacheReadTokens: 800},
+	}
+
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/messages"), helpers.APIKey(key),
+		fixtures.ValidMessageRequest("gpt-priced"))
+	helpers.AssertStatus(t, http.StatusOK, status, body)
+
+	u, ok := e.Store.LastUsage()
+	if !ok {
+		t.Fatal("no usage recorded")
+	}
+	if u.EstimatedCost < 4.99 || u.EstimatedCost > 5.01 {
+		t.Fatalf("estimated_cost = %f, want ~5 (NULL cache rate = no discount)", u.EstimatedCost)
+	}
+}
+
+// TestCacheDiscountIgnoredWithoutRate confirms that a cache-read rate that is
+// not cheaper than the input rate yields no discount: cost equals the full
+// metered price.
 func TestCacheDiscountIgnoredWithoutRate(t *testing.T) {
 	e, key := prepare(t, 100)
 	e.Store.SetMargin(1.0)
-	// No SetModelCacheReadCost → cacheReadCost is 0 in the route... but 0 < input
-	// means the discount WOULD apply; to test the "no discount" path we set the
-	// cache-read rate equal to the input rate (no saving).
+	// Cache-read rate equal to the input rate → no saving.
 	e.Store.SetModelCacheReadCost("gpt-priced", 1000)
 
 	e.Provider.Resp = provider.ChatResponse{
