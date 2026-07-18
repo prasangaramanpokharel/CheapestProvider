@@ -18,6 +18,7 @@ import (
 	logsapi "github.com/prasanga/ai-gateway/internal/api/v1/logs"
 	messagesapi "github.com/prasanga/ai-gateway/internal/api/v1/messages"
 	paymentsapi "github.com/prasanga/ai-gateway/internal/api/v1/payments"
+	invoiceapi "github.com/prasanga/ai-gateway/internal/api/v1/payments/billing/invoice"
 	plansapi "github.com/prasanga/ai-gateway/internal/api/v1/plans"
 	redeemapi "github.com/prasanga/ai-gateway/internal/api/v1/redeem"
 	referralsapi "github.com/prasanga/ai-gateway/internal/api/v1/referrals"
@@ -41,6 +42,7 @@ func registerRoutes(rt core.Router, d *core.Deps) {
 	plansapi.Register(rt, d)
 	creditpackagesapi.Register(rt, d)
 	paymentsapi.Register(rt, d)
+	invoiceapi.Register(rt, d) // payment receipt download
 	referralsapi.Register(rt, d)
 	supportapi.Register(rt, d)
 
