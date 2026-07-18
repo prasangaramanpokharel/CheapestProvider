@@ -61,6 +61,7 @@ only one or two is a broken change, not a partial one. See [[api]].
   registration and no route strings copy-pasted elsewhere.
 
 ## Build / run / verify (run in this order, all must be clean)
+All Go commands run from `backend/` (the module root; `frontend/` and skills live above it).
 ```bash
 go build ./...        # compiles
 go vet ./...           # also: -tags='integration live load'

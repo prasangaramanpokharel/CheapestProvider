@@ -150,59 +150,66 @@ Every design decision should support these goals.
 ```
 .
 ├── AGENTS.md                 # Master instructions (this file)
-├── README.md                 # Quick start & overview
-├── ARCHITECTURE.md           # System design & data flow
-├── DEVELOPMENT.md            # Local setup & contribution guide
-├── SECURITY.md               # Security model & disclosure policy
-├── API.md                    # Anthropic-compatible API reference
-├── ROADMAP.md                # Milestones & future work
-├── .env.example              # Sample environment configuration
-├── .gitignore
+├── skills-lock.json          # Pinned skill versions
+├── .agents/                  # Skill library (golang-*, shared-pkg, resend-email)
+├── .claude/                  # Domain skills + local settings
+├── frontend/                 # Next.js web app
 │
-├── cmd/
-│   └── gateway/
-│       └── main.go           # Application entrypoint
-│
-├── configs/                  # Config files (yaml/toml) per environment
-│
-├── internal/                 # Private application code (business logic)
-│   ├── api/
-│   │   └── v1/               # Versioned HTTP handlers (Messages API)
-│   │
-│   ├── cache/                # Prompt & response caching (Redis)
-│   ├── config/               # Config schema + Load() (delegates parsing to pkg/config)
-│   ├── database/             # PostgreSQL access & migrations wiring
-│   ├── middleware/           # HTTP middleware (auth, request-id, logging, recover)
-│   ├── models/               # Domain models & model catalog
-│   ├── payment/              # Payment gateways (oxapay, khalti)
-│   ├── provider/             # Provider abstraction layer
-│   │   ├── registry/         # Provider registration & lookup
-│   │   ├── openai/           # OpenAI-compatible adapter (backs the open-model pool)
-│   │   └── anthropic/        # Anthropic adapter
-│   │
-│   ├── queue/                # Async job queue
-│   ├── store/                # The ONLY SQL layer
-│   ├── usage/                # Usage tracking, email templates
-│   └── worker/               # Background workers (analytics, mail)
-│
-├── pkg/                      # Generic reusable libraries (no gateway business logic)
-│   ├── auth/                # JWT, API keys, password (bcrypt), Neon verifier
-│   ├── config/              # Generic env readers (String/Int/Bool/Float/Duration/List)
-│   ├── crypto/              # SHA256, random hex/url-token/bytes
-│   ├── errors/              # Typed API errors (Status+Code+Message)
-│   ├── httpx/               # JSON request/response helpers + HTTP client factory
-│   ├── logx/                # slog logger factory (New(env))
-│   ├── pagination/          # Clamped limit/offset + Meta
-│   ├── ratelimit/           # Per-key token-bucket limiter + middleware
-│   ├── response/            # HTTP wire format ({"error":{code,message}})
-│   ├── retry/               # Retrying HTTP client (backoff + jitter)
-│   ├── validator/           # Single shared struct validator
-│   └── version/             # Build metadata (ldflags)
-│
-├── migrations/               # SQL migrations
-├── scripts/                  # Dev & ops scripts
-├── test/                     # Unit, integration & e2e tests
-└── docs/                     # Additional documentation
+└── backend/                  # All Go code, build, docs, env
+    ├── README.md             # Quick start & overview
+    ├── ARCHITECTURE.md       # System design & data flow
+    ├── DEVELOPMENT.md        # Local setup & contribution guide
+    ├── SECURITY.md           # Security model & disclosure policy
+    ├── API.md                # Anthropic-compatible API reference
+    ├── ROADMAP.md            # Milestones & future work
+    ├── go.mod / go.sum       # Module github.com/prasanga/ai-gateway
+    ├── Makefile              # build / gateway / vet / run / migrate / test targets
+    ├── .env.example          # Sample environment configuration
+    │
+    ├── cmd/
+    │   └── gateway/
+    │       └── main.go       # Application entrypoint (+ `migrate` subcommand)
+    │
+    ├── configs/              # Config files (yaml/toml) per environment
+    │
+    ├── internal/             # Private application code (business logic)
+    │   ├── api/
+    │   │   └── v1/           # Versioned HTTP handlers (Messages API)
+    │   │
+    │   ├── cache/            # Prompt & response caching (Redis)
+    │   ├── config/           # Config schema + Load() (delegates parsing to pkg/config)
+    │   ├── database/         # PostgreSQL access & migrations wiring
+    │   ├── middleware/       # HTTP middleware (auth, request-id, logging, recover)
+    │   ├── migrate/          # Embedded goose migrations (`gateway migrate`)
+    │   ├── models/           # Domain models & model catalog
+    │   ├── payment/          # Payment gateways (oxapay, khalti)
+    │   ├── provider/         # Provider abstraction layer
+    │   │   ├── registry/     # Provider registration & lookup
+    │   │   ├── openai/       # OpenAI-compatible adapter (backs the open-model pool)
+    │   │   └── anthropic/    # Anthropic adapter
+    │   │
+    │   ├── queue/            # Async job queue
+    │   ├── store/            # The ONLY SQL layer
+    │   ├── usage/            # Usage tracking, email templates
+    │   └── worker/           # Background workers (analytics, mail)
+    │
+    ├── pkg/                  # Generic reusable libraries (no gateway business logic)
+    │   ├── auth/             # JWT, API keys, password (bcrypt), Neon verifier
+    │   ├── config/           # Generic env readers (String/Int/Bool/Float/Duration/List)
+    │   ├── crypto/           # SHA256, random hex/url-token/bytes
+    │   ├── errors/           # Typed API errors (Status+Code+Message)
+    │   ├── httpx/            # JSON request/response helpers + HTTP client factory
+    │   ├── logx/             # slog logger factory (New(env))
+    │   ├── pagination/       # Clamped limit/offset + Meta
+    │   ├── ratelimit/        # Per-key token-bucket limiter + middleware
+    │   ├── response/         # HTTP wire format ({"error":{code,message}})
+    │   ├── retry/            # Retrying HTTP client (backoff + jitter)
+    │   ├── validator/        # Single shared struct validator
+    │   └── version/          # Build metadata (ldflags)
+    │
+    ├── scripts/              # Dev & ops scripts
+    ├── test/                 # Unit, integration & e2e tests
+    └── docs/                 # Additional documentation
 ```
 
 ---
