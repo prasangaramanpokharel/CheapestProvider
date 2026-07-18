@@ -87,18 +87,19 @@ func TestMessagesValidation(t *testing.T) {
 	helpers.AssertStatus(t, http.StatusBadRequest, status, body)
 }
 
-func TestMessagesUnknownModelUsesDefaultProvider(t *testing.T) {
+func TestMessagesUnknownModelRejected(t *testing.T) {
 	e, key := prepare(t, 10)
-	// Model not in catalog -> falls back to default provider "openai" (mock), cost 0.
+	// Model not in catalog -> rejected with a clear message, no provider call.
 	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/messages"), helpers.APIKey(key),
 		fixtures.ValidMessageRequest("totally-unknown-model"))
-	helpers.AssertStatus(t, http.StatusOK, status, body)
-	// No pricing -> no debit, but usage is still logged.
+	helpers.AssertStatus(t, http.StatusNotFound, status, body)
+	helpers.AssertErrorCode(t, body, "model_not_available")
+	// No provider call -> no debit and no usage row.
 	if e.Store.LedgerCount() != 0 {
-		t.Fatalf("unexpected debit for unpriced model")
+		t.Fatalf("unexpected debit for unavailable model")
 	}
-	if e.Store.UsageCount() != 1 {
-		t.Fatalf("usage rows = %d, want 1", e.Store.UsageCount())
+	if e.Store.UsageCount() != 0 {
+		t.Fatalf("usage rows = %d, want 0", e.Store.UsageCount())
 	}
 }
 

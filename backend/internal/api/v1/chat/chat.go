@@ -1,7 +1,8 @@
 // Package chat runs the shared AI pipeline used by every protocol entrypoint:
 // route model → verify credit → call provider → bill (cost × margin) → log usage.
-// The requested model is always forwarded upstream verbatim; the catalog only
-// supplies routing + pricing, and unknown models go to the default provider.
+// A known model is forwarded upstream via its catalog route; a model that is not
+// in the catalog is rejected with a clear "not available" error rather than
+// forwarded blindly.
 //
 // The pipeline is split across three files in this package:
 //   - chat.go     — the Process() failover loop and shared Error/Meta types

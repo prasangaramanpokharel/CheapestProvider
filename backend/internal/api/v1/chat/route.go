@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
@@ -149,13 +150,16 @@ type modelRoute struct {
 	marginOverride *float64
 }
 
-// resolveModel looks up routing + pricing. Models not in the catalog still
-// route (to the default provider) — they are just unpriced.
+// resolveModel looks up routing + pricing for a model in the catalog. A model
+// that is not in the catalog (or not enabled) is rejected with a clear message
+// rather than forwarded blindly to the default provider, which would otherwise
+// hang or return an opaque upstream error.
 func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, *Error) {
 	route, err := d.Store.GetModelBySlug(ctx, model)
 	if err == nil {
 		if !route.Enabled {
-			return modelRoute{}, fail(http.StatusForbidden, "model_disabled", "model is disabled")
+			return modelRoute{}, fail(http.StatusForbidden, "model_disabled",
+				fmt.Sprintf("%s is currently not available", model))
 		}
 		return modelRoute{
 			providerSlug:  route.ProviderSlug,
@@ -168,5 +172,6 @@ func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, 
 	if !errors.Is(err, store.ErrNotFound) {
 		return modelRoute{}, fail(http.StatusInternalServerError, "internal_error", "routing failed")
 	}
-	return modelRoute{providerSlug: d.DefaultProvider}, nil
+	return modelRoute{}, fail(http.StatusNotFound, "model_not_available",
+		fmt.Sprintf("%s is currently not available", model))
 }
