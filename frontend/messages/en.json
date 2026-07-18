@@ -141,7 +141,10 @@
       "invalidRate": "Enter a valid rate greater than zero"
     },
     "creditPackages": "Credit Packages",
-    "redeemCodes": "Redeem Codes"
+    "redeemCodes": "Redeem Codes",
+    "finance": "Finance",
+    "catalog": "Catalog",
+    "system": "System"
   },
   "dashboard": {
     "overview": "Overview",

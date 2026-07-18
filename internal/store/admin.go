@@ -8,9 +8,10 @@ import (
 	"github.com/prasanga/ai-gateway/internal/models"
 )
 
-// ListUsers returns users (with roles + balance) for the admin console.
-// A non-empty search filters by email (case-insensitive substring).
-func (s *Store) ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error) {
+// ListUsers returns users (with roles + balance) for the admin console. A
+// non-empty search filters by email (case-insensitive substring); a non-empty
+// status filters by exact user status.
+func (s *Store) ListUsers(ctx context.Context, limit, offset int, search, status string) ([]models.AdminUser, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT u.id, u.email, u.name, u.status, u.email_verified_at, u.created_at, u.updated_at,
 		        COALESCE(w.balance, 0),
@@ -20,9 +21,10 @@ func (s *Store) ListUsers(ctx context.Context, limit, offset int, search string)
 		   LEFT JOIN user_roles ur ON ur.user_id = u.id
 		   LEFT JOIN roles r ON r.id = ur.role_id
 		  WHERE ($3 = '' OR u.email ILIKE '%' || $3 || '%')
+		    AND ($4 = '' OR u.status = $4)
 		  GROUP BY u.id, w.balance
 		  ORDER BY u.created_at DESC
-		  LIMIT $1 OFFSET $2`, limit, offset, search)
+		  LIMIT $1 OFFSET $2`, limit, offset, search, status)
 	if err != nil {
 		return nil, err
 	}
@@ -40,12 +42,34 @@ func (s *Store) ListUsers(ctx context.Context, limit, offset int, search string)
 	return out, rows.Err()
 }
 
-// CountUsers returns the total user count matching the optional email search.
-func (s *Store) CountUsers(ctx context.Context, search string) (int, error) {
+// CountUsers returns the total user count matching the optional email search and status.
+func (s *Store) CountUsers(ctx context.Context, search, status string) (int, error) {
 	var n int
 	err := s.pool.QueryRow(ctx,
-		`SELECT COUNT(*) FROM users WHERE ($1 = '' OR email ILIKE '%' || $1 || '%')`, search).Scan(&n)
+		`SELECT COUNT(*) FROM users
+		  WHERE ($1 = '' OR email ILIKE '%' || $1 || '%')
+		    AND ($2 = '' OR status = $2)`, search, status).Scan(&n)
 	return n, err
+}
+
+// CountUsersByStatus returns a per-status user tally for the console badges.
+func (s *Store) CountUsersByStatus(ctx context.Context) (map[string]int, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT status, COUNT(*) FROM users WHERE status <> 'deleted' GROUP BY status`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[string]int)
+	for rows.Next() {
+		var status string
+		var n int
+		if err := rows.Scan(&status, &n); err != nil {
+			return nil, err
+		}
+		out[status] = n
+	}
+	return out, rows.Err()
 }
 
 // UpdateUserStatus sets a user's status (active/suspended/deleted).

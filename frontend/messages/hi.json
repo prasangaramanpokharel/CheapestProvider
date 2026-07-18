@@ -141,7 +141,10 @@
       "invalidRate": "शून्य से बड़ी वैध दर दर्ज करें"
     },
     "creditPackages": "क्रेडिट पैकेज",
-    "redeemCodes": "रिडीम कोड"
+    "redeemCodes": "रिडीम कोड",
+    "finance": "वित्त",
+    "catalog": "कैटलॉग",
+    "system": "सिस्टम"
   },
   "dashboard": {
     "overview": "अवलोकन",

@@ -141,7 +141,10 @@
       "invalidRate": "Nhập tỷ giá hợp lệ lớn hơn không"
     },
     "creditPackages": "Gói Tín Dụng",
-    "redeemCodes": "Mã đổi thưởng"
+    "redeemCodes": "Mã đổi thưởng",
+    "finance": "Tài chính",
+    "catalog": "Danh mục",
+    "system": "Hệ thống"
   },
   "dashboard": {
     "overview": "Tổng quan",

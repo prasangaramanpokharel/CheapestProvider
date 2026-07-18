@@ -643,7 +643,7 @@ func (m *MemStore) RevokeRole(ctx context.Context, userID, slug string) error {
 
 // --- admin: users ---
 
-func (m *MemStore) ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error) {
+func (m *MemStore) ListUsers(ctx context.Context, limit, offset int, search, status string) ([]models.AdminUser, error) {
 	if err := m.guard(ctx); err != nil {
 		return nil, err
 	}
@@ -651,6 +651,9 @@ func (m *MemStore) ListUsers(ctx context.Context, limit, offset int, search stri
 	defer m.mu.Unlock()
 	out := []models.AdminUser{}
 	for id, u := range m.users {
+		if status != "" && u.Status != status {
+			continue
+		}
 		a := models.AdminUser{User: u, Balance: m.wallets[id].Balance}
 		for slug, ok := range m.roles[id] {
 			if ok {
@@ -662,13 +665,38 @@ func (m *MemStore) ListUsers(ctx context.Context, limit, offset int, search stri
 	return paginate(out, limit, offset), nil
 }
 
-func (m *MemStore) CountUsers(ctx context.Context, search string) (int, error) {
+func (m *MemStore) CountUsers(ctx context.Context, search, status string) (int, error) {
 	if err := m.guard(ctx); err != nil {
 		return 0, err
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return len(m.users), nil
+	if status == "" {
+		return len(m.users), nil
+	}
+	n := 0
+	for _, u := range m.users {
+		if u.Status == status {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemStore) CountUsersByStatus(ctx context.Context) (map[string]int, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make(map[string]int)
+	for _, u := range m.users {
+		if u.Status == "deleted" {
+			continue
+		}
+		out[u.Status]++
+	}
+	return out, nil
 }
 
 func (m *MemStore) GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error) {

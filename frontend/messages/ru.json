@@ -141,7 +141,10 @@
       "invalidRate": "Введите корректный курс больше нуля"
     },
     "creditPackages": "Кредитные пакеты",
-    "redeemCodes": "Коды активации"
+    "redeemCodes": "Коды активации",
+    "finance": "Финансы",
+    "catalog": "Каталог",
+    "system": "Система"
   },
   "dashboard": {
     "overview": "Обзор",

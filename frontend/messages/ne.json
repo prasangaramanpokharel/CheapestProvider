@@ -141,7 +141,10 @@
       "invalidRate": "शून्यभन्दा ठूलो मान्य दर प्रविष्ट गर्नुहोस्"
     },
     "creditPackages": "क्रेडिट प्याकेजहरू",
-    "redeemCodes": "रिडिम कोडहरू"
+    "redeemCodes": "रिडिम कोडहरू",
+    "finance": "वित्त",
+    "catalog": "क्याटलग",
+    "system": "प्रणाली"
   },
   "dashboard": {
     "overview": "सिंहावलोकन",

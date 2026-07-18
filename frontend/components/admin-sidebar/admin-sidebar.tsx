@@ -18,9 +18,17 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubButton,
+  SidebarMenuSubItem,
   SidebarSeparator,
   SidebarRail,
 } from "@/components/ui/sidebar"
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -41,21 +49,49 @@ import {
   GiftIcon,
   Logout03Icon,
   ArrowLeft01Icon,
+  ArrowRight01Icon,
+  WalletIcon,
+  Layers01Icon,
+  ComputerIcon,
 } from "@hugeicons/core-free-icons"
 import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
 
-const adminItems = [
+type NavLink = { title: string; url: string; icon: typeof Settings01Icon }
+type NavGroup = { title: string; icon: typeof Settings01Icon; items: NavLink[] }
+
+const topLinks: NavLink[] = [
   { title: "overview", url: "/admin", icon: Settings01Icon },
   { title: "users", url: "/admin/users", icon: UserGroupIcon },
-  { title: "models", url: "/admin/models", icon: CpuIcon },
-  { title: "providers", url: "/admin/providers", icon: ShieldIcon },
-  { title: "payments", url: "/admin/payments", icon: CreditCardIcon },
-  { title: "creditPackages", url: "/admin/credit-packages", icon: CreditCardIcon },
-  { title: "redeemCodes", url: "/admin/redeem-codes", icon: GiftIcon },
-  { title: "revenue", url: "/admin/revenue", icon: ChartBarLineIcon },
-  { title: "audit", url: "/admin/audit", icon: DocumentValidationIcon },
-  { title: "settings", url: "/admin/settings", icon: SlidersVerticalIcon },
-  { title: "tickets", url: "/admin/tickets", icon: Ticket02Icon },
+]
+
+const groups: NavGroup[] = [
+  {
+    title: "finance",
+    icon: WalletIcon,
+    items: [
+      { title: "payments", url: "/admin/payments", icon: CreditCardIcon },
+      { title: "creditPackages", url: "/admin/credit-packages", icon: CreditCardIcon },
+      { title: "redeemCodes", url: "/admin/redeem-codes", icon: GiftIcon },
+      { title: "revenue", url: "/admin/revenue", icon: ChartBarLineIcon },
+    ],
+  },
+  {
+    title: "catalog",
+    icon: Layers01Icon,
+    items: [
+      { title: "models", url: "/admin/models", icon: CpuIcon },
+      { title: "providers", url: "/admin/providers", icon: ShieldIcon },
+    ],
+  },
+  {
+    title: "system",
+    icon: ComputerIcon,
+    items: [
+      { title: "audit", url: "/admin/audit", icon: DocumentValidationIcon },
+      { title: "settings", url: "/admin/settings", icon: SlidersVerticalIcon },
+      { title: "tickets", url: "/admin/tickets", icon: Ticket02Icon },
+    ],
+  },
 ]
 
 export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
@@ -101,7 +137,7 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
           <SidebarGroupLabel>{t("sidebar.admin")}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu>
-              {adminItems.map((item) => (
+              {topLinks.map((item) => (
                 <SidebarMenuItem key={item.title}>
                   <SidebarMenuButton
                     isActive={pathname === item.url}
@@ -113,6 +149,39 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
                   </SidebarMenuButton>
                 </SidebarMenuItem>
               ))}
+              {groups.map((group) => {
+                const active = group.items.some((i) => pathname === i.url)
+                return (
+                  <Collapsible key={group.title} defaultOpen={active} className="group/collapsible">
+                    <SidebarMenuItem>
+                      <CollapsibleTrigger
+                        render={
+                          <SidebarMenuButton tooltip={t(`admin.${group.title}`)}>
+                            <HugeiconsIcon icon={group.icon} strokeWidth={1.5} className="size-4" />
+                            <span>{t(`admin.${group.title}`)}</span>
+                            <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={1.5} className="ml-auto size-4 transition-transform group-data-[open]/collapsible:rotate-90" />
+                          </SidebarMenuButton>
+                        }
+                      />
+                      <CollapsibleContent>
+                        <SidebarMenuSub>
+                          {group.items.map((item) => (
+                            <SidebarMenuSubItem key={item.title}>
+                              <SidebarMenuSubButton
+                                isActive={pathname === item.url}
+                                render={<Link href={item.url} />}
+                              >
+                                <HugeiconsIcon icon={item.icon} strokeWidth={1.5} className="size-4" />
+                                <span>{t(`admin.${item.title}`)}</span>
+                              </SidebarMenuSubButton>
+                            </SidebarMenuSubItem>
+                          ))}
+                        </SidebarMenuSub>
+                      </CollapsibleContent>
+                    </SidebarMenuItem>
+                  </Collapsible>
+                )
+              })}
             </SidebarMenu>
           </SidebarGroupContent>
         </SidebarGroup>

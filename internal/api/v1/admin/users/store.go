@@ -6,6 +6,7 @@ import "github.com/prasanga/ai-gateway/internal/api/v1/core"
 func Register(admin core.Register, d *core.Deps) {
 	h := New(d)
 	admin("GET /api/v1/admin/users", h.List)
+	admin("POST /api/v1/admin/users", h.Create)
 	admin("GET /api/v1/admin/users/{id}", h.Get)
 	admin("GET /api/v1/admin/users/{id}/logs", h.Logs)
 	admin("GET /api/v1/admin/users/{id}/transactions", h.Transactions)

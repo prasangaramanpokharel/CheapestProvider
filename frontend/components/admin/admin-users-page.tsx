@@ -17,6 +17,16 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip"
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog"
+import { NativeSelect, NativeSelectOption } from "@/components/ui/native-select"
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -27,40 +37,135 @@ import {
   UserGroupIcon,
   Search01Icon,
   EyeIcon,
+  Add01Icon,
 } from "@hugeicons/core-free-icons"
-import { listUsers } from "@/services/admin/users"
+import { listUsers, createUser } from "@/services/admin/users"
 import { authKey } from "@/hooks/swr-keys"
+import { ApiError } from "@/services/http"
+
+const STATUSES = [
+  { value: "", label: "All" },
+  { value: "active", label: "Active" },
+  { value: "suspended", label: "Suspended" },
+]
 
 export function AdminUsersPage() {
   const [offset, setOffset] = useState(0)
   const [search, setSearch] = useState("")
+  const [status, setStatus] = useState("")
+
+  const [open, setOpen] = useState(false)
+  const [email, setEmail] = useState("")
+  const [name, setName] = useState("")
+  const [password, setPassword] = useState("")
+  const [newStatus, setNewStatus] = useState("active")
+  const [creating, setCreating] = useState(false)
+  const [error, setError] = useState("")
 
   const PAGE_SIZE = 50
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
-  const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:users", PAGE_SIZE, offset, search || undefined),
-    () => listUsers(token, PAGE_SIZE, offset, search || undefined),
+  const { data: res, isLoading: loading, mutate } = useSWR(
+    authKey(token || null, "admin:users", PAGE_SIZE, offset, search || undefined, status || undefined),
+    () => listUsers(token, PAGE_SIZE, offset, search || undefined, status || undefined),
   )
   const users = res?.data ?? []
   const total = res?.total ?? 0
+  const counts = res?.counts ?? {}
+
+  const handleCreate = async () => {
+    setCreating(true)
+    setError("")
+    try {
+      await createUser(token, { email, name: name || undefined, password, status: newStatus })
+      setOpen(false)
+      setEmail("")
+      setName("")
+      setPassword("")
+      setNewStatus("active")
+      await mutate()
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : "Failed to create user")
+    } finally {
+      setCreating(false)
+    }
+  }
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-2xl font-bold tracking-tight">Users</h2>
           <p className="text-sm text-muted-foreground">Manage platform users</p>
         </div>
-        <div className="relative w-64">
-          <HugeiconsIcon icon={Search01Icon} strokeWidth={2} className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
-          <Input
-            placeholder="Search users..."
-            value={search}
-            onChange={(e) => { setSearch(e.target.value); setOffset(0) }}
-            className="pl-8"
-          />
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative w-64">
+            <HugeiconsIcon icon={Search01Icon} strokeWidth={2} className="absolute left-2.5 top-2.5 size-4 text-muted-foreground" />
+            <Input
+              placeholder="Search users..."
+              value={search}
+              onChange={(e) => { setSearch(e.target.value); setOffset(0) }}
+              className="pl-8"
+            />
+          </div>
+          <NativeSelect
+            value={status}
+            onChange={(e) => { setStatus(e.target.value); setOffset(0) }}
+          >
+            {STATUSES.map((s) => (
+              <NativeSelectOption key={s.value} value={s.value}>{s.label}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogTrigger render={<Button />}>
+              <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
+              Create user
+            </DialogTrigger>
+            <DialogContent>
+              <DialogHeader>
+                <DialogTitle>Create user</DialogTitle>
+                <DialogDescription>Provision a new account with an email and password.</DialogDescription>
+              </DialogHeader>
+              <div className="space-y-4 py-4">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Email</label>
+                  <Input type="email" placeholder="user@example.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Name</label>
+                  <Input placeholder="Optional" value={name} onChange={(e) => setName(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Password</label>
+                  <Input type="password" placeholder="At least 8 characters" value={password} onChange={(e) => setPassword(e.target.value)} />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium">Status</label>
+                  <NativeSelect value={newStatus} onChange={(e) => setNewStatus(e.target.value)} className="w-full">
+                    <NativeSelectOption value="active">Active</NativeSelectOption>
+                    <NativeSelectOption value="suspended">Suspended</NativeSelectOption>
+                  </NativeSelect>
+                </div>
+                {error && <p className="text-sm text-destructive">{error}</p>}
+              </div>
+              <DialogFooter>
+                <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
+                <Button onClick={handleCreate} disabled={creating || !email || password.length < 8}>
+                  {creating ? "Creating..." : "Create"}
+                </Button>
+              </DialogFooter>
+            </DialogContent>
+          </Dialog>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {STATUSES.filter((s) => s.value).map((s) => (
+          <Badge key={s.value} variant="secondary" className="gap-1.5">
+            {s.label}
+            <span className="tabular-nums font-semibold">{counts[s.value] ?? 0}</span>
+          </Badge>
+        ))}
       </div>
 
       <Card>

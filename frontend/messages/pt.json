@@ -141,7 +141,10 @@
       "invalidRate": "Informe uma taxa válida maior que zero"
     },
     "creditPackages": "Pacotes de Crédito",
-    "redeemCodes": "Códigos de resgate"
+    "redeemCodes": "Códigos de resgate",
+    "finance": "Finanças",
+    "catalog": "Catálogo",
+    "system": "Sistema"
   },
   "dashboard": {
     "overview": "Visão geral",

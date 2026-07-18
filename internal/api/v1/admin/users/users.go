@@ -3,10 +3,13 @@
 package users
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/audit"
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
+	"github.com/prasanga/ai-gateway/internal/auth"
 	"github.com/prasanga/ai-gateway/internal/store"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
@@ -18,13 +21,64 @@ func New(d *core.Deps) Handlers { return Handlers{d} }
 func (h Handlers) List(w http.ResponseWriter, r *http.Request) {
 	limit, offset := core.Pagination(r, 50)
 	search := r.URL.Query().Get("search")
-	users, err := h.Store.ListUsers(r.Context(), limit, offset, search)
+	status := r.URL.Query().Get("status")
+	users, err := h.Store.ListUsers(r.Context(), limit, offset, search, status)
 	if err != nil {
 		core.WriteStoreError(w, err)
 		return
 	}
-	total, _ := h.Store.CountUsers(r.Context(), search)
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": users, "total": total, "limit": limit, "offset": offset})
+	total, _ := h.Store.CountUsers(r.Context(), search, status)
+	counts, _ := h.Store.CountUsersByStatus(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": users, "total": total, "counts": counts, "limit": limit, "offset": offset})
+}
+
+type createUserRequest struct {
+	Email    string  `json:"email"`
+	Name     *string `json:"name"`
+	Password string  `json:"password"`
+	Status   string  `json:"status"`
+}
+
+// Create provisions a user (and wallet) from the admin console.
+func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
+	var req createUserRequest
+	if err := httpx.Decode(r, &req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		return
+	}
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
+	if req.Email == "" || len(req.Password) < 8 {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "email required and password must be >= 8 chars")
+		return
+	}
+	if req.Status != "" && req.Status != "active" && req.Status != "suspended" {
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid status")
+		return
+	}
+
+	hash, err := auth.HashPassword(req.Password)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not hash password")
+		return
+	}
+	user, err := h.Store.CreateUser(r.Context(), req.Email, hash, req.Name)
+	if errors.Is(err, store.ErrDuplicate) {
+		httpx.WriteError(w, http.StatusConflict, "email_taken", "email already registered")
+		return
+	}
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+	if req.Status != "" && req.Status != "active" {
+		if err := h.Store.UpdateUserStatus(r.Context(), user.ID, req.Status); err != nil {
+			core.WriteStoreError(w, err)
+			return
+		}
+		user.Status = req.Status
+	}
+	audit.Record(r, h.Deps, "create_user", "user", user.ID, map[string]any{"email": user.Email})
+	httpx.WriteJSON(w, http.StatusCreated, user)
 }
 
 func (h Handlers) Get(w http.ResponseWriter, r *http.Request) {

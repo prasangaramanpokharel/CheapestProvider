@@ -84,8 +84,9 @@ type Datastore interface {
 	RevokeRole(ctx context.Context, userID, slug string) error
 
 	// Admin: users, wallet credit, catalog, settings, analytics, audit
-	ListUsers(ctx context.Context, limit, offset int, search string) ([]models.AdminUser, error)
-	CountUsers(ctx context.Context, search string) (int, error)
+	ListUsers(ctx context.Context, limit, offset int, search, status string) ([]models.AdminUser, error)
+	CountUsers(ctx context.Context, search, status string) (int, error)
+	CountUsersByStatus(ctx context.Context) (map[string]int, error)
 	GetUserByIDForAdmin(ctx context.Context, id string) (models.User, error)
 	UpdateUserStatus(ctx context.Context, id, status string) error
 	CreditWallet(ctx context.Context, p store.CreditParams) (models.WalletTransaction, error)

@@ -141,7 +141,10 @@
       "invalidRate": "请输入大于零的有效汇率"
     },
     "creditPackages": "积分套餐",
-    "redeemCodes": "兑换码"
+    "redeemCodes": "兑换码",
+    "finance": "财务",
+    "catalog": "目录",
+    "system": "系统"
   },
   "dashboard": {
     "overview": "概览",

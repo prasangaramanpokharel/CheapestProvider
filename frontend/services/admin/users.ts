@@ -6,17 +6,31 @@ import type {
   Transaction,
 } from "@/services/types"
 
-export const listUsers = (token: string, limit?: number, offset?: number, search?: string) => {
+export const listUsers = (token: string, limit?: number, offset?: number, search?: string, status?: string) => {
   const params = new URLSearchParams()
   if (limit) params.set("limit", String(limit))
   if (offset) params.set("offset", String(offset))
   if (search) params.set("search", search)
+  if (status) params.set("status", status)
   const qs = params.toString()
   return cachedGet(`admin:users:${qs}`, () =>
-    api<{ data: AdminUser[]; total: number }>(
+    api<{ data: AdminUser[]; total: number; counts?: Record<string, number> }>(
       `/admin/users${qs ? `?${qs}` : ""}`,
       { token },
     ), 15_000)
+}
+
+export const createUser = async (
+  token: string,
+  input: { email: string; name?: string; password: string; status?: string },
+) => {
+  const res = await api<AdminUser>("/admin/users", {
+    method: "POST",
+    token,
+    body: JSON.stringify(input),
+  })
+  invalidate("admin:users")
+  return res
 }
 
 export const getUser = (token: string, id: string) =>
