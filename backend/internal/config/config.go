@@ -39,7 +39,7 @@ type Config struct {
 	CORSAllowedOrigins []string // browser origins allowed to call the API
 	ResendAPIKey       string   // transactional email; empty disables outbound mail
 	ResendFromEmail    string   // verified "From" address, e.g. "App <noreply@domain>"
-	RateLimitRPS       float64  // per-API-key sustained rate; <=0 disables rate limiting
+	RateLimitRPS       float64  // per-API-key sustained rate; <=0 (default) disables rate limiting
 	RateLimitBurst     int      // per-API-key burst allowance
 }
 
@@ -116,7 +116,7 @@ func Load() Config {
 		CORSAllowedOrigins: env.SplitCSV(env.String("CORS_ALLOWED_ORIGINS", "http://localhost:3000")),
 		ResendAPIKey:       os.Getenv("RESEND_API_KEY"),
 		ResendFromEmail:    env.String("RESEND_FROM_EMAIL", "CheapestModel <onboarding@resend.dev>"),
-		RateLimitRPS:       env.Float("RATE_LIMIT_RPS", 20),
+		RateLimitRPS:       env.Float("RATE_LIMIT_RPS", 0),
 		RateLimitBurst:     env.Int("RATE_LIMIT_BURST", 40),
 	}
 }
