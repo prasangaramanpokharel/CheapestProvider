@@ -20,7 +20,7 @@ func bill(ctx context.Context, d *core.Deps, userID string, req provider.ChatReq
 	return billLatency(ctx, d, userID, req, rt, resp, meta, cached, 0, resp.Usage.PromptTokens, 0, false)
 }
 
-func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int, nativeServed bool) (provider.ChatResponse, *Error) {
+func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int, discountEligible bool) (provider.ChatResponse, *Error) {
 	// Settlement must survive the caller disconnecting. Once the provider has
 	// answered we owe the charge regardless of whether the client is still
 	// waiting, so the margin lookup, wallet debit, and usage log all run on a
@@ -46,10 +46,11 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 	switch {
 	case cached:
 		providerCost = 0
-	case nativeServed && resp.Usage.CacheReadTokens > 0 && rt.cacheReadSet && rt.cacheReadCost < rt.inputCost:
-		// Native prompt-cache hit: our spend drops, user still pays full → margin.
-		// Requires an explicit cache-read rate; a NULL rate means the provider
-		// gives no discount (Comet bills cached tokens at full input rate).
+	case discountEligible && resp.Usage.CacheReadTokens > 0 && rt.cacheReadSet && rt.cacheReadCost < rt.inputCost:
+		// Native prompt-cache hit on a provider that passes cache savings: our
+		// spend drops, user still pays full → margin. Requires an explicit
+		// cache-read rate; a NULL rate means the provider gives no discount. The
+		// fallback aggregator is excluded upstream (it bills cached tokens full).
 		discounted := resp.Usage.CacheReadTokens
 		if discounted > resp.Usage.PromptTokens {
 			discounted = resp.Usage.PromptTokens

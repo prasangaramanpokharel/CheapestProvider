@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/test/fixtures"
 	"github.com/prasanga/ai-gateway/test/helpers"
@@ -105,15 +106,17 @@ func TestCacheDiscountIgnoredWithoutRate(t *testing.T) {
 	}
 }
 
-// TestCacheDiscountSkippedOnFallbackProvider guards the fix: a request served by
-// the fallback aggregator (not the model's native provider) must record full
-// provider cost and log zero cache-read, since the fallback bills full rate.
+// TestCacheDiscountSkippedOnFallbackProvider guards the fix: when the fallback
+// aggregator serves the call (as this model's native provider OR as the
+// fallback), it must record full provider cost and log zero cache-read, since
+// the aggregator bills cached tokens at the full input rate.
 func TestCacheDiscountSkippedOnFallbackProvider(t *testing.T) {
-	e := helpers.NewTestEnv(t)
+	e := helpers.NewTestEnv(t, func(s *v1.Server) { s.FallbackProvider = "openai" })
 	userID, access := helpers.RegisterUser(t, e, "fallback@test.local", "password123")
 	key := helpers.CreateAPIKey(t, e, access)
-	// Native "deepseek" is unregistered; the "openai" mock serves as fallback.
-	e.Store.AddModel("gpt-priced", "deepseek", 1000, 2000)
+	// The only registered provider ("openai") is the configured aggregator, so
+	// whatever it serves must not receive a cache discount.
+	e.Store.AddModel("gpt-priced", "openai", 1000, 2000)
 	e.Store.SetModelCacheReadCost("gpt-priced", 100)
 	e.Store.SetBalance(userID, 100)
 	e.Store.SetMargin(1.0)

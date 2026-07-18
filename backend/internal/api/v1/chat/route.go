@@ -86,18 +86,20 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 	}
 
-	// Our response-cache write counts prompt tokens; the provider's own cache read
-	// only counts when the native provider served it (fallback bills full rate).
+	// Our response-cache write counts prompt tokens. A provider cache-read
+	// discount only applies when a provider that actually passes cache savings
+	// served the call: the fallback aggregator bills cached tokens at the full
+	// input rate whether it acts as a model's native provider or as the fallback.
 	cacheWrite := 0
 	if cacheable {
 		cacheWrite = resp.Usage.PromptTokens
 	}
-	nativeServed := servedBy == rt.providerSlug
+	discountEligible := servedBy != "" && servedBy != d.FallbackProvider
 	cacheRead := 0
-	if nativeServed {
+	if discountEligible {
 		cacheRead = resp.Usage.CacheReadTokens
 	}
-	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, cacheRead, cacheWrite, nativeServed)
+	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, cacheRead, cacheWrite, discountEligible)
 }
 
 // providerChain returns the ordered, deduped adapters to try for a model: the
