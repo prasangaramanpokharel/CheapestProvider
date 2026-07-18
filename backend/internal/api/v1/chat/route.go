@@ -49,13 +49,12 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	}
 
 	// Native provider first, then the fallback aggregator on the same model.
-	// Billing/pricing key off rt (the native route), so the chosen upstream never
-	// changes the user-facing cost or our margin. The native provider may take a
-	// different wire name (rt.upstreamModel) than the branded slug; the fallback
-	// aggregator serves the slug verbatim.
+	// Billing keys off rt (the native route), so the upstream never changes the
+	// user-facing cost or margin.
 	var resp provider.ChatResponse
 	var err error
 	var latencyMs int
+	var servedBy string
 	for i, prov := range providers {
 		wire := req
 		if rt.upstreamModel != "" && prov.Name() == rt.providerSlug {
@@ -65,6 +64,7 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		resp, err = createMessage(ctx, prov, wire, cacheable, cacheKey)
 		latencyMs = int(time.Since(start).Milliseconds())
 		if err == nil {
+			servedBy = prov.Name()
 			break
 		}
 		if i < len(providers)-1 {
@@ -86,12 +86,18 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 	}
 
-	// A miss that we cached counts its prompt tokens as a cache write.
+	// Our response-cache write counts prompt tokens; the provider's own cache read
+	// only counts when the native provider served it (fallback bills full rate).
 	cacheWrite := 0
 	if cacheable {
 		cacheWrite = resp.Usage.PromptTokens
 	}
-	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, 0, cacheWrite)
+	nativeServed := servedBy == rt.providerSlug
+	cacheRead := 0
+	if nativeServed {
+		cacheRead = resp.Usage.CacheReadTokens
+	}
+	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, cacheRead, cacheWrite, nativeServed)
 }
 
 // providerChain returns the ordered, deduped adapters to try for a model: the

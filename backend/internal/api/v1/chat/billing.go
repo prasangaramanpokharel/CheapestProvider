@@ -17,10 +17,10 @@ import (
 // The user pays the full metered price while recorded provider cost is zero, so
 // the entire charge is profit; the prompt tokens count as a cache read.
 func bill(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool) (provider.ChatResponse, *Error) {
-	return billLatency(ctx, d, userID, req, rt, resp, meta, cached, 0, resp.Usage.PromptTokens, 0)
+	return billLatency(ctx, d, userID, req, rt, resp, meta, cached, 0, resp.Usage.PromptTokens, 0, false)
 }
 
-func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int) (provider.ChatResponse, *Error) {
+func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int, nativeServed bool) (provider.ChatResponse, *Error) {
 	// Settlement must survive the caller disconnecting. Once the provider has
 	// answered we owe the charge regardless of whether the client is still
 	// waiting, so the margin lookup, wallet debit, and usage log all run on a
@@ -41,18 +41,14 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 	}
 	charged := meteredCost * margin
 
-	// Provider cost. The user always pays the full metered input rate; our
-	// recorded cost is what we actually spend upstream.
+	// User always pays full metered rate; providerCost is our real upstream spend.
 	providerCost := meteredCost
 	switch {
 	case cached:
-		// Served from our own response cache: no upstream spend at all.
 		providerCost = 0
-	case resp.Usage.CacheReadTokens > 0 && rt.cacheReadCost < rt.inputCost:
-		// R2: the provider served some input tokens from ITS prompt cache at a
-		// discounted rate, so our real spend is lower than the metered cost.
-		// The user still pays full price (charged is unchanged); the difference
-		// is captured as margin by lowering only our recorded cost.
+	case nativeServed && resp.Usage.CacheReadTokens > 0 && rt.cacheReadCost < rt.inputCost:
+		// Native prompt-cache hit: our spend drops, user still pays full → margin.
+		// Gated on nativeServed because the fallback aggregator bills full rate.
 		discounted := resp.Usage.CacheReadTokens
 		if discounted > resp.Usage.PromptTokens {
 			discounted = resp.Usage.PromptTokens

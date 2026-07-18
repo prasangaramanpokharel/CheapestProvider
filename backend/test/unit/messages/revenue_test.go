@@ -80,6 +80,40 @@ func TestCacheDiscountIgnoredWithoutRate(t *testing.T) {
 	}
 }
 
+// TestCacheDiscountSkippedOnFallbackProvider guards the fix: a request served by
+// the fallback aggregator (not the model's native provider) must record full
+// provider cost and log zero cache-read, since the fallback bills full rate.
+func TestCacheDiscountSkippedOnFallbackProvider(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	userID, access := helpers.RegisterUser(t, e, "fallback@test.local", "password123")
+	key := helpers.CreateAPIKey(t, e, access)
+	// Native "deepseek" is unregistered; the "openai" mock serves as fallback.
+	e.Store.AddModel("gpt-priced", "deepseek", 1000, 2000)
+	e.Store.SetModelCacheReadCost("gpt-priced", 100)
+	e.Store.SetBalance(userID, 100)
+	e.Store.SetMargin(1.0)
+
+	e.Provider.Resp = provider.ChatResponse{
+		ID: "r", Model: "m", Content: "hi",
+		Usage: provider.Usage{PromptTokens: 1000, CompletionTokens: 2000, TotalTokens: 3000, CacheReadTokens: 800},
+	}
+
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/messages"), helpers.APIKey(key),
+		fixtures.ValidMessageRequest("gpt-priced"))
+	helpers.AssertStatus(t, http.StatusOK, status, body)
+
+	u, ok := e.Store.LastUsage()
+	if !ok {
+		t.Fatal("no usage recorded")
+	}
+	if u.EstimatedCost < 4.99 || u.EstimatedCost > 5.01 {
+		t.Fatalf("estimated_cost = %f, want ~5 (fallback bills full rate, no cache discount)", u.EstimatedCost)
+	}
+	if u.CacheReadTokens != 0 {
+		t.Fatalf("cache_read logged = %d, want 0 (no realized cache benefit on fallback)", u.CacheReadTokens)
+	}
+}
+
 // TestPerModelMarginOverride verifies R4: a per-model margin override replaces
 // the platform-wide margin when set.
 func TestPerModelMarginOverride(t *testing.T) {
