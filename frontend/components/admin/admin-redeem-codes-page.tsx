@@ -25,6 +25,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatMoney } from "@/lib/utils"
@@ -95,7 +106,6 @@ export function AdminRedeemCodesPage() {
   }
 
   async function handleDelete(c: RedeemCode) {
-    if (!confirm(t("confirmDelete", { code: c.code }))) return
     try {
       await adminDeleteRedeemCode(token, c.id)
       toast.success(t("deleted"))
@@ -181,7 +191,23 @@ export function AdminRedeemCodesPage() {
                           <Button size="sm" variant="outline" onClick={() => handleToggle(c)}>
                             {c.status === "disabled" ? t("enable") : t("disable")}
                           </Button>
-                          <Button size="sm" variant="destructive" onClick={() => handleDelete(c)}>{tc("delete")}</Button>
+                          <AlertDialog>
+                            <AlertDialogTrigger render={<Button size="sm" variant="destructive" />}>
+                              {tc("delete")}
+                            </AlertDialogTrigger>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>{tc("delete")}</AlertDialogTitle>
+                                <AlertDialogDescription>{t("confirmDelete", { code: c.code })}</AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                                <AlertDialogAction variant="destructive" onClick={() => handleDelete(c)}>
+                                  {tc("delete")}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
                         </>
                       )}
                     </TableCell>

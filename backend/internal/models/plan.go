@@ -10,9 +10,10 @@ type Plan struct {
 	Price        float64   `json:"price"`         // USD per period
 	DurationDays int       `json:"duration_days"` // enrollment length
 	Description  *string   `json:"description,omitempty"`
-	Limit5hUSD   float64   `json:"limit_5h_usd"` // rolling 5-hour spend cap
-	Limit7dUSD   float64   `json:"limit_7d_usd"` // rolling 7-day spend cap
-	Status       string    `json:"status"`       // active | inactive
+	Limit5hUSD   float64   `json:"limit_5h_usd"`  // rolling 5-hour spend cap
+	Limit7dUSD   float64   `json:"limit_7d_usd"`  // rolling 7-day spend cap
+	BonusPercent float64   `json:"bonus_percent"` // extra wallet credit granted on purchase
+	Status       string    `json:"status"`        // active | inactive
 	CreatedAt    time.Time `json:"created_at"`
 	UpdatedAt    time.Time `json:"updated_at"`
 }

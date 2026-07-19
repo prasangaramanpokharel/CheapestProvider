@@ -48,6 +48,15 @@ export function formatTokens(v: number | null | undefined): string {
   return (v ?? 0).toLocaleString()
 }
 
+// humanize turns a snake_case DB token (e.g. "redeem_code") into title case
+// ("Redeem Code") for display, so raw enum values never leak into the UI.
+export function humanize(s: string | null | undefined): string {
+  if (!s) return ""
+  return s
+    .replace(/_/g, " ")
+    .replace(/\b\w/g, (c) => c.toUpperCase())
+}
+
 // formatLatency renders ms as seconds with one decimal when >= 1s.
 export function formatLatency(ms: number | null | undefined): string {
   const n = ms ?? 0

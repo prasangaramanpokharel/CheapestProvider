@@ -23,6 +23,17 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatMoney } from "@/lib/utils"
@@ -94,7 +105,7 @@ export function AdminCreditPackagesPage() {
   }
 
   async function handleDelete(p: CreditPackage) {
-    if (!token || !confirm(t("confirmDelete", { name: p.name }))) return
+    if (!token) return
     try {
       await deleteCreditPackage(token, p.id)
       toast.success(t("deleted"))
@@ -159,7 +170,23 @@ export function AdminCreditPackagesPage() {
                     </TableCell>
                     <TableCell className="text-right space-x-2">
                       <Button size="sm" variant="outline" onClick={() => openEdit(p)}>{tc("edit")}</Button>
-                      <Button size="sm" variant="destructive" onClick={() => handleDelete(p)}>{tc("delete")}</Button>
+                      <AlertDialog>
+                        <AlertDialogTrigger render={<Button size="sm" variant="destructive" />}>
+                          {tc("delete")}
+                        </AlertDialogTrigger>
+                        <AlertDialogContent>
+                          <AlertDialogHeader>
+                            <AlertDialogTitle>{tc("delete")}</AlertDialogTitle>
+                            <AlertDialogDescription>{t("confirmDelete", { name: p.name })}</AlertDialogDescription>
+                          </AlertDialogHeader>
+                          <AlertDialogFooter>
+                            <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                            <AlertDialogAction variant="destructive" onClick={() => handleDelete(p)}>
+                              {tc("delete")}
+                            </AlertDialogAction>
+                          </AlertDialogFooter>
+                        </AlertDialogContent>
+                      </AlertDialog>
                     </TableCell>
                   </TableRow>
                 ))}

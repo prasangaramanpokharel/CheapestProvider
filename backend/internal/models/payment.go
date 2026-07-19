@@ -12,7 +12,7 @@ type Payment struct {
 	Currency          string     `json:"currency"`
 	CreditsAwarded    float64    `json:"credits_awarded"`
 	Status            string     `json:"status"`
-	PaymentURL        string     `json:"payment_url,omitempty"` // transient, on creation
+	PaymentURL        string     `json:"payment_url,omitempty"` // hosted checkout link (resume while pending)
 	PaidAt            *time.Time `json:"paid_at,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 }

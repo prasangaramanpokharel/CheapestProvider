@@ -160,6 +160,7 @@
     "avgLatency": "Độ trễ trung bình",
     "successRate": "Tỷ lệ thành công",
     "cacheReads": "Lần đọc bộ nhớ đệm",
+    "cacheWrites": "Ghi bộ nhớ đệm",
     "topModels": "Mô hình hàng đầu",
     "recentRequests": "Yêu cầu gần đây",
     "requests": "{count} yêu cầu",
@@ -202,11 +203,16 @@
     "enrolling": "Đang đăng ký...",
     "enrolled": "Đã đăng ký gói {plan}",
     "enrollError": "Không thể đăng ký gói này",
+    "checkoutTitle": "Nhận {plan}",
+    "checkoutSubtitle": "Thanh toán {amount} để nạp vào ví và kích hoạt gói này.",
+    "payAmount": "Thanh toán {amount}",
+    "redirecting": "Đang chuyển hướng…",
     "features": {
       "autoRouting": "Định tuyến mô hình tự động (nhóm mở)",
       "agentic": "Claude Code & Codex tác tử với công cụ",
       "failover": "Tự động chuyển đổi mô hình khi lỗi",
-      "caps": "${limit5h} / 5h · ${limit7d} / 7d giới hạn chi tiêu",
+      "creditPaid": "${credit} tín dụng ví (+{bonus}% thưởng)",
+      "creditFree": "Tín dụng ví trả theo mức dùng",
       "premiumModels": "Mô hình cao cấp (Claude / GPT) qua tự động",
       "namedModel": "Ghim một mô hình cụ thể theo tên",
       "priority": "Định tuyến ưu tiên & giới hạn cao hơn"
@@ -277,7 +283,9 @@
     "profileVerified": "Hồ sơ của bạn đã được cập nhật.",
     "deleteConfirmTitle": "Xóa tài khoản của bạn?",
     "deleteConfirmDesc": "Thao tác này xóa vĩnh viễn tài khoản của bạn và tất cả dữ liệu liên quan. Hành động này không thể hoàn tác.",
-    "cancel": "Hủy"
+    "cancel": "Hủy",
+    "saveConfirmTitle": "Lưu thay đổi hồ sơ?",
+    "saveConfirmDesc": "Thao tác này cập nhật tên tài khoản của bạn trên toàn bảng điều khiển."
   },
   "support": {
     "title": "Hỗ trợ",
@@ -361,7 +369,10 @@
     "expiresAt": "Ngày hết hạn",
     "expiresAtHint": "Tùy chọn. Khóa sẽ ngừng hoạt động sau ngày này. Để trống để không bao giờ hết hạn.",
     "colExpires": "Hết hạn",
-    "noExpiry": "Không bao giờ"
+    "noExpiry": "Không bao giờ",
+    "disableConfirmTitle": "Vô hiệu hóa khóa này?",
+    "disableConfirmDesc": "Khóa này sẽ ngừng hoạt động ngay lập tức cho đến khi bạn bật lại. Mọi ứng dụng đang dùng nó sẽ lỗi khi bị vô hiệu hóa.",
+    "disableConfirm": "Vô hiệu hóa"
   },
   "wallet": {
     "title": "Ví",
@@ -409,10 +420,14 @@
     "noPayments": "Chưa có thanh toán nào",
     "noPaymentsHint": "Mua tín dụng để bắt đầu sử dụng API",
     "colAmount": "Số tiền",
+    "colMethod": "Phương thức thanh toán",
     "colCredits": "Tín dụng",
+    "colInvoice": "Số hóa đơn",
     "colStatus": "Trạng thái",
     "colDate": "Ngày",
+    "colReceipt": "Biên nhận",
     "pay": "Thanh toán",
+    "receipt": "Biên nhận",
     "packagesHint": "Chọn gói để nhận tín dụng thưởng, hoặc nhập số tiền tùy chỉnh bên dưới.",
     "bonusBadge": "+{percent}% thưởng",
     "addCredits": "Thêm Tín Dụng",
@@ -449,7 +464,30 @@
     "noReferrals": "Chưa có giới thiệu nào — chia sẻ liên kết của bạn để bắt đầu.",
     "pending": "Đang chờ",
     "heroTitle": "Mời bạn bè",
-    "heroSubtitle": "Kiếm ${reward} tín dụng cho mỗi người bạn tham gia và nạp tiền."
+    "heroSubtitle": "Kiếm ${reward} tín dụng cho mỗi người bạn tham gia và nạp tiền.",
+    "faq": {
+      "title": "Câu hỏi thường gặp",
+      "expiry": {
+        "q": "Tín dụng giới thiệu có hết hạn không?",
+        "a": "Không. Tín dụng bạn kiếm được từ giới thiệu không bao giờ hết hạn — chúng nằm trong ví của bạn cho đến khi bạn dùng."
+      },
+      "howMuch": {
+        "q": "Mỗi lượt giới thiệu tôi nhận được bao nhiêu?",
+        "a": "Bạn và bạn của bạn đều nhận tín dụng giới thiệu khi họ nạp lần đầu. Số tiền cụ thể hiển thị trên thẻ mời của bạn."
+      },
+      "whenCredited": {
+        "q": "Khi nào tín dụng được cộng?",
+        "a": "Tín dụng được giải phóng ngay khi người bạn giới thiệu hoàn tất lần nạp đầu tiên. Trước đó chúng hiển thị là đang chờ."
+      },
+      "limit": {
+        "q": "Có giới hạn số bạn bè tôi có thể giới thiệu không?",
+        "a": "Không giới hạn. Mời bao nhiêu bạn tùy thích — mỗi lượt giới thiệu hợp lệ đều mang lại thêm tín dụng."
+      },
+      "whoQualifies": {
+        "q": "Ai được tính là giới thiệu hợp lệ?",
+        "a": "Bất kỳ ai đăng ký bằng liên kết của bạn và nạp lần đầu. Tự giới thiệu và tài khoản trùng lặp không hợp lệ."
+      }
+    }
   },
   "paymentReturn": {
     "waitingTitle": "Đang chờ xác nhận",
@@ -483,6 +521,11 @@
     "fullName": "Họ và tên",
     "referralCode": "Mã giới thiệu (tùy chọn)",
     "referralHint": "Nhập mã giới thiệu để kiếm tín dụng khi nạp tiền lần đầu",
+    "haveReferral": "Có mã giới thiệu?",
+    "showPassword": "Hiện mật khẩu",
+    "hidePassword": "Ẩn mật khẩu",
+    "agreeTerms": "Tôi đồng ý với Điều khoản và Chính sách bảo mật",
+    "agreeTermsRich": "Tôi đồng ý với <terms>Điều khoản dịch vụ</terms> và <privacy>Chính sách bảo mật</privacy>.",
     "creatingAccount": "Đang tạo tài khoản...",
     "createAccount": "Tạo tài khoản",
     "haveAccount": "Đã có tài khoản?",
@@ -559,6 +602,8 @@
     "step3Body": "Đặt URL cơ sở + key bên dưới. Không cần cấu hình gì khác.",
     "clientSetup": "Thiết lập client",
     "clientSetupDesc": "Mọi client đều hoạt động chỉ với thay đổi URL cơ sở + API key.",
+    "autoSaveTitle": "Dùng model \"auto\" và tiết kiệm tới {percent}% credit của bạn.",
+    "autoSaveTip": "Gateway tự động định tuyến mỗi yêu cầu đến model rẻ nhất đủ khả năng — cùng mã, cùng key, chi phí thấp hơn nhiều so với ghim model cao cấp.",
     "claudeCardTitle": "Claude Code / Cline / Anthropic SDK",
     "claudeCardDesc": "Các client Anthropic gọi <url></url>. Thêm điều này vào ~/.claude/settings.json (dùng key sk-gw-… của bạn).",
     "claudeAuthNote": "Hỗ trợ streaming. Xác thực qua x-api-key hoặc Authorization: Bearer.",
@@ -602,5 +647,11 @@
     "saved": "Đã lưu gói",
     "deleted": "Đã xóa gói",
     "confirmDelete": "Xóa gói \"{name}\"?"
+  },
+  "promo": {
+    "headline": "Giảm 30% tín dụng",
+    "subtext": "Nạp ngay và nhận thêm 30% tín dụng cho mỗi lần mua — có thời hạn.",
+    "cta": "Nhận ưu đãi",
+    "dismiss": "Đóng"
   }
 }

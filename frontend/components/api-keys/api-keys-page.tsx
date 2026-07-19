@@ -300,7 +300,18 @@ export function ApiKeysPage() {
               ))}
             </div>
           ) : keys.length === 0 ? (
-            <EmptyState illustration="apiKeys" title={t("noKeys")} description={t("noKeysHint")} className="py-12" />
+            <EmptyState
+              illustration="apiKeys"
+              title={t("noKeys")}
+              description={t("noKeysHint")}
+              className="py-12"
+              action={
+                <Button onClick={() => setOpen(true)}>
+                  <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
+                  {t("createKey")}
+                </Button>
+              }
+            />
           ) : (
             <Table>
               <TableHeader>
@@ -379,24 +390,51 @@ export function ApiKeysPage() {
                           <TooltipContent>{t("editLimit")}</TooltipContent>
                         </Tooltip>
 
-                        <Tooltip>
-                          <TooltipTrigger
-                            render={
-                              <Button
-                                variant="ghost"
-                                size="icon-sm"
-                                onClick={() => (disabled ? handleEnable(key.id) : handleDisable(key.id))}
+                        {disabled ? (
+                          <Tooltip>
+                            <TooltipTrigger
+                              render={
+                                <Button
+                                  variant="ghost"
+                                  size="icon-sm"
+                                  onClick={() => handleEnable(key.id)}
+                                />
+                              }
+                            >
+                              <HugeiconsIcon
+                                icon={SquareUnlock01Icon}
+                                strokeWidth={2}
+                                className="size-4 text-primary"
                               />
-                            }
-                          >
-                            <HugeiconsIcon
-                              icon={disabled ? SquareUnlock01Icon : LockKeyIcon}
-                              strokeWidth={2}
-                              className={disabled ? "size-4 text-primary" : "size-4"}
-                            />
-                          </TooltipTrigger>
-                          <TooltipContent>{disabled ? t("enableKey") : t("disableKey")}</TooltipContent>
-                        </Tooltip>
+                            </TooltipTrigger>
+                            <TooltipContent>{t("enableKey")}</TooltipContent>
+                          </Tooltip>
+                        ) : (
+                          <AlertDialog>
+                            <Tooltip>
+                              <TooltipTrigger
+                                render={
+                                  <AlertDialogTrigger render={<Button variant="ghost" size="icon-sm" />} />
+                                }
+                              >
+                                <HugeiconsIcon icon={LockKeyIcon} strokeWidth={2} className="size-4" />
+                              </TooltipTrigger>
+                              <TooltipContent>{t("disableKey")}</TooltipContent>
+                            </Tooltip>
+                            <AlertDialogContent>
+                              <AlertDialogHeader>
+                                <AlertDialogTitle>{t("disableConfirmTitle")}</AlertDialogTitle>
+                                <AlertDialogDescription>{t("disableConfirmDesc")}</AlertDialogDescription>
+                              </AlertDialogHeader>
+                              <AlertDialogFooter>
+                                <AlertDialogCancel>{tc("cancel")}</AlertDialogCancel>
+                                <AlertDialogAction variant="destructive" onClick={() => handleDisable(key.id)}>
+                                  {t("disableConfirm")}
+                                </AlertDialogAction>
+                              </AlertDialogFooter>
+                            </AlertDialogContent>
+                          </AlertDialog>
+                        )}
 
                         <AlertDialog>
                           <Tooltip>

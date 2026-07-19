@@ -33,6 +33,7 @@ type createRequest struct {
 	Amount    float64 `json:"amount"`               // USD
 	Method    string  `json:"method,omitempty"`     // "oxapay" (default) | "khalti"
 	PackageID string  `json:"package_id,omitempty"` // optional admin package for bonus credits
+	PlanID    string  `json:"plan_id,omitempty"`    // optional plan to buy (enrolls on settle)
 }
 
 // provider resolves the gateway for a method slug, falling back to the default
@@ -55,7 +56,10 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.UserID(r.Context())
 
 	var req createRequest
-	if err := httpx.Decode(r, &req); err != nil || req.Amount <= 0 {
+	// amount is optional when buying a plan/package (the server fixes the price);
+	// a plain top-up must carry a positive amount.
+	if err := httpx.Decode(r, &req); err != nil ||
+		(req.Amount <= 0 && req.PlanID == "" && req.PackageID == "") {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "a positive amount is required")
 		return
 	}
@@ -85,6 +89,21 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		bonusMult = 1 + pkg.BonusPercent/100
 	}
 
+	// Buying a plan works exactly like a package (fixed price + bonus credit) but
+	// also carries the plan id so settlement enrolls it. The wallet is credited
+	// price*(1+bonus%); pay-as-you-go billing then spends that balance.
+	var planID *string
+	if req.PlanID != "" {
+		plan, perr := h.Store.GetPlan(r.Context(), req.PlanID)
+		if perr != nil {
+			core.WriteStoreError(w, perr)
+			return
+		}
+		req.Amount = plan.Price
+		bonusMult = 1 + plan.BonusPercent/100
+		planID = &plan.ID
+	}
+
 	// Khalti is priced in NPR; OxaPay (and default) in USD. Credits always
 	// derive from the USD amount so top-up value is provider-independent.
 	currency := "USD"
@@ -101,6 +120,7 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 	pm, err := h.Store.CreatePayment(r.Context(), store.CreatePaymentParams{
 		UserID: userID, ProviderSlug: prov.Name(), Amount: invoiceAmount,
 		Currency: currency, CreditsAwarded: req.Amount * rate * bonusMult, ExchangeRate: rate,
+		PlanID: planID,
 	})
 	if err != nil {
 		core.WriteStoreError(w, err)
@@ -120,7 +140,7 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadGateway, "provider_error", "could not create payment")
 		return
 	}
-	if err := h.Store.SetPaymentExternalID(r.Context(), pm.ID, inv.TrackID); err != nil {
+	if err := h.Store.SetPaymentExternalID(r.Context(), pm.ID, inv.TrackID, inv.PaymentURL); err != nil {
 		h.Logger.Warn("set external id failed", "error", err, "payment", pm.ID)
 	}
 
@@ -204,7 +224,15 @@ func (h Handlers) settle(ctx context.Context, paymentID, payUserID string, event
 	if err != nil {
 		return err
 	}
-	if !inserted || !prov.IsPaid(event.Status) {
+	if !inserted {
+		return nil
+	}
+	// A terminal-failure status (OxaPay "Expired"/"Failed") closes the pending
+	// payment out at once, so history stops showing a dead invoice as pending.
+	if fr, ok := prov.(payment.FailureReporter); ok && fr.IsFailed(event.Status) {
+		return h.Store.ExpirePendingPayment(ctx, paymentID)
+	}
+	if !prov.IsPaid(event.Status) {
 		return nil
 	}
 	credited, err := h.Store.SettlePayment(ctx, paymentID)

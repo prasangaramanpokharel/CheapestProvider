@@ -160,6 +160,7 @@
     "avgLatency": "Latência média",
     "successRate": "Taxa de sucesso",
     "cacheReads": "Leituras de cache",
+    "cacheWrites": "Escritas de cache",
     "topModels": "Principais modelos",
     "recentRequests": "Requisições recentes",
     "requests": "{count} requisições",
@@ -202,11 +203,16 @@
     "enrolling": "Inscrevendo...",
     "enrolled": "Inscrito no plano {plan}",
     "enrollError": "Não foi possível se inscrever neste plano",
+    "checkoutTitle": "Obter {plan}",
+    "checkoutSubtitle": "Pague {amount} para recarregar sua carteira e ativar este plano.",
+    "payAmount": "Pagar {amount}",
+    "redirecting": "Redirecionando…",
     "features": {
       "autoRouting": "Roteamento automático de modelos (pool aberto)",
       "agentic": "Claude Code e Codex agênticos com ferramentas",
       "failover": "Failover automático de modelos",
-      "caps": "${limit5h} / 5h · ${limit7d} / 7d limites de gasto",
+      "creditPaid": "${credit} de crédito na carteira (+{bonus}% bônus)",
+      "creditFree": "Crédito na carteira pré-pago",
       "premiumModels": "Modelos premium (Claude / GPT) via automático",
       "namedModel": "Fixe um modelo específico pelo nome",
       "priority": "Roteamento prioritário e limites maiores"
@@ -277,7 +283,9 @@
     "profileVerified": "Seu perfil foi atualizado.",
     "deleteConfirmTitle": "Excluir sua conta?",
     "deleteConfirmDesc": "Isso exclui permanentemente sua conta e todos os dados associados. Esta ação não pode ser desfeita.",
-    "cancel": "Cancelar"
+    "cancel": "Cancelar",
+    "saveConfirmTitle": "Salvar alterações do perfil?",
+    "saveConfirmDesc": "Isso atualiza o nome da sua conta em todo o painel."
   },
   "support": {
     "title": "Suporte",
@@ -361,7 +369,10 @@
     "expiresAt": "Data de expiração",
     "expiresAtHint": "Opcional. A chave para de funcionar após esta data. Deixe em branco para nunca expirar.",
     "colExpires": "Expira",
-    "noExpiry": "Nunca"
+    "noExpiry": "Nunca",
+    "disableConfirmTitle": "Desativar esta chave?",
+    "disableConfirmDesc": "Esta chave para de funcionar imediatamente até você reativá-la. Qualquer aplicativo que a utilize falhará enquanto estiver desativada.",
+    "disableConfirm": "Desativar"
   },
   "wallet": {
     "title": "Carteira",
@@ -409,10 +420,14 @@
     "noPayments": "Nenhum pagamento ainda",
     "noPaymentsHint": "Compre créditos para começar a usar a API",
     "colAmount": "Valor",
+    "colMethod": "Método de pagamento",
     "colCredits": "Créditos",
+    "colInvoice": "Nº da fatura",
     "colStatus": "Status",
     "colDate": "Data",
+    "colReceipt": "Recibo",
     "pay": "Pagar",
+    "receipt": "Recibo",
     "packagesHint": "Escolha um pacote para créditos bônus ou insira um valor personalizado abaixo.",
     "bonusBadge": "+{percent}% bônus",
     "addCredits": "Adicionar Créditos",
@@ -449,7 +464,30 @@
     "noReferrals": "Nenhuma indicação ainda — compartilhe seu link para começar.",
     "pending": "Pendente",
     "heroTitle": "Convide amigos",
-    "heroSubtitle": "Ganhe ${reward} de crédito para cada amigo que entrar e recarregar."
+    "heroSubtitle": "Ganhe ${reward} de crédito para cada amigo que entrar e recarregar.",
+    "faq": {
+      "title": "Perguntas frequentes",
+      "expiry": {
+        "q": "Os créditos de indicação expiram?",
+        "a": "Não. Os créditos que você ganha com indicações nunca expiram — ficam na sua carteira até você usá-los."
+      },
+      "howMuch": {
+        "q": "Quanto ganho por indicação?",
+        "a": "Você e seu amigo recebem créditos de indicação assim que ele faz a primeira recarga. O valor exato aparece no seu cartão de convite."
+      },
+      "whenCredited": {
+        "q": "Quando os créditos são adicionados?",
+        "a": "Os créditos são liberados assim que o amigo indicado conclui a primeira recarga. Até lá, aparecem como pendentes."
+      },
+      "limit": {
+        "q": "Há limite de quantos amigos posso indicar?",
+        "a": "Sem limite. Convide quantos amigos quiser — cada indicação válida rende mais créditos."
+      },
+      "whoQualifies": {
+        "q": "Quem conta como indicação válida?",
+        "a": "Qualquer pessoa que se cadastre com seu link e faça a primeira recarga. Autoindicações e contas duplicadas não valem."
+      }
+    }
   },
   "paymentReturn": {
     "waitingTitle": "Aguardando confirmação",
@@ -483,6 +521,11 @@
     "fullName": "Nome completo",
     "referralCode": "Código de indicação (opcional)",
     "referralHint": "Digite um código de indicação para ganhar créditos na primeira recarga",
+    "haveReferral": "Tem um código de indicação?",
+    "showPassword": "Mostrar senha",
+    "hidePassword": "Ocultar senha",
+    "agreeTerms": "Concordo com os Termos e a Política de Privacidade",
+    "agreeTermsRich": "Concordo com os <terms>Termos de Serviço</terms> e a <privacy>Política de Privacidade</privacy>.",
     "creatingAccount": "Criando conta...",
     "createAccount": "Criar conta",
     "haveAccount": "Já tem uma conta?",
@@ -559,6 +602,8 @@
     "step3Body": "Defina a URL base + chave abaixo. Nenhuma outra configuração necessária.",
     "clientSetup": "Configuração do cliente",
     "clientSetupDesc": "Todo cliente funciona apenas com uma alteração de URL base + chave de API.",
+    "autoSaveTitle": "Use o modelo \"auto\" e economize até {percent}% dos seus créditos.",
+    "autoSaveTip": "O gateway roteia cada solicitação automaticamente para o modelo capaz mais barato — mesmo código, mesma chave, custo bem menor do que fixar um modelo premium.",
     "claudeCardTitle": "Claude Code / Cline / Anthropic SDK",
     "claudeCardDesc": "Clientes Anthropic chamam <url></url>. Adicione isto a ~/.claude/settings.json (use sua chave sk-gw-…).",
     "claudeAuthNote": "Suporta streaming. Autenticação via x-api-key ou Authorization: Bearer.",
@@ -602,5 +647,11 @@
     "saved": "Pacote salvo",
     "deleted": "Pacote excluído",
     "confirmDelete": "Excluir pacote \"{name}\"?"
+  },
+  "promo": {
+    "headline": "30% de desconto em créditos",
+    "subtext": "Recarregue agora e ganhe 30% de crédito extra em cada compra — por tempo limitado.",
+    "cta": "Resgatar oferta",
+    "dismiss": "Dispensar"
   }
 }

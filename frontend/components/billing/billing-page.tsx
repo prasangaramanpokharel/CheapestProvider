@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import Image from "next/image"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -17,14 +18,15 @@ import { Badge } from "@/components/ui/badge"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { formatMoney } from "@/lib/utils"
+import { EmptyState } from "@/components/ui/empty-state"
+import { formatMoney, humanize } from "@/lib/utils"
 import { toast } from "sonner"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  CreditCardIcon,
   ExternalLinkIcon,
+  Download01Icon,
 } from "@hugeicons/core-free-icons"
-import { createPayment, type PaymentMethod } from "@/services/payments/payments"
+import { createPayment, downloadReceipt, type PaymentMethod } from "@/services/payments/payments"
 import { usePayments } from "@/hooks/use-payments"
 import { useCreditPackages } from "@/hooks/use-credit-packages"
 import { ApiError } from "@/services/http"
@@ -39,6 +41,7 @@ export function BillingPage() {
   const [amount, setAmount] = useState("")
   const [method, setMethod] = useState<PaymentMethod>("oxapay")
   const [creating, setCreating] = useState(false)
+  const [downloadingId, setDownloadingId] = useState<string | null>(null)
 
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
@@ -64,6 +67,18 @@ export function BillingPage() {
     }
   }
 
+  async function handleReceipt(id: string) {
+    if (!token) return
+    setDownloadingId(id)
+    try {
+      await downloadReceipt(token, id)
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    } finally {
+      setDownloadingId(null)
+    }
+  }
+
   // Order summary math: bonus applies only when an active package is selected.
   const creditAmount = parseFloat(amount) || 0
   const activePackage = packages.find((p) => p.id === selectedPackage) ?? null
@@ -76,6 +91,7 @@ export function BillingPage() {
     completed: "default",
     failed: "destructive",
     cancelled: "outline",
+    expired: "destructive",
   }
 
   return (
@@ -153,6 +169,7 @@ export function BillingPage() {
                   className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-data-[checked]:border-primary has-data-[checked]:bg-primary/5"
                 >
                   <RadioGroupItem value="oxapay" id="method-oxapay" className="mt-0.5" />
+                  <Image src="/images/provider/oxapay.jpg" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
                   <span className="grid gap-0.5">
                     <span className="text-sm font-medium">{t("methodOxapay")}</span>
                     <span className="text-xs text-muted-foreground">{t("methodOxapayDesc")}</span>
@@ -163,6 +180,7 @@ export function BillingPage() {
                   className="flex cursor-pointer items-start gap-3 rounded-md border p-3 has-data-[checked]:border-primary has-data-[checked]:bg-primary/5"
                 >
                   <RadioGroupItem value="khalti" id="method-khalti" className="mt-0.5" />
+                  <Image src="/images/provider/khalti.webp" alt="" width={28} height={28} className="size-7 shrink-0 rounded-full object-cover" />
                   <span className="grid gap-0.5">
                     <span className="text-sm font-medium">{t("methodKhalti")}</span>
                     <span className="text-xs text-muted-foreground">{t("methodKhaltiDesc")}</span>
@@ -219,31 +237,42 @@ export function BillingPage() {
               {[1, 2].map((i) => <Skeleton key={i} className="h-12 w-full" />)}
             </div>
           ) : payments.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-12 text-center">
-              <HugeiconsIcon icon={CreditCardIcon} strokeWidth={1} className="size-12 text-muted-foreground/30 mb-4" />
-              <p className="text-lg font-medium text-muted-foreground">{t("noPayments")}</p>
-              <p className="text-sm text-muted-foreground/60 mt-1">{t("noPaymentsHint")}</p>
-            </div>
+            <EmptyState illustration="billing" title={t("noPayments")} description={t("noPaymentsHint")} className="py-12" />
           ) : (
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>{t("colAmount")}</TableHead>
-                  <TableHead>{t("colCredits")}</TableHead>
+                  <TableHead>{t("colInvoice")}</TableHead>
                   <TableHead>{t("colStatus")}</TableHead>
+                  <TableHead className="text-right">{t("colAmount")}</TableHead>
+                  <TableHead className="text-right">{t("colCredits")}</TableHead>
+                  <TableHead>{t("colMethod")}</TableHead>
                   <TableHead>{t("colDate")}</TableHead>
-                  <TableHead className="text-right"></TableHead>
+                  <TableHead className="text-right">{t("colReceipt")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {payments.map((p) => (
                   <TableRow key={p.id}>
-                    <TableCell className="font-medium">{formatMoney(p.amount, p.currency)}</TableCell>
-                    <TableCell>{p.credits_awarded}</TableCell>
+                    <TableCell className="font-mono text-xs text-muted-foreground whitespace-nowrap">
+                      {p.external_payment_id || p.id.slice(0, 8)}
+                    </TableCell>
                     <TableCell>
                       <Badge variant={statusBadge[p.status] || "outline"} className="capitalize">{p.status}</Badge>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">{new Date(p.created_at).toLocaleDateString()}</TableCell>
+                    <TableCell className="text-right font-medium whitespace-nowrap">
+                      {formatMoney(p.amount, p.currency)}
+                    </TableCell>
+                    <TableCell className="text-right whitespace-nowrap text-emerald-600 dark:text-emerald-400 font-medium">
+                      +{formatMoney(p.credits_awarded, "USD")}
+                    </TableCell>
+                    <TableCell className="whitespace-nowrap">{humanize(p.provider)}</TableCell>
+                    <TableCell className="whitespace-nowrap">
+                      <span className="block text-sm">{new Date(p.created_at).toLocaleDateString()}</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {new Date(p.paid_at ?? p.created_at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}
+                      </span>
+                    </TableCell>
                     <TableCell className="text-right">
                       {p.status === "pending" && p.payment_url && (
                         <Button
@@ -253,6 +282,18 @@ export function BillingPage() {
                         >
                           {t("pay")}
                           <HugeiconsIcon icon={ExternalLinkIcon} strokeWidth={2} className="ml-1 size-3" />
+                        </Button>
+                      )}
+                      {p.status === "completed" && (
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          onClick={() => handleReceipt(p.id)}
+                          disabled={downloadingId === p.id}
+                          aria-label={t("receipt")}
+                          title={t("receipt")}
+                        >
+                          <HugeiconsIcon icon={Download01Icon} strokeWidth={2} className="size-4" />
                         </Button>
                       )}
                     </TableCell>

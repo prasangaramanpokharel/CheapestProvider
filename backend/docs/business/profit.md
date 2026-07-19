@@ -111,6 +111,56 @@ request beyond the provider bill.**
 
 ---
 
+## 4b. Plans and credit packages (prepaid top-ups)
+
+Both **plans** and **credit packages** are the same thing under the hood: a fixed-price
+wallet top-up with a bonus. They differ only in what they unlock and where they surface.
+
+| | Credit package | Plan |
+|---|---|---|
+| Table | `credit_packages` | `plans` |
+| Surfaces on | Billing → Add Credits | Plans page |
+| On purchase | wallet credited `price × (1 + bonus%)` | wallet credited `price × (1 + bonus%)` **and** plan enrolled |
+| Unlocks | more balance | **premium models** (Claude/GPT via `auto`) + pin-by-name, for the enrollment window |
+
+**Wallet balance is the only spend gate.** All per-window dollar caps on plans are
+**zeroed** (`limit_5h_usd = limit_7d_usd = 0`) — a user spends pay-as-you-go until the
+wallet hits $0, then billing fails *closed* with **402 `insufficient_funds`**
+(non-retryable, so OpenAI-compatible clients don't retry-storm). There is no separate
+per-plan budget to reconcile.
+
+**Purchase flow** is one path for both: `POST /api/v1/payments` with a `package_id` or
+`plan_id` → server fixes the amount to the catalog price → provider invoice (OxaPay or
+Khalti) → redirect. On settle (`SettlePayment`, idempotent), inside one transaction:
+
+1. Wallet credited once = `price × (1 + bonus%)`.
+2. If a `plan_id` was carried: cancel any active enrollment, insert the new one (expiry =
+   `now() + duration_days`).
+3. First-ever top-up releases the referral bonus to both sides.
+
+**Profit lock on plans.** A plan grants credit at `price × (1 + bonus%)`; that credit is
+later spent at the usage margin (1.30), so a plan-covered dollar of retail usage costs us
+`1 / 1.30`. Worst case, a user burns the entire credited balance:
+
+```
+worst-case cost = price × (1 + bonus%) / margin
+worst-case profit% = 1 − (1 + bonus%) / margin
+```
+
+At margin 1.30, **break-even bonus = 30%**. The seeded plans use a **4% bonus**, so:
+
+| Plan | Price | Credited (×1.04) | Worst-case cost (÷1.30) | **Worst-case profit** |
+|------|-------|------------------|-------------------------|-----------------------|
+| pro  | $8    | $8.32            | $6.40                   | **~20%**              |
+| max  | $25   | $25.00 → $26.00  | $20.00                  | **~20%**              |
+
+So even a whale who spends every credit leaves ~20% margin; a light user leaves more.
+Credit packages tune the same knob per tier (Starter +5% … Enterprises +20%) — every
+package stays below the 30% break-even bonus, so all top-ups are profitable by
+construction.
+
+---
+
 ## 5. Levers to increase profit
 
 Levers 1–3 are **implemented in code**; the rest are operational/strategic.
@@ -172,8 +222,8 @@ Levers 1–3 are **implemented in code**; the rest are operational/strategic.
    while the user-facing price is unchanged → pure margin expansion (compounds with R1).
 
 9. **Value-adds that justify markup.** Unified logs (the rich `/logs` view), one key for
-   every model, spend caps, and analytics are the reasons a user pays 30% over direct.
-   The richer these are, the more margin the market tolerates.
+   every model, plan-gated premium access, and analytics are the reasons a user pays 30%
+   over direct. The richer these are, the more margin the market tolerates.
 
 ---
 
@@ -201,6 +251,10 @@ this easily.
   overridable per model (R4).
 - **Cost structure:** near-zero marginal cost, tiny fixed cost → gross ≈ net at scale.
 - **Realistic outcomes:** ~$1.5k/mo at 1M requests, ~$15k/mo at 10M, ~$150k/mo at 100M.
+- **Prepaid model:** plans and credit packages both top up the wallet at
+  `price × (1 + bonus%)`; the 4% plan bonus (< 30% break-even) locks **~20% worst-case
+  profit** even if every credit is spent. Wallet balance is the sole spend gate (402 when
+  empty); plans additionally unlock premium models.
 - **Growth levers:** margin knob, cheapest-provider routing (R1), captured cache
   discount (R2), per-model margin (R4), `model="auto"` open-pool routing (R5),
   upstream volume discounts, and value-adds

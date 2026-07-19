@@ -5,6 +5,7 @@ import "./globals.css"
 import { ThemeProvider } from "@/components/theme-provider"
 import { LocaleProvider } from "@/components/i18n/locale-provider"
 import { SWRProvider } from "@/components/providers/swr-provider"
+import { TooltipProvider } from "@/components/ui/tooltip"
 import { Toaster } from "@/components/ui/sonner"
 import { cn } from "@/lib/utils"
 
@@ -38,7 +39,9 @@ export default function RootLayout({
         <ThemeProvider>
           <LocaleProvider>
             <SWRProvider>
-              {children}
+              <TooltipProvider>
+                {children}
+              </TooltipProvider>
               <Toaster />
             </SWRProvider>
           </LocaleProvider>

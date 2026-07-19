@@ -55,3 +55,10 @@ type Provider interface {
 type Verifier interface {
 	Lookup(ctx context.Context, ref string) (WebhookEvent, error)
 }
+
+// FailureReporter is implemented by gateways that can tell, from a status, that
+// an invoice is terminally dead (expired/failed) so a pending payment can be
+// closed out immediately instead of waiting for the sweeper.
+type FailureReporter interface {
+	IsFailed(status string) bool
+}

@@ -16,6 +16,7 @@ import { ApiError } from "@/services/http"
 import { InviteCard } from "@/components/referral/invite-card"
 import { ReferralStats } from "@/components/referral/referral-stats"
 import { RecentReferrals } from "@/components/referral/recent-referrals"
+import { ReferralFaq } from "@/components/referral/referral-faq"
 
 export function ReferView() {
   const t = useTranslations("referral")
@@ -80,6 +81,7 @@ export function ReferView() {
       <InviteCard link={data.invite_link} rewardEach={data.reward_each} />
       <ReferralStats data={data} />
       <RecentReferrals items={data.recent} />
+      <ReferralFaq />
     </div>
   )
 }

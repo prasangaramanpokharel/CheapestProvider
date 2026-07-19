@@ -160,6 +160,7 @@
     "avgLatency": "Avg Latency",
     "successRate": "Success Rate",
     "cacheReads": "Cache Reads",
+    "cacheWrites": "Cache Writes",
     "topModels": "Top Models",
     "recentRequests": "Recent Requests",
     "requests": "{count} requests",
@@ -202,11 +203,16 @@
     "enrolling": "Enrolling...",
     "enrolled": "Enrolled in the {plan} plan",
     "enrollError": "Could not enroll in this plan",
+    "checkoutTitle": "Get {plan}",
+    "checkoutSubtitle": "Pay {amount} to top up your wallet and activate this plan.",
+    "payAmount": "Pay {amount}",
+    "redirecting": "Redirecting…",
     "features": {
       "autoRouting": "Auto model routing (open pool)",
       "agentic": "Agentic Claude Code & Codex with tools",
       "failover": "Automatic model failover",
-      "caps": "${limit5h} / 5h · ${limit7d} / 7d spend caps",
+      "creditPaid": "${credit} wallet credit (+{bonus}% bonus)",
+      "creditFree": "Pay-as-you-go wallet credit",
       "premiumModels": "Premium models (Claude / GPT) via auto",
       "namedModel": "Pin a specific model by name",
       "priority": "Priority routing & higher limits"
@@ -277,7 +283,9 @@
     "profileVerified": "Your profile has been updated.",
     "deleteConfirmTitle": "Delete your account?",
     "deleteConfirmDesc": "This permanently deletes your account and all associated data. This action cannot be undone.",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "saveConfirmTitle": "Save profile changes?",
+    "saveConfirmDesc": "This updates your account name across the dashboard."
   },
   "support": {
     "title": "Support",
@@ -361,7 +369,10 @@
     "expiresAt": "Expiration date",
     "expiresAtHint": "Optional. The key stops working after this date. Leave blank to never expire.",
     "colExpires": "Expires",
-    "noExpiry": "Never"
+    "noExpiry": "Never",
+    "disableConfirmTitle": "Disable this key?",
+    "disableConfirmDesc": "This key stops working immediately until you re-enable it. Any application using it will fail while disabled.",
+    "disableConfirm": "Disable"
   },
   "wallet": {
     "title": "Wallet",
@@ -409,10 +420,14 @@
     "noPayments": "No payments yet",
     "noPaymentsHint": "Buy credits to start using the API",
     "colAmount": "Amount",
+    "colMethod": "Payment method",
     "colCredits": "Credits",
+    "colInvoice": "Invoice No.",
     "colStatus": "Status",
     "colDate": "Date",
+    "colReceipt": "Receipt",
     "pay": "Pay",
+    "receipt": "Receipt",
     "packagesHint": "Choose a package for bonus credits, or enter a custom amount below.",
     "bonusBadge": "+{percent}% bonus",
     "addCredits": "Add Credits",
@@ -449,7 +464,30 @@
     "noReferrals": "No referrals yet — share your link to get started.",
     "pending": "Pending",
     "heroTitle": "Invite friends",
-    "heroSubtitle": "Earn ${reward} credit for every friend who joins and tops up."
+    "heroSubtitle": "Earn ${reward} credit for every friend who joins and tops up.",
+    "faq": {
+      "title": "Frequently asked questions",
+      "expiry": {
+        "q": "Do referral credits expire?",
+        "a": "No. Credits you earn from referrals never expire — they stay in your wallet until you use them."
+      },
+      "howMuch": {
+        "q": "How much do I earn per referral?",
+        "a": "You and your friend each get referral credits once they make their first top-up. The exact amount is shown on your invite card."
+      },
+      "whenCredited": {
+        "q": "When are the credits added?",
+        "a": "Credits are released as soon as your referred friend completes their first top-up. Until then they show as pending."
+      },
+      "limit": {
+        "q": "Is there a limit to how many friends I can refer?",
+        "a": "No cap. Invite as many friends as you like — every qualifying referral earns you more credits."
+      },
+      "whoQualifies": {
+        "q": "Who counts as a valid referral?",
+        "a": "Anyone who signs up with your link and makes a first top-up. Self-referrals and duplicate accounts don't qualify."
+      }
+    }
   },
   "paymentReturn": {
     "waitingTitle": "Waiting for confirmation",
@@ -483,6 +521,11 @@
     "fullName": "Full Name",
     "referralCode": "Referral Code (optional)",
     "referralHint": "Enter a referral code to earn credits on first top-up",
+    "haveReferral": "Have a referral code?",
+    "showPassword": "Show password",
+    "hidePassword": "Hide password",
+    "agreeTerms": "I agree to the Terms and Privacy Policy",
+    "agreeTermsRich": "I agree to the <terms>Terms of Service</terms> and <privacy>Privacy Policy</privacy>.",
     "creatingAccount": "Creating account...",
     "createAccount": "Create Account",
     "haveAccount": "Already have an account?",
@@ -559,6 +602,8 @@
     "step3Body": "Set the base URL + key below. No other config needed.",
     "clientSetup": "Client setup",
     "clientSetupDesc": "Every client works with only a base URL + API key change.",
+    "autoSaveTitle": "Use model \"auto\" and save up to {percent}% of your credits.",
+    "autoSaveTip": "The gateway routes each request to the cheapest capable model automatically — same code, same key, far lower cost than pinning a premium model.",
     "claudeCardTitle": "Claude Code / Cline / Anthropic SDK",
     "claudeCardDesc": "Anthropic clients call <url></url>. Add this to ~/.claude/settings.json (use your sk-gw-… key).",
     "claudeAuthNote": "Supports streaming. Auth via x-api-key or Authorization: Bearer.",
@@ -602,5 +647,11 @@
     "saved": "Package saved",
     "deleted": "Package deleted",
     "confirmDelete": "Delete package \"{name}\"?"
+  },
+  "promo": {
+    "headline": "30% off credits",
+    "subtext": "Top up now and get 30% extra credit on every purchase — limited time.",
+    "cta": "Claim offer",
+    "dismiss": "Dismiss"
   }
 }

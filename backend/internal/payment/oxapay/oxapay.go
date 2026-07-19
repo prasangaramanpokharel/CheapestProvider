@@ -162,3 +162,14 @@ func (c *Client) IsPaid(status string) bool {
 		return false
 	}
 }
+
+// IsFailed reports whether an OxaPay status means the invoice is terminally
+// dead (payer never funded it), so the pending payment can be expired at once.
+func (c *Client) IsFailed(status string) bool {
+	switch strings.ToLower(status) {
+	case "expired", "failed", "canceled", "cancelled":
+		return true
+	default:
+		return false
+	}
+}

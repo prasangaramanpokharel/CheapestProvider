@@ -89,6 +89,7 @@ export interface Plan {
   description?: string
   limit_5h_usd: number
   limit_7d_usd: number
+  bonus_percent: number
   status: string
   created_at: string
   updated_at: string
@@ -165,8 +166,9 @@ export interface Payment {
   amount: number
   currency: string
   credits_awarded: number
-  status: "pending" | "completed" | "failed" | "cancelled"
+  status: "pending" | "completed" | "failed" | "cancelled" | "expired"
   payment_url?: string
+  paid_at?: string
   created_at: string
 }
 

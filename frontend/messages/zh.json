@@ -160,6 +160,7 @@
     "avgLatency": "平均延迟",
     "successRate": "成功率",
     "cacheReads": "缓存读取",
+    "cacheWrites": "缓存写入",
     "topModels": "热门模型",
     "recentRequests": "近期请求",
     "requests": "{count} 次请求",
@@ -202,11 +203,16 @@
     "enrolling": "订阅中...",
     "enrolled": "已订阅 {plan} 套餐",
     "enrollError": "无法订阅此套餐",
+    "checkoutTitle": "获取 {plan}",
+    "checkoutSubtitle": "支付 {amount} 为钱包充值并激活此套餐。",
+    "payAmount": "支付 {amount}",
+    "redirecting": "正在跳转…",
     "features": {
       "autoRouting": "自动模型路由（开放池）",
       "agentic": "支持工具的 Agentic Claude Code 和 Codex",
       "failover": "自动模型故障转移",
-      "caps": "${limit5h} / 5小时 · ${limit7d} / 7天 消费上限",
+      "creditPaid": "${credit} 钱包额度（+{bonus}% 赠送）",
+      "creditFree": "按量付费钱包额度",
       "premiumModels": "通过 auto 使用高级模型（Claude / GPT）",
       "namedModel": "按名称固定指定模型",
       "priority": "优先路由与更高限额"
@@ -277,7 +283,9 @@
     "profileVerified": "您的资料已更新。",
     "deleteConfirmTitle": "删除您的账户？",
     "deleteConfirmDesc": "这将永久删除您的账户及所有相关数据。此操作无法撤销。",
-    "cancel": "取消"
+    "cancel": "取消",
+    "saveConfirmTitle": "保存资料更改？",
+    "saveConfirmDesc": "这将在整个仪表板中更新您的账户名称。"
   },
   "support": {
     "title": "支持",
@@ -361,7 +369,10 @@
     "expiresAt": "到期日期",
     "expiresAtHint": "可选。此日期后密钥将停止工作。留空则永不过期。",
     "colExpires": "到期",
-    "noExpiry": "永不"
+    "noExpiry": "永不",
+    "disableConfirmTitle": "禁用此密钥？",
+    "disableConfirmDesc": "此密钥将立即停止工作，直到您重新启用它。禁用期间，任何使用它的应用程序都将失败。",
+    "disableConfirm": "禁用"
   },
   "wallet": {
     "title": "钱包",
@@ -409,10 +420,14 @@
     "noPayments": "暂无支付",
     "noPaymentsHint": "购买积分即可开始使用 API",
     "colAmount": "金额",
+    "colMethod": "支付方式",
     "colCredits": "积分",
+    "colInvoice": "发票编号",
     "colStatus": "状态",
     "colDate": "日期",
+    "colReceipt": "收据",
     "pay": "支付",
+    "receipt": "收据",
     "packagesHint": "选择套餐以获得赠送积分，或在下方输入自定义金额。",
     "bonusBadge": "+{percent}% 赠送",
     "addCredits": "添加积分",
@@ -449,7 +464,30 @@
     "noReferrals": "暂无推荐——分享您的链接以开始。",
     "pending": "待处理",
     "heroTitle": "邀请好友",
-    "heroSubtitle": "每有一位好友加入并充值即可赚取 ${reward} 积分。"
+    "heroSubtitle": "每有一位好友加入并充值即可赚取 ${reward} 积分。",
+    "faq": {
+      "title": "常见问题",
+      "expiry": {
+        "q": "推荐积分会过期吗？",
+        "a": "不会。你通过推荐获得的积分永不过期——在你使用之前会一直留在钱包里。"
+      },
+      "howMuch": {
+        "q": "每次推荐我能获得多少？",
+        "a": "当你的好友首次充值后，你和好友都会获得推荐积分。具体金额显示在你的邀请卡上。"
+      },
+      "whenCredited": {
+        "q": "积分何时到账？",
+        "a": "被推荐的好友完成首次充值后，积分即刻发放。在此之前显示为待发放。"
+      },
+      "limit": {
+        "q": "我能推荐的好友数量有上限吗？",
+        "a": "没有上限。想邀请多少好友都可以——每一次符合条件的推荐都会带来更多积分。"
+      },
+      "whoQualifies": {
+        "q": "谁算作有效推荐？",
+        "a": "任何通过你的链接注册并完成首次充值的人。自我推荐和重复账户不计入。"
+      }
+    }
   },
   "paymentReturn": {
     "waitingTitle": "等待确认",
@@ -483,6 +521,11 @@
     "fullName": "全名",
     "referralCode": "推荐码（可选）",
     "referralHint": "输入推荐码，可在首次充值时赚取积分",
+    "haveReferral": "有推荐码？",
+    "showPassword": "显示密码",
+    "hidePassword": "隐藏密码",
+    "agreeTerms": "我同意条款和隐私政策",
+    "agreeTermsRich": "我同意<terms>服务条款</terms>和<privacy>隐私政策</privacy>。",
     "creatingAccount": "创建账户中...",
     "createAccount": "创建账户",
     "haveAccount": "已有账户？",
@@ -559,6 +602,8 @@
     "step3Body": "在下方设置基础 URL + 密钥。无需其他配置。",
     "clientSetup": "客户端设置",
     "clientSetupDesc": "每个客户端只需更改基础 URL + API 密钥即可使用。",
+    "autoSaveTitle": "使用 \"auto\" 模型，最多可节省 {percent}% 的积分。",
+    "autoSaveTip": "网关会自动将每个请求路由到最便宜且能胜任的模型 — 相同的代码、相同的密钥，成本远低于固定使用高级模型。",
     "claudeCardTitle": "Claude Code / Cline / Anthropic SDK",
     "claudeCardDesc": "Anthropic 客户端调用 <url></url>。将此添加到 ~/.claude/settings.json（使用你的 sk-gw-… 密钥）。",
     "claudeAuthNote": "支持流式传输。通过 x-api-key 或 Authorization: Bearer 进行认证。",
@@ -602,5 +647,11 @@
     "saved": "套餐已保存",
     "deleted": "套餐已删除",
     "confirmDelete": "删除套餐 \"{name}\"？"
+  },
+  "promo": {
+    "headline": "积分立减 30%",
+    "subtext": "立即充值，每笔购买额外获得 30% 积分 — 限时优惠。",
+    "cta": "领取优惠",
+    "dismiss": "关闭"
   }
 }

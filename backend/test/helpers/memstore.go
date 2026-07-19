@@ -59,6 +59,7 @@ type MemStore struct {
 	plans       map[string]models.Plan           // id -> plan
 	creditPkgs  map[string]models.CreditPackage  // id -> credit package
 	enrollments map[string]models.PlanEnrollment // id -> enrollment
+	paymentPlan map[string]string                // paymentID -> plan id (plan purchases)
 	redeemCodes map[string]redeemCode            // code -> row
 
 	// Fault injection.
@@ -102,6 +103,7 @@ func NewMemStore() *MemStore {
 		plans:       map[string]models.Plan{},
 		creditPkgs:  map[string]models.CreditPackage{},
 		enrollments: map[string]models.PlanEnrollment{},
+		paymentPlan: map[string]string{},
 		redeemCodes: map[string]redeemCode{},
 		margin:      1.0,
 		rate:        1.0,
@@ -1105,10 +1107,13 @@ func (m *MemStore) CreatePayment(ctx context.Context, p store.CreatePaymentParam
 		Currency: p.Currency, CreditsAwarded: p.CreditsAwarded, Status: "pending", CreatedAt: time.Now(),
 	}
 	m.payments[pm.ID] = pm
+	if p.PlanID != nil {
+		m.paymentPlan[pm.ID] = *p.PlanID
+	}
 	return pm, nil
 }
 
-func (m *MemStore) SetPaymentExternalID(ctx context.Context, id, externalID string) error {
+func (m *MemStore) SetPaymentExternalID(ctx context.Context, id, externalID, paymentURL string) error {
 	if err := m.guard(ctx); err != nil {
 		return err
 	}
@@ -1119,8 +1124,41 @@ func (m *MemStore) SetPaymentExternalID(ctx context.Context, id, externalID stri
 		return store.ErrNotFound
 	}
 	pm.ExternalPaymentID = &externalID
+	pm.PaymentURL = paymentURL
 	m.payments[id] = pm
 	return nil
+}
+
+func (m *MemStore) ExpirePendingPayment(ctx context.Context, id string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	pm, ok := m.payments[id]
+	if ok && pm.Status == "pending" {
+		pm.Status = "expired"
+		m.payments[id] = pm
+	}
+	return nil
+}
+
+func (m *MemStore) ExpireStalePayments(ctx context.Context, olderThan time.Duration) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	cutoff := time.Now().Add(-olderThan)
+	for id, pm := range m.payments {
+		if pm.Status == "pending" && pm.CreatedAt.Before(cutoff) {
+			pm.Status = "expired"
+			m.payments[id] = pm
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *MemStore) GetPaymentByID(ctx context.Context, id string) (models.Payment, error) {
@@ -1212,6 +1250,24 @@ func (m *MemStore) SettlePayment(ctx context.Context, paymentID string) (bool, e
 			ID: m.id("txn"), WalletID: w.ID, TransactionType: "deposit",
 			Amount: pm.CreditsAwarded, BalanceAfter: w.Balance, CreatedAt: time.Now(),
 		})
+	}
+	// A plan-linked payment enrolls the plan on settle (mirrors the SQL store).
+	if planID, ok := m.paymentPlan[paymentID]; ok {
+		if plan, pok := m.plans[planID]; pok && plan.Status == "active" {
+			for id, e := range m.enrollments {
+				if e.UserID == pm.UserID && e.Status == "active" {
+					e.Status = "cancelled"
+					m.enrollments[id] = e
+				}
+			}
+			now := time.Now()
+			e := models.PlanEnrollment{
+				ID: m.id("enroll"), UserID: pm.UserID, PlanID: planID,
+				StartedAt: now, ExpiryDate: now.Add(time.Duration(plan.DurationDays) * 24 * time.Hour),
+				Status: "active", CreatedAt: now, UpdatedAt: now,
+			}
+			m.enrollments[e.ID] = e
+		}
 	}
 	return true, nil
 }

@@ -29,7 +29,7 @@ import {
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { getWallet, getTransactions } from "@/services/wallet/wallet"
-import { cn, formatBalance, formatCost, formatUsd } from "@/lib/utils"
+import { cn, formatBalance, formatCost, formatUsd, humanize } from "@/lib/utils"
 
 const typeMeta: Record<
   string,
@@ -64,7 +64,7 @@ export function WalletPage() {
   )
   const { data: txns, isLoading: loadingTxns } = useSWR(
     authKey(token || null, "wallet:txns"),
-    () => getTransactions(token, 50),
+    () => getTransactions(token, 20),
   )
   const transactions = txns?.data ?? []
   const loading = loadingWallet || loadingTxns
@@ -120,13 +120,13 @@ export function WalletPage() {
             <HugeiconsIcon icon={Wallet02Icon} strokeWidth={1.5} className="size-4 text-primary" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tracking-tight tabular-nums">
-              <span className="text-muted-foreground">$</span>
-              {formatBalance(wallet?.balance)}
-            </div>
-            <p className="mt-1 text-xs text-muted-foreground">
-              ≈ ${formatUsd(wallet?.balance)} USD
-            </p>
+            <Tooltip>
+              <TooltipTrigger className="cursor-help font-mono text-2xl font-bold tracking-tight tabular-nums">
+                <span className="text-muted-foreground">$</span>
+                {formatUsd(wallet?.balance)}
+              </TooltipTrigger>
+              <TooltipContent>${formatBalance(wallet?.balance)}</TooltipContent>
+            </Tooltip>
           </CardContent>
         </Card>
         <Card>
@@ -137,9 +137,12 @@ export function WalletPage() {
             <HugeiconsIcon icon={Coins01Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tabular-nums">
-              +${formatBalance(wallet?.lifetime_earned)}
-            </div>
+            <Tooltip>
+              <TooltipTrigger className="cursor-help font-mono text-2xl font-bold tabular-nums text-primary">
+                +${formatUsd(wallet?.lifetime_earned)}
+              </TooltipTrigger>
+              <TooltipContent>${formatBalance(wallet?.lifetime_earned)}</TooltipContent>
+            </Tooltip>
           </CardContent>
         </Card>
         <Card>
@@ -150,9 +153,12 @@ export function WalletPage() {
             <HugeiconsIcon icon={ArrowDown02Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="font-mono text-2xl font-bold tabular-nums text-destructive">
-              -${formatBalance(wallet?.lifetime_spent)}
-            </div>
+            <Tooltip>
+              <TooltipTrigger className="cursor-help font-mono text-2xl font-bold tabular-nums text-muted-foreground">
+                -${formatUsd(wallet?.lifetime_spent)}
+              </TooltipTrigger>
+              <TooltipContent>${formatBalance(wallet?.lifetime_spent)}</TooltipContent>
+            </Tooltip>
           </CardContent>
         </Card>
       </div>
@@ -201,13 +207,13 @@ export function WalletPage() {
                         className="max-w-72 truncate text-sm text-foreground"
                         title={tx.description}
                       >
-                        {tx.description}
+                        {humanize(tx.description)}
                       </TableCell>
                       <TableCell
                         className={cn(
                           "text-right font-mono text-sm font-medium tabular-nums whitespace-nowrap",
                           tx.amount < 0
-                            ? "text-destructive"
+                            ? "text-muted-foreground"
                             : "text-primary"
                         )}
                       >

@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/prasanga/ai-gateway/internal/models"
 	"github.com/prasanga/ai-gateway/test/helpers"
 )
 
@@ -114,6 +115,32 @@ func TestWebhookRejectsBadSignature(t *testing.T) {
 	}
 }
 
+// An OxaPay "Expired" webhook closes a pending payment out so it no longer
+// shows as pending in history — without crediting the wallet.
+func TestWebhookExpiredMarksExpired(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	access, userID, id := createPayment(t, e, 10)
+
+	status, _ := helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments/webhook"),
+		map[string]string{"HMAC": "valid"}, webhookBody(id, "Expired"))
+	helpers.AssertStatus(t, http.StatusOK, status, nil)
+
+	// No credit applied.
+	w, _ := e.Store.GetWalletByUser(t.Context(), userID)
+	if w.Balance != 0 {
+		t.Fatalf("balance = %v, want 0 (expired must not credit)", w.Balance)
+	}
+
+	// Status flipped to expired.
+	status, body := helpers.Do(t, http.MethodGet, e.URL("/api/v1/payments/"+id), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
+	var pm struct{ Status string }
+	helpers.Decode(t, body, &pm)
+	if pm.Status != "expired" {
+		t.Fatalf("payment status = %q, want expired", pm.Status)
+	}
+}
+
 func TestWebhookPayingDoesNotCredit(t *testing.T) {
 	e := helpers.NewTestEnv(t)
 	_, userID, id := createPayment(t, e, 10)
@@ -125,6 +152,76 @@ func TestWebhookPayingDoesNotCredit(t *testing.T) {
 	w, _ := e.Store.GetWalletByUser(t.Context(), userID)
 	if w.Balance != 0 {
 		t.Fatalf("balance = %v, want 0 (Paying must not credit)", w.Balance)
+	}
+}
+
+// A plan purchase credits the wallet with the plan's bonus and enrolls the plan
+// only once the payment settles.
+func TestPlanPurchaseCreditsAndEnrolls(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	userID, access := helpers.RegisterUser(t, e, "planbuy@test.local", "password123")
+	plan := e.Store.SeedPlan(models.Plan{Name: "pro", Price: 8, DurationDays: 30, BonusPercent: 4, Status: "active"})
+
+	// Buy the plan: server fixes amount to the plan price and grants the bonus.
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments"), helpers.Bearer(access),
+		map[string]any{"plan_id": plan.ID})
+	helpers.AssertStatus(t, http.StatusCreated, status, body)
+	var pm struct {
+		ID             string  `json:"id"`
+		Amount         float64 `json:"amount"`
+		CreditsAwarded float64 `json:"credits_awarded"`
+	}
+	helpers.Decode(t, body, &pm)
+	if pm.Amount != 8 || pm.CreditsAwarded != 8.32 {
+		t.Fatalf("plan payment amount=%v credits=%v, want 8 / 8.32", pm.Amount, pm.CreditsAwarded)
+	}
+
+	// Not enrolled and not credited before settlement.
+	if _, err := e.Store.GetActiveEnrollment(t.Context(), userID); err == nil {
+		t.Fatal("enrolled before payment settled")
+	}
+
+	status, _ = helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments/webhook"),
+		map[string]string{"HMAC": "valid"}, webhookBody(pm.ID, "Paid"))
+	helpers.AssertStatus(t, http.StatusOK, status, nil)
+
+	w, _ := e.Store.GetWalletByUser(t.Context(), userID)
+	if w.Balance != 8.32 {
+		t.Fatalf("balance after plan purchase = %v, want 8.32", w.Balance)
+	}
+	enr, err := e.Store.GetActiveEnrollment(t.Context(), userID)
+	if err != nil || enr.PlanID != plan.ID {
+		t.Fatalf("enrollment after settle: %+v err=%v", enr, err)
+	}
+}
+
+// A still-pending payment exposes a resume URL in the list, rebuilt from the
+// stored track id, so the user can continue paying after a reload.
+func TestPendingPaymentExposesResumeURL(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	access, _, id := createPayment(t, e, 10)
+
+	status, body := helpers.Do(t, http.MethodGet, e.URL("/api/v1/payments"), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, body)
+	var res struct {
+		Data []struct {
+			ID         string `json:"id"`
+			Status     string `json:"status"`
+			PaymentURL string `json:"payment_url"`
+		} `json:"data"`
+	}
+	helpers.Decode(t, body, &res)
+	var found bool
+	for _, p := range res.Data {
+		if p.ID == id {
+			found = true
+			if p.Status != "pending" || p.PaymentURL == "" {
+				t.Fatalf("pending row = %+v, want status=pending with a payment_url", p)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("payment %s not in list: %s", id, body)
 	}
 }
 

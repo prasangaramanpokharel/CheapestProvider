@@ -21,7 +21,6 @@ import {
 } from "@/components/ui/table"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
-  CodeIcon,
   Rocket01Icon,
   TerminalIcon,
   SparklesIcon,
@@ -162,27 +161,20 @@ export OPENAI_API_KEY="sk-gw-your-gateway-key"`
 
         <Tabs defaultValue="claude">
           <TabsList>
-            <TabsTrigger value="claude">
-              <HugeiconsIcon icon={SparklesIcon} className="size-4" />
-              Claude Code
-            </TabsTrigger>
-            <TabsTrigger value="kimi">
-              <HugeiconsIcon icon={TerminalIcon} className="size-4" />
-              Kimi Code
-            </TabsTrigger>
-            <TabsTrigger value="opencode">
-              <HugeiconsIcon icon={CodeIcon} className="size-4" />
-              OpenCode
-            </TabsTrigger>
-            <TabsTrigger value="codex">
-              <HugeiconsIcon icon={CodeIcon} className="size-4" />
-              Codex
-            </TabsTrigger>
-            <TabsTrigger value="openai">
-              <HugeiconsIcon icon={TerminalIcon} className="size-4" />
-              Cursor / OpenAI
-            </TabsTrigger>
+            <TabsTrigger value="claude">Claude Code</TabsTrigger>
+            <TabsTrigger value="kimi">Kimi Code</TabsTrigger>
+            <TabsTrigger value="opencode">OpenCode</TabsTrigger>
+            <TabsTrigger value="codex">Codex</TabsTrigger>
+            <TabsTrigger value="openai">Cursor / OpenAI</TabsTrigger>
           </TabsList>
+
+          <div className="mt-3 mb-1 flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3">
+            <HugeiconsIcon icon={SparklesIcon} className="mt-0.5 size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
+            <p className="text-sm">
+              <span className="font-medium text-emerald-700 dark:text-emerald-400">{t("autoSaveTitle", { percent: 90 })}</span>{" "}
+              <span className="text-muted-foreground">{t("autoSaveTip")}</span>
+            </p>
+          </div>
 
           <TabsContent value="claude" className="space-y-4">
             <Card>

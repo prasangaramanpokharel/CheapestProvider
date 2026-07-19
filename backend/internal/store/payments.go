@@ -4,18 +4,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/prasanga/ai-gateway/internal/models"
 )
 
 const paymentCols = `p.id, u_provider.slug, p.external_payment_id, p.amount, p.currency,
-	p.credits_awarded, p.status, p.paid_at, p.created_at, p.user_id`
+	p.credits_awarded, p.status, p.paid_at, p.created_at, p.user_id, COALESCE(p.payment_url, '')`
 
 func scanPayment(row pgx.Row) (models.Payment, error) {
 	var pm models.Payment
 	err := row.Scan(&pm.ID, &pm.Provider, &pm.ExternalPaymentID, &pm.Amount, &pm.Currency,
-		&pm.CreditsAwarded, &pm.Status, &pm.PaidAt, &pm.CreatedAt, &pm.UserID)
+		&pm.CreditsAwarded, &pm.Status, &pm.PaidAt, &pm.CreatedAt, &pm.UserID, &pm.PaymentURL)
 	return pm, err
 }
 
@@ -27,16 +28,17 @@ type CreatePaymentParams struct {
 	Currency       string
 	CreditsAwarded float64
 	ExchangeRate   float64
+	PlanID         *string // set when this payment buys a plan (enrolls on settle)
 }
 
 // CreatePayment inserts a pending payment linked to a provider.
 func (s *Store) CreatePayment(ctx context.Context, p CreatePaymentParams) (models.Payment, error) {
 	var pm models.Payment
 	err := s.pool.QueryRow(ctx,
-		`INSERT INTO payments (user_id, payment_provider_id, amount, currency, credits_awarded, exchange_rate, status)
-		 SELECT $1, pp.id, $3, $4, $5, $6, 'pending' FROM payment_providers pp WHERE pp.slug = $2
+		`INSERT INTO payments (user_id, payment_provider_id, amount, currency, credits_awarded, exchange_rate, plan_id, status)
+		 SELECT $1, pp.id, $3, $4, $5, $6, $7, 'pending' FROM payment_providers pp WHERE pp.slug = $2
 		 RETURNING id, status, created_at, user_id, amount, currency, credits_awarded`,
-		p.UserID, p.ProviderSlug, p.Amount, p.Currency, p.CreditsAwarded, p.ExchangeRate).
+		p.UserID, p.ProviderSlug, p.Amount, p.Currency, p.CreditsAwarded, p.ExchangeRate, p.PlanID).
 		Scan(&pm.ID, &pm.Status, &pm.CreatedAt, &pm.UserID, &pm.Amount, &pm.Currency, &pm.CreditsAwarded)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return models.Payment{}, ErrNotFound // unknown provider slug
@@ -45,10 +47,34 @@ func (s *Store) CreatePayment(ctx context.Context, p CreatePaymentParams) (model
 	return pm, err
 }
 
-// SetPaymentExternalID records the gateway's track id on a payment.
-func (s *Store) SetPaymentExternalID(ctx context.Context, id, externalID string) error {
+// SetPaymentExternalID records the gateway's track id and hosted checkout URL
+// on a payment, so a pending invoice can be resumed later.
+func (s *Store) SetPaymentExternalID(ctx context.Context, id, externalID, paymentURL string) error {
 	return s.execOwned(ctx,
-		`UPDATE payments SET external_payment_id = $2 WHERE id = $1`, id, externalID)
+		`UPDATE payments SET external_payment_id = $2, payment_url = $3 WHERE id = $1`,
+		id, externalID, paymentURL)
+}
+
+// ExpirePendingPayment marks a single pending payment expired (e.g. on an
+// OxaPay "Expired" webhook). No-op if it already settled or expired.
+func (s *Store) ExpirePendingPayment(ctx context.Context, id string) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE payments SET status = 'expired', updated_at = now()
+		  WHERE id = $1 AND status = 'pending'`, id)
+	return err
+}
+
+// ExpireStalePayments flips pending payments past their invoice lifetime to
+// 'expired' so history stops showing dead top-ups as pending. Returns the count.
+func (s *Store) ExpireStalePayments(ctx context.Context, olderThan time.Duration) (int64, error) {
+	ct, err := s.pool.Exec(ctx,
+		`UPDATE payments SET status = 'expired', updated_at = now()
+		  WHERE status = 'pending' AND created_at < now() - $1::interval`,
+		olderThan.String())
+	if err != nil {
+		return 0, err
+	}
+	return ct.RowsAffected(), nil
 }
 
 // GetPaymentByID loads a payment by its id (used by the webhook via order_id).
@@ -138,9 +164,10 @@ func (s *Store) SettlePayment(ctx context.Context, paymentID string) (bool, erro
 
 	var userID, status string
 	var credits float64
+	var planID *string
 	err = tx.QueryRow(ctx,
-		`SELECT user_id, status, credits_awarded FROM payments WHERE id = $1 FOR UPDATE`, paymentID).
-		Scan(&userID, &status, &credits)
+		`SELECT user_id, status, credits_awarded, plan_id FROM payments WHERE id = $1 FOR UPDATE`, paymentID).
+		Scan(&userID, &status, &credits, &planID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, ErrNotFound
 	}
@@ -176,6 +203,30 @@ func (s *Store) SettlePayment(ctx context.Context, paymentID string) (bool, erro
 		 VALUES ($1, 'deposit', $2, $3, $4, $5, 'Credit top-up')`,
 		walletID, credits, newBalance, refType, paymentID); err != nil {
 		return false, err
+	}
+
+	// A plan-linked payment enrolls the plan in the same transaction that credits
+	// the wallet, so premium access unlocks only once money has settled. Cancel any
+	// prior active enrollment first (a user holds at most one plan), then activate
+	// for the plan's duration.
+	if planID != nil {
+		var duration int
+		if err := tx.QueryRow(ctx,
+			`SELECT duration_days FROM plans WHERE id = $1 AND status = 'active'`, *planID).
+			Scan(&duration); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(ctx,
+			`UPDATE plan_enrollments SET status = 'cancelled' WHERE user_id = $1 AND status = 'active'`,
+			userID); err != nil {
+			return false, err
+		}
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO plan_enrollments (user_id, plan_id, expiry_date, status)
+			 VALUES ($1, $2, now() + make_interval(days => $3), 'active')`,
+			userID, *planID, duration); err != nil {
+			return false, err
+		}
 	}
 
 	if err := tx.Commit(ctx); err != nil {

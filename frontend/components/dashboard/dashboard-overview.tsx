@@ -23,7 +23,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import type { DashboardData } from "@/services/types"
 import { useDashboard } from "@/hooks/use-dashboard"
-import { formatBalance, formatCost, formatTokens, formatLatency, formatTime } from "@/lib/utils"
+import { formatBalance, formatCost, formatTokens, formatLatency, formatTime, formatUsd } from "@/lib/utils"
 
 interface DashboardOverviewProps {
   // Optional overrides. When omitted, the component fetches its own data.
@@ -96,9 +96,14 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
             <HugeiconsIcon icon={Wallet02Icon} strokeWidth={1.5} className="size-4 text-muted-foreground/80" />
           </CardHeader>
           <CardContent>
-            <div className="text-2xl font-bold font-mono tabular-nums">${formatBalance(data?.wallet.balance)}</div>
+            <Tooltip>
+              <TooltipTrigger className="cursor-help text-2xl font-bold font-mono tabular-nums">
+                ${formatUsd(data?.wallet.balance)}
+              </TooltipTrigger>
+              <TooltipContent>${formatBalance(data?.wallet.balance)}</TooltipContent>
+            </Tooltip>
             <p className="text-xs text-muted-foreground mt-1">
-              {t("lifetimeEarned", { amount: formatBalance(data?.wallet.lifetime_earned) })}
+              {t("lifetimeEarned", { amount: formatUsd(data?.wallet.lifetime_earned) })}
             </p>
           </CardContent>
         </Card>
@@ -147,7 +152,7 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
         </Card>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <MiniStat
           label={t("avgLatency")}
           value={data?.usage.avg_latency_ms ? formatLatency(data.usage.avg_latency_ms) : "—"}
@@ -161,6 +166,11 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
         <MiniStat
           label={t("cacheReads")}
           value={formatTokens(data?.usage.cache_read_tokens ?? 0)}
+          icon={Database01Icon}
+        />
+        <MiniStat
+          label={t("cacheWrites")}
+          value={formatTokens(data?.usage.cache_write_tokens ?? 0)}
           icon={Database01Icon}
         />
       </div>

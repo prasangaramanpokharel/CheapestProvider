@@ -110,6 +110,16 @@ func (f *FakePayments) IsPaid(status string) bool {
 	return strings.ToLower(status) == "paid"
 }
 
+// IsFailed mirrors the real OxaPay provider so tests exercise the expiry path.
+func (f *FakePayments) IsFailed(status string) bool {
+	switch strings.ToLower(status) {
+	case "expired", "failed", "canceled", "cancelled":
+		return true
+	default:
+		return false
+	}
+}
+
 // FakeKhalti is a controllable payment.Provider + payment.Verifier for tests.
 // It settles via Lookup (no signed webhook), mirroring the real Khalti flow.
 // LookupStatus controls what Lookup reports ("Completed" means paid).

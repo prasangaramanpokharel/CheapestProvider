@@ -20,19 +20,19 @@ export function isFreeTier(plan: Plan): boolean {
 }
 
 // planFeatures returns the ordered feature rows for a plan. Rows are the same across
-// tiers so the cards line up visually; only `included` and the cap numbers change,
+// tiers so the cards line up visually; only `included` and the credit line change,
 // which makes the free-vs-paid difference obvious at a glance.
 export function planFeatures(plan: Plan): Feature[] {
   const paid = !isFreeTier(plan)
-  const caps = {
-    limit5h: plan.limit_5h_usd.toFixed(2),
-    limit7d: plan.limit_7d_usd.toFixed(2),
-  }
+  // A plan tops up the wallet by price * (1 + bonus%); usage is then pay-as-you-go.
+  const credit = (plan.price * (1 + plan.bonus_percent / 100)).toFixed(2)
   return [
     { key: "autoRouting", included: true },
     { key: "agentic", included: true },
     { key: "failover", included: true },
-    { key: "caps", included: true, vars: caps },
+    paid
+      ? { key: "creditPaid", included: true, vars: { credit, bonus: plan.bonus_percent } }
+      : { key: "creditFree", included: true },
     { key: "premiumModels", included: paid },
     { key: "namedModel", included: paid },
     { key: "priority", included: paid },

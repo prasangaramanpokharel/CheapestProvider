@@ -10,12 +10,12 @@ import (
 )
 
 const planCols = `id, name, price, duration_days, description,
-	limit_5h_usd, limit_7d_usd, status, created_at, updated_at`
+	limit_5h_usd, limit_7d_usd, bonus_percent, status, created_at, updated_at`
 
 func scanPlan(row pgx.Row) (models.Plan, error) {
 	var p models.Plan
 	err := row.Scan(&p.ID, &p.Name, &p.Price, &p.DurationDays, &p.Description,
-		&p.Limit5hUSD, &p.Limit7dUSD, &p.Status, &p.CreatedAt, &p.UpdatedAt)
+		&p.Limit5hUSD, &p.Limit7dUSD, &p.BonusPercent, &p.Status, &p.CreatedAt, &p.UpdatedAt)
 	return p, err
 }
 
@@ -160,7 +160,7 @@ func (s *Store) GetActiveEnrollment(ctx context.Context, userID string) (models.
 	err := s.pool.QueryRow(ctx,
 		`SELECT `+enrollCols+`,
 		        p.id, p.name, p.price, p.duration_days, p.description,
-		        p.limit_5h_usd, p.limit_7d_usd, p.status, p.created_at, p.updated_at
+		        p.limit_5h_usd, p.limit_7d_usd, p.bonus_percent, p.status, p.created_at, p.updated_at
 		   FROM plan_enrollments e
 		   JOIN plans p ON p.id = e.plan_id
 		  WHERE e.user_id = $1 AND e.status = 'active' AND e.expiry_date > now()
@@ -168,7 +168,7 @@ func (s *Store) GetActiveEnrollment(ctx context.Context, userID string) (models.
 		  LIMIT 1`, userID).
 		Scan(&e.ID, &e.UserID, &e.PlanID, &e.StartedAt, &e.ExpiryDate, &e.Status, &e.CreatedAt, &e.UpdatedAt,
 			&p.ID, &p.Name, &p.Price, &p.DurationDays, &p.Description,
-			&p.Limit5hUSD, &p.Limit7dUSD, &p.Status, &p.CreatedAt, &p.UpdatedAt)
+			&p.Limit5hUSD, &p.Limit7dUSD, &p.BonusPercent, &p.Status, &p.CreatedAt, &p.UpdatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return models.PlanEnrollment{}, ErrNotFound
 	}

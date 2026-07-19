@@ -163,9 +163,23 @@ export function ProfilePage() {
                 <Input id="referral" value={referralCode} disabled />
               </Field>
             )}
-            <Button onClick={handleSave} disabled={saving}>
-              {saving ? t("saving") : t("saveChanges")}
-            </Button>
+            <AlertDialog>
+              <AlertDialogTrigger render={<Button disabled={saving} />}>
+                {saving ? t("saving") : t("saveChanges")}
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>{t("saveConfirmTitle")}</AlertDialogTitle>
+                  <AlertDialogDescription>{t("saveConfirmDesc")}</AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>{t("cancel")}</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleSave}>
+                    {t("saveChanges")}
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
             {justSaved && (
               <Item variant="outline" size="sm" className="border-primary/30">
                 <ItemMedia>
