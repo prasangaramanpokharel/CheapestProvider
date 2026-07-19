@@ -4,7 +4,6 @@ import Image from "next/image"
 import Link from "next/link"
 import { useRouter, usePathname } from "next/navigation"
 import { useTranslations } from "next-intl"
-import { personas } from "@dicebear/collection"
 import { clearTokens } from "@/services/token"
 import { useMe } from "@/hooks/use-me"
 import {
@@ -18,17 +17,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
-  SidebarMenuSub,
-  SidebarMenuSubButton,
-  SidebarMenuSubItem,
   SidebarSeparator,
   SidebarRail,
 } from "@/components/ui/sidebar"
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,47 +40,80 @@ import {
   GiftIcon,
   Logout03Icon,
   ArrowLeft01Icon,
-  ArrowRight01Icon,
   WalletIcon,
+  CodeIcon,
+  AlertCircleIcon,
+  ConnectIcon,
+  Share08Icon,
+  KeyframeIcon,
+  UserMultipleIcon,
   Layers01Icon,
-  ComputerIcon,
 } from "@hugeicons/core-free-icons"
 import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
 
-type NavLink = { title: string; url: string; icon: typeof Settings01Icon }
-type NavGroup = { title: string; icon: typeof Settings01Icon; items: NavLink[] }
+interface NavItem {
+  title: string
+  url: string
+  icon: React.ComponentProps<typeof HugeiconsIcon>["icon"]
+}
 
-const topLinks: NavLink[] = [
-  { title: "overview", url: "/admin", icon: Settings01Icon },
-  { title: "users", url: "/admin/users", icon: UserGroupIcon },
-]
-
-const groups: NavGroup[] = [
+// Flat labeled sections, mirroring the user sidebar. Each section is a clearly
+// divided admin domain.
+const groups: { label: string; items: NavItem[] }[] = [
   {
-    title: "finance",
-    icon: WalletIcon,
+    label: "usersGroup",
+    items: [
+      { title: "overview", url: "/admin", icon: Settings01Icon },
+      { title: "users", url: "/admin/users", icon: UserGroupIcon },
+      { title: "apiKeys", url: "/admin/api-keys", icon: KeyframeIcon },
+      { title: "referrals", url: "/admin/referrals", icon: Share08Icon },
+    ],
+  },
+  {
+    label: "finance",
     items: [
       { title: "payments", url: "/admin/payments", icon: CreditCardIcon },
-      { title: "creditPackages", url: "/admin/credit-packages", icon: CreditCardIcon },
-      { title: "redeemCodes", url: "/admin/redeem-codes", icon: GiftIcon },
+      { title: "transactions", url: "/admin/transactions", icon: WalletIcon },
       { title: "revenue", url: "/admin/revenue", icon: ChartBarLineIcon },
     ],
   },
   {
-    title: "catalog",
-    icon: Layers01Icon,
+    label: "plansCredit",
     items: [
-      { title: "models", url: "/admin/models", icon: CpuIcon },
-      { title: "providers", url: "/admin/providers", icon: ShieldIcon },
+      { title: "plans", url: "/admin/plans", icon: Layers01Icon },
+      { title: "creditPackages", url: "/admin/credit-packages", icon: CreditCardIcon },
+      { title: "redeemCodes", url: "/admin/redeem-codes", icon: GiftIcon },
     ],
   },
   {
-    title: "system",
-    icon: ComputerIcon,
+    label: "catalog",
     items: [
+      { title: "models", url: "/admin/models", icon: CpuIcon },
+      { title: "providers", url: "/admin/providers", icon: ShieldIcon },
+      { title: "providerSettings", url: "/admin/provider-settings", icon: KeyframeIcon },
+    ],
+  },
+  {
+    label: "apiGroup",
+    items: [
+      { title: "requests", url: "/admin/logs", icon: CodeIcon },
+      { title: "errors", url: "/admin/errors", icon: AlertCircleIcon },
+      { title: "webhooks", url: "/admin/webhooks", icon: ConnectIcon },
+    ],
+  },
+  {
+    label: "supportGroup",
+    items: [
+      { title: "tickets", url: "/admin/tickets", icon: Ticket02Icon },
+    ],
+  },
+  {
+    label: "system",
+    items: [
+      { title: "admins", url: "/admin/admins", icon: UserMultipleIcon },
+      { title: "roles", url: "/admin/roles", icon: ShieldIcon },
       { title: "audit", url: "/admin/audit", icon: DocumentValidationIcon },
       { title: "settings", url: "/admin/settings", icon: SlidersVerticalIcon },
-      { title: "tickets", url: "/admin/tickets", icon: Ticket02Icon },
     ],
   },
 ]
@@ -109,6 +133,12 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
     router.push("/login")
   }
 
+  // The overview link is active only on an exact match; every other link matches
+  // its own path so sub-routes (e.g. /admin/users/[id]) still highlight Users.
+  function isActive(url: string) {
+    return url === "/admin" ? pathname === "/admin" : pathname.startsWith(url)
+  }
+
   return (
     <Sidebar {...props}>
       <SidebarHeader>
@@ -117,11 +147,11 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
             <SidebarMenuButton size="lg" render={<Link href="/admin" />}>
               <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10">
                 <Image
-                  src="/images/logo/logo.png"
+                  src="/images/sidebar/1.png"
                   alt="CheapestModel"
                   width={32}
                   height={32}
-                  className="size-full scale-150 object-cover"
+                  className="size-full object-contain"
                 />
               </div>
               <div className="flex flex-col gap-0.5 leading-none">
@@ -133,58 +163,27 @@ export function AdminSidebar({ ...props }: React.ComponentProps<typeof Sidebar>)
         </SidebarMenu>
       </SidebarHeader>
       <SidebarContent>
-        <SidebarGroup>
-          <SidebarGroupLabel>{t("sidebar.admin")}</SidebarGroupLabel>
-          <SidebarGroupContent>
-            <SidebarMenu>
-              {topLinks.map((item) => (
-                <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton
-                    isActive={pathname === item.url}
-                    render={<Link href={item.url} />}
-                    tooltip={t(`admin.${item.title}`)}
-                  >
-                    <HugeiconsIcon icon={item.icon} strokeWidth={1.5} className="size-4" />
-                    <span>{t(`admin.${item.title}`)}</span>
-                  </SidebarMenuButton>
-                </SidebarMenuItem>
-              ))}
-              {groups.map((group) => {
-                const active = group.items.some((i) => pathname === i.url)
-                return (
-                  <Collapsible key={`${group.title}-${active}`} defaultOpen={active} className="group/collapsible">
-                    <SidebarMenuItem>
-                      <CollapsibleTrigger
-                        render={
-                          <SidebarMenuButton tooltip={t(`admin.${group.title}`)}>
-                            <HugeiconsIcon icon={group.icon} strokeWidth={1.5} className="size-4" />
-                            <span>{t(`admin.${group.title}`)}</span>
-                            <HugeiconsIcon icon={ArrowRight01Icon} strokeWidth={1.5} className="ml-auto size-4 transition-transform group-data-[open]/collapsible:rotate-90" />
-                          </SidebarMenuButton>
-                        }
-                      />
-                      <CollapsibleContent>
-                        <SidebarMenuSub>
-                          {group.items.map((item) => (
-                            <SidebarMenuSubItem key={item.title}>
-                              <SidebarMenuSubButton
-                                isActive={pathname === item.url}
-                                render={<Link href={item.url} />}
-                              >
-                                <HugeiconsIcon icon={item.icon} strokeWidth={1.5} className="size-4" />
-                                <span>{t(`admin.${item.title}`)}</span>
-                              </SidebarMenuSubButton>
-                            </SidebarMenuSubItem>
-                          ))}
-                        </SidebarMenuSub>
-                      </CollapsibleContent>
-                    </SidebarMenuItem>
-                  </Collapsible>
-                )
-              })}
-            </SidebarMenu>
-          </SidebarGroupContent>
-        </SidebarGroup>
+        {groups.map((group) => (
+          <SidebarGroup key={group.label}>
+            <SidebarGroupLabel>{t(`admin.${group.label}`)}</SidebarGroupLabel>
+            <SidebarGroupContent>
+              <SidebarMenu>
+                {group.items.map((item) => (
+                  <SidebarMenuItem key={item.title}>
+                    <SidebarMenuButton
+                      isActive={isActive(item.url)}
+                      render={<Link href={item.url} />}
+                      tooltip={t(`admin.${item.title}`)}
+                    >
+                      <HugeiconsIcon icon={item.icon} strokeWidth={1.5} className="size-4" />
+                      <span>{t(`admin.${item.title}`)}</span>
+                    </SidebarMenuButton>
+                  </SidebarMenuItem>
+                ))}
+              </SidebarMenu>
+            </SidebarGroupContent>
+          </SidebarGroup>
+        ))}
         <SidebarGroup>
           <SidebarGroupContent>
             <SidebarMenu>

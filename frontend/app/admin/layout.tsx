@@ -1,4 +1,5 @@
 import { AdminSidebar } from "@/components/admin-sidebar/admin-sidebar"
+import { AdminCommandPalette } from "@/components/admin/admin-command-palette"
 import { AuthGuard } from "@/components/auth/auth-guard"
 import { ThemeToggle } from "@/components/theme-toggle"
 import { HeaderUser } from "@/components/header-user"
@@ -38,7 +39,10 @@ export default function AdminLayout({
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
-            <div className="ml-auto flex items-center gap-1">
+            <div className="ml-auto flex items-center gap-2">
+              <div className="hidden w-64 sm:block">
+                <AdminCommandPalette />
+              </div>
               <ThemeToggle />
               <HeaderUser />
             </div>

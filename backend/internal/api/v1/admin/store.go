@@ -9,6 +9,8 @@ import (
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/catalog"
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/creditpackages"
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/plans"
+	"github.com/prasanga/ai-gateway/internal/api/v1/admin/providersettings"
+	"github.com/prasanga/ai-gateway/internal/api/v1/admin/records"
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/redeemcodes"
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/settings"
 	"github.com/prasanga/ai-gateway/internal/api/v1/admin/tickets"
@@ -27,4 +29,6 @@ func Register(admin core.Register, d *core.Deps) {
 	settings.Register(admin, d)
 	analytics.Register(admin, d)
 	tickets.Register(admin, d)
+	records.Register(admin, d)
+	providersettings.Register(admin, d)
 }

@@ -110,6 +110,21 @@ type Datastore interface {
 	InsertAudit(ctx context.Context, p store.AuditParams) error
 	ListAudit(ctx context.Context, limit, offset int) ([]models.AuditLog, error)
 
+	// Admin: platform-wide read-only lists (logs, transactions, keys, referrals,
+	// webhooks, roles/admins)
+	ListAllUsageLogs(ctx context.Context, f store.AdminLogFilter) ([]models.AdminUsageLog, error)
+	CountAllUsageLogs(ctx context.Context, f store.AdminLogFilter) (int64, error)
+	ListAllTransactions(ctx context.Context, txType string, limit, offset int) ([]models.AdminTransaction, error)
+	CountAllTransactions(ctx context.Context, txType string) (int64, error)
+	ListAllAPIKeys(ctx context.Context, search string, limit, offset int) ([]models.AdminAPIKey, error)
+	CountAllAPIKeys(ctx context.Context, search string) (int64, error)
+	ListReferrals(ctx context.Context, limit, offset int) ([]models.AdminReferral, error)
+	CountReferrals(ctx context.Context) (int64, error)
+	ListWebhookEvents(ctx context.Context, limit, offset int) ([]models.AdminWebhookEvent, error)
+	CountWebhookEvents(ctx context.Context) (int64, error)
+	ListRoles(ctx context.Context) ([]models.Role, error)
+	ListMembersByRole(ctx context.Context, slug string) ([]models.AdminMember, error)
+
 	// Dashboard
 	CountActiveAPIKeys(ctx context.Context, userID string) (int64, error)
 	RecentUsage(ctx context.Context, userID string, limit int) ([]models.UsageLog, error)

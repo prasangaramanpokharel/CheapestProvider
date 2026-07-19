@@ -194,6 +194,82 @@ export interface AdminUser extends User {
   roles: string[]
 }
 
+// --- platform-wide admin record views ---
+
+export interface AdminUsageLog extends UsageLog {
+  user_id: string
+  user_email: string
+}
+
+export interface AdminTransaction {
+  id: string
+  user_id: string
+  user_email: string
+  transaction_type: string
+  amount: number
+  balance_after: number
+  reference_type?: string
+  reference_id?: string
+  description?: string
+  created_at: string
+}
+
+export interface AdminAPIKey {
+  id: string
+  user_id: string
+  user_email: string
+  name?: string
+  key_prefix: string
+  type: string
+  expires_at?: string
+  last_used_at?: string
+  revoked_at?: string
+  created_at: string
+}
+
+export interface AdminReferral {
+  id: string
+  referrer_email: string
+  referred_email: string
+  status: string
+  reward_credits: number
+  rewarded_at?: string
+  created_at: string
+}
+
+export interface AdminWebhookEvent {
+  id: string
+  payment_id: string
+  provider: string
+  provider_event_id: string
+  event_type: string
+  processed: boolean
+  created_at: string
+}
+
+export interface AdminRole {
+  id: string
+  slug: string
+  name: string
+  users: number
+}
+
+export interface AdminMember {
+  user_id: string
+  email: string
+  name?: string
+  roles: string[]
+  created_at: string
+}
+
+export interface Paginated<T> {
+  data: T[]
+  total: number
+  limit: number
+  offset: number
+}
+
+
 // AdminUserDetail is the enriched per-user admin drill-down.
 export interface AdminUserDetail {
   user: User & { balance?: number; referral_code?: string }

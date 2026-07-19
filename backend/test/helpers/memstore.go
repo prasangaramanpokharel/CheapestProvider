@@ -1980,6 +1980,272 @@ func (m *MemStore) SetRedeemCodeStatus(ctx context.Context, id, status string) e
 	return store.ErrNotFound
 }
 
+// --- admin platform-wide lists ---
+
+func (m *MemStore) ListAllUsageLogs(ctx context.Context, f store.AdminLogFilter) ([]models.AdminUsageLog, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	limit := f.Limit
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	search := strings.ToLower(f.Search)
+	out := []models.AdminUsageLog{}
+	skipped := 0
+	for i := len(m.usage) - 1; i >= 0 && len(out) < limit; i-- {
+		p := m.usage[i]
+		if f.ErrorsOnly {
+			if p.RequestStatus != "error" && p.RequestStatus != "timeout" {
+				continue
+			}
+		} else if f.Status != "" && p.RequestStatus != f.Status {
+			continue
+		}
+		email := m.users[p.UserID].Email
+		model := ""
+		if p.ModelID != nil {
+			model = *p.ModelID
+		}
+		if search != "" && !strings.Contains(strings.ToLower(email+" "+model+" "+p.RequestRef+" "+p.RequestPath), search) {
+			continue
+		}
+		if skipped < f.Offset {
+			skipped++
+			continue
+		}
+		out = append(out, models.AdminUsageLog{
+			UsageLog: models.UsageLog{
+				Model: p.ModelID, PromptTokens: p.PromptTokens, CompletionTok: p.CompletionTokens,
+				TotalTokens: p.PromptTokens + p.CompletionTokens, EstimatedCost: p.EstimatedCost,
+				CreditsCharged: p.CreditsCharged, RequestStatus: p.RequestStatus, CreatedAt: time.Now(),
+			},
+			UserID: p.UserID, UserEmail: email,
+		})
+	}
+	return out, nil
+}
+
+func (m *MemStore) CountAllUsageLogs(ctx context.Context, f store.AdminLogFilter) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, p := range m.usage {
+		if f.ErrorsOnly && p.RequestStatus != "error" && p.RequestStatus != "timeout" {
+			continue
+		}
+		if !f.ErrorsOnly && f.Status != "" && p.RequestStatus != f.Status {
+			continue
+		}
+		n++
+	}
+	return n, nil
+}
+
+func (m *MemStore) ListAllTransactions(ctx context.Context, txType string, limit, offset int) ([]models.AdminTransaction, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	walletUser := map[string]string{}
+	for uid, w := range m.wallets {
+		walletUser[w.ID] = uid
+	}
+	out := []models.AdminTransaction{}
+	skipped := 0
+	for i := len(m.ledger) - 1; i >= 0 && len(out) < limit; i-- {
+		tx := m.ledger[i]
+		if txType != "" && tx.TransactionType != txType {
+			continue
+		}
+		if skipped < offset {
+			skipped++
+			continue
+		}
+		uid := walletUser[tx.WalletID]
+		out = append(out, models.AdminTransaction{WalletTransaction: tx, UserID: uid, UserEmail: m.users[uid].Email})
+	}
+	return out, nil
+}
+
+func (m *MemStore) CountAllTransactions(ctx context.Context, txType string) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, tx := range m.ledger {
+		if txType == "" || tx.TransactionType == txType {
+			n++
+		}
+	}
+	return n, nil
+}
+
+func (m *MemStore) ListAllAPIKeys(ctx context.Context, search string, limit, offset int) ([]models.AdminAPIKey, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	search = strings.ToLower(search)
+	out := []models.AdminAPIKey{}
+	for _, k := range m.keys {
+		email := m.users[k.UserID].Email
+		name := ""
+		if k.Name != nil {
+			name = *k.Name
+		}
+		if search != "" && !strings.Contains(strings.ToLower(email+" "+name), search) {
+			continue
+		}
+		out = append(out, models.AdminAPIKey{
+			ID: k.ID, UserID: k.UserID, UserEmail: email, Name: k.Name, KeyPrefix: k.KeyPrefix,
+			Type: k.Type, ExpiresAt: k.ExpiresAt, LastUsedAt: k.LastUsedAt, RevokedAt: k.RevokedAt, CreatedAt: k.CreatedAt,
+		})
+	}
+	return applyPage(out, offset, limit), nil
+}
+
+func (m *MemStore) CountAllAPIKeys(ctx context.Context, search string) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return int64(len(m.keys)), nil
+}
+
+func (m *MemStore) ListReferrals(ctx context.Context, limit, offset int) ([]models.AdminReferral, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	out := []models.AdminReferral{}
+	for referredID, r := range m.referrals {
+		out = append(out, models.AdminReferral{
+			ReferrerEmail: m.users[r.referrerID].Email, ReferredEmail: m.users[referredID].Email,
+			Status: r.status, RewardCredits: r.reward, CreatedAt: time.Now(),
+		})
+	}
+	return applyPage(out, offset, limit), nil
+}
+
+func (m *MemStore) CountReferrals(ctx context.Context) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return int64(len(m.referrals)), nil
+}
+
+func (m *MemStore) ListWebhookEvents(ctx context.Context, limit, offset int) ([]models.AdminWebhookEvent, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if limit <= 0 || limit > 200 {
+		limit = 50
+	}
+	out := []models.AdminWebhookEvent{}
+	for key := range m.payEvent {
+		parts := strings.SplitN(key, ":", 2)
+		ev := models.AdminWebhookEvent{PaymentID: parts[0], Processed: true, CreatedAt: time.Now()}
+		if len(parts) == 2 {
+			ev.ProviderEventID = parts[1]
+		}
+		if pm, ok := m.payments[ev.PaymentID]; ok {
+			ev.Provider = pm.Provider
+		}
+		out = append(out, ev)
+	}
+	return applyPage(out, offset, limit), nil
+}
+
+func (m *MemStore) CountWebhookEvents(ctx context.Context) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return int64(len(m.payEvent)), nil
+}
+
+func (m *MemStore) ListRoles(ctx context.Context) ([]models.Role, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	counts := map[string]int{"admin": 0, "user": 0}
+	for _, set := range m.roles {
+		for slug, ok := range set {
+			if ok {
+				counts[slug]++
+			}
+		}
+	}
+	out := []models.Role{}
+	for slug, n := range counts {
+		out = append(out, models.Role{Slug: slug, Name: slug, Users: n})
+	}
+	return out, nil
+}
+
+func (m *MemStore) ListMembersByRole(ctx context.Context, slug string) ([]models.AdminMember, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := []models.AdminMember{}
+	for uid, set := range m.roles {
+		if !set[slug] {
+			continue
+		}
+		roles := []string{}
+		for s, ok := range set {
+			if ok {
+				roles = append(roles, s)
+			}
+		}
+		u := m.users[uid]
+		out = append(out, models.AdminMember{UserID: uid, Email: u.Email, Name: u.Name, Roles: roles, CreatedAt: u.CreatedAt})
+	}
+	return out, nil
+}
+
+// applyPage slices out[offset:offset+limit] safely for the in-memory lists.
+func applyPage[T any](out []T, offset, limit int) []T {
+	if offset >= len(out) {
+		return []T{}
+	}
+	end := offset + limit
+	if end > len(out) {
+		end = len(out)
+	}
+	return out[offset:end]
+}
+
 func (m *MemStore) DeleteRedeemCode(ctx context.Context, id string) error {
 	if err := m.guard(ctx); err != nil {
 		return err
