@@ -66,6 +66,8 @@ type MemStore struct {
 	FailPing bool  // Ping returns an error
 	ForceErr error // if set, most methods return it
 
+	MinTopUp float64 // minimum plain top-up USD (0 = no minimum)
+
 	margin float64 // markup multiplier; defaults to 1.0
 }
 
@@ -1094,6 +1096,16 @@ func (m *MemStore) GetUSDToNPR(ctx context.Context) (float64, error) {
 		return 0, err
 	}
 	return 152, nil
+}
+
+// GetMinTopUpUSD returns the configurable minimum plain top-up (test default 0).
+func (m *MemStore) GetMinTopUpUSD(ctx context.Context) (float64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.MinTopUp, nil
 }
 
 func (m *MemStore) CreatePayment(ctx context.Context, p store.CreatePaymentParams) (models.Payment, error) {

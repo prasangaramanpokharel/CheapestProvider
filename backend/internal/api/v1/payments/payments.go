@@ -3,6 +3,7 @@ package payments
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -68,6 +69,16 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 	if prov == nil {
 		httpx.WriteError(w, http.StatusServiceUnavailable, "payments_unavailable", "payment method not configured")
 		return
+	}
+
+	// A plain top-up (no plan/package) must meet the admin-configured minimum.
+	// Plan/package purchases have server-fixed prices, so the floor doesn't apply.
+	if req.PlanID == "" && req.PackageID == "" {
+		if min, merr := h.Store.GetMinTopUpUSD(r.Context()); merr == nil && min > 0 && req.Amount < min {
+			httpx.WriteError(w, http.StatusBadRequest, "amount_too_low",
+				fmt.Sprintf("minimum top-up is %.2f USD", min))
+			return
+		}
 	}
 
 	rate, err := h.Store.GetUSDToCreditRate(r.Context())

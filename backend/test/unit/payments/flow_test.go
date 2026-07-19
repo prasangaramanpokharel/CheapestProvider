@@ -225,6 +225,25 @@ func TestPendingPaymentExposesResumeURL(t *testing.T) {
 	}
 }
 
+// A plain top-up below the admin-configured minimum is rejected; at or above it
+// succeeds. Plan/package purchases (server-fixed price) bypass the floor.
+func TestMinTopUpEnforced(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	e.Store.MinTopUp = 5
+	_, access := helpers.RegisterUser(t, e, "mintopup@test.local", "password123")
+
+	// Below the minimum → 400.
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments"), helpers.Bearer(access),
+		map[string]any{"amount": 3})
+	helpers.AssertStatus(t, http.StatusBadRequest, status, body)
+	helpers.AssertErrorCode(t, body, "amount_too_low")
+
+	// At the minimum → created.
+	status, body = helpers.Do(t, http.MethodPost, e.URL("/api/v1/payments"), helpers.Bearer(access),
+		map[string]any{"amount": 5})
+	helpers.AssertStatus(t, http.StatusCreated, status, body)
+}
+
 func TestPaymentsRequireAuth(t *testing.T) {
 	e := helpers.NewTestEnv(t)
 	status, _ := helpers.Do(t, http.MethodGet, e.URL("/api/v1/payments"), nil, nil)

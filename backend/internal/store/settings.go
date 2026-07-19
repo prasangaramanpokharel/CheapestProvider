@@ -56,6 +56,19 @@ func (s *Store) GetUSDToCreditRate(ctx context.Context) (float64, error) {
 	return v, err
 }
 
+// GetMinTopUpUSD returns the minimum allowed plain wallet top-up in USD.
+// Returns 0 (no minimum) if the setting is absent.
+func (s *Store) GetMinTopUpUSD(ctx context.Context) (float64, error) {
+	var v float64
+	err := s.pool.QueryRow(ctx,
+		`SELECT (value #>> '{}')::float8 FROM platform_settings WHERE key = 'min_topup_usd'`).
+		Scan(&v)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return 0, nil
+	}
+	return v, err
+}
+
 // GetUSDToNPR returns the Nepali rupees per 1 USD used for NPR payment pricing.
 func (s *Store) GetUSDToNPR(ctx context.Context) (float64, error) {
 	var v float64

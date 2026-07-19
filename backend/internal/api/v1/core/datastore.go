@@ -133,6 +133,7 @@ type Datastore interface {
 	// Payments
 	GetUSDToCreditRate(ctx context.Context) (float64, error)
 	GetUSDToNPR(ctx context.Context) (float64, error)
+	GetMinTopUpUSD(ctx context.Context) (float64, error)
 	CreatePayment(ctx context.Context, p store.CreatePaymentParams) (models.Payment, error)
 	SetPaymentExternalID(ctx context.Context, id, externalID, paymentURL string) error
 	ExpirePendingPayment(ctx context.Context, id string) error
