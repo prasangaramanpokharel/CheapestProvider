@@ -477,7 +477,9 @@
     "typeAdjustment": "Adjustment",
     "typeAdminCredit": "Admin Credit",
     "typeAdminDebit": "Admin Debit",
-    "typePurchase": "Purchase"
+    "typePurchase": "Purchase",
+    "typeRedeemCode": "Redeem Code",
+    "typeReferralBonus": "Referral Bonus"
   },
   "billing": {
     "title": "Billing",
@@ -633,7 +635,8 @@
     "passwordsDontMatch": "Passwords don't match",
     "passwordResetDone": "Password reset. Please sign in.",
     "resetInvalidLink": "This reset link is invalid or has expired.",
-    "requestNewLink": "Request a new link"
+    "requestNewLink": "Request a new link",
+    "referralApplied": "You were invited — a bonus will apply on your first top-up."
   },
   "table": {
     "time": "Time",

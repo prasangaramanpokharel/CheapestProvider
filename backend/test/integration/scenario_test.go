@@ -163,6 +163,15 @@ func TestScenario(t *testing.T) {
 	if status, _ := doJSON(t, http.MethodGet, api.URL+"/api/v1/admin/users", userTok, nil); status != 403 {
 		t.Fatalf("non-admin admin = %d, want 403", status)
 	}
+
+	// Platform ledger reads: unfiltered and type-filtered both hit the enum
+	// column, so a bad cast surfaces here against real Postgres.
+	if status, b := doJSON(t, http.MethodGet, api.URL+"/api/v1/admin/transactions?limit=5", adminTok, nil); status != 200 {
+		t.Fatalf("admin transactions = %d: %s", status, b)
+	}
+	if status, b := doJSON(t, http.MethodGet, api.URL+"/api/v1/admin/transactions?type=deposit&limit=5", adminTok, nil); status != 200 {
+		t.Fatalf("admin transactions type filter = %d: %s", status, b)
+	}
 	req, _ = http.NewRequest(http.MethodPost, api.URL+"/api/v1/messages", bytes.NewReader(mustMarshal(t, msgReq)))
 	req.Header.Set("x-api-key", "sk-gw-bogus")
 	resp, _ = http.DefaultClient.Do(req)

@@ -35,6 +35,14 @@ func New(apiKey, baseURL string) *Client {
 // Name returns the provider slug.
 func (c *Client) Name() string { return "anthropic" }
 
+// Ping checks reachability + auth cheaply by listing models.
+func (c *Client) Ping(ctx context.Context) error {
+	if _, err := c.client.Models.List(ctx, anthropic.ModelListParams{}); err != nil {
+		return fmt.Errorf("anthropic: ping: %w", err)
+	}
+	return nil
+}
+
 // CreateMessage translates the normalized request to the Anthropic Messages API,
 // calls Claude, and translates the response back.
 //

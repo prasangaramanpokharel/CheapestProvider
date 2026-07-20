@@ -11,6 +11,7 @@ export interface PlanInput {
   description?: string | null
   limit_5h_usd: number
   limit_7d_usd: number
+  bonus_percent: number
   status: string
 }
 
@@ -39,3 +40,15 @@ export const deletePlan = async (token: string, id: string) => {
   invalidate("admin:plans")
   return res
 }
+
+export const getPlanModels = (token: string, planId: string) =>
+  api<{ model_ids: string[] }>(`/admin/plans/${planId}/models`, { token }).then(
+    (r) => r.model_ids,
+  )
+
+export const setPlanModels = (token: string, planId: string, modelIds: string[]) =>
+  api<unknown>(`/admin/plans/${planId}/models`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify({ model_ids: modelIds }),
+  })

@@ -62,8 +62,13 @@ export function AdminProvidersPage() {
     if (!token) return
     setSyncing(true)
     try {
-      await syncProviders(token)
-      toast.success("Providers synced")
+      const res = await syncProviders(token)
+      const counts = Object.values(res.providers || {}).reduce<Record<string, number>>((acc, s) => {
+        acc[s] = (acc[s] || 0) + 1
+        return acc
+      }, {})
+      const summary = Object.entries(counts).map(([s, n]) => `${n} ${s}`).join(", ")
+      toast.success(summary ? `Synced: ${summary}` : "Providers synced")
       await mutate()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)

@@ -477,7 +477,9 @@
     "typeAdjustment": "Ajuste",
     "typeAdminCredit": "Crédito de admin",
     "typeAdminDebit": "Débito de admin",
-    "typePurchase": "Compra"
+    "typePurchase": "Compra",
+    "typeRedeemCode": "Código de Resgate",
+    "typeReferralBonus": "Bônus de Indicação"
   },
   "billing": {
     "title": "Faturamento",
@@ -633,7 +635,8 @@
     "passwordsDontMatch": "As senhas não coincidem",
     "passwordResetDone": "Senha redefinida. Faça login.",
     "resetInvalidLink": "Este link de redefinição é inválido ou expirou.",
-    "requestNewLink": "Solicitar um novo link"
+    "requestNewLink": "Solicitar um novo link",
+    "referralApplied": "Você foi convidado — um bônus será aplicado na sua primeira recarga."
   },
   "table": {
     "time": "Hora",

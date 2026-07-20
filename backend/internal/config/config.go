@@ -56,26 +56,33 @@ type OpenProviderConfig struct {
 
 // openProviderDefaults lists the pool and each host's default OpenAI-compatible
 // endpoint. Env overrides: {SLUG}_API_KEY (required to enable) and {SLUG}_BASE_URL.
+// keyEnv overrides the API-key var name when it differs from the slug (llama is
+// hosted by Groq, so it reads GROQ_API_KEY).
 var openProviderDefaults = []struct {
 	slug            string
 	defaultBaseURL  string
 	completionsPath string
+	keyEnv          string
 }{
-	{"deepseek", "https://api.deepseek.com", ""},
-	{"kimi", "https://api.moonshot.ai", ""},
-	{"qwen", "https://dashscope.aliyuncs.com/compatible-mode", ""},
-	{"llama", "https://api.groq.com/openai", ""},
-	{"minimax", "https://api.minimaxi.chat", ""},
-	{"glm", "https://open.bigmodel.cn", "/api/paas/v4/chat/completions"},
-	{"comet", "https://api.cometapi.com", ""},
+	{"deepseek", "https://api.deepseek.com", "", ""},
+	{"kimi", "https://api.moonshot.ai", "", ""},
+	{"qwen", "https://dashscope.aliyuncs.com/compatible-mode", "", ""},
+	{"llama", "https://api.groq.com/openai", "", "GROQ_API_KEY"},
+	{"minimax", "https://api.minimaxi.chat", "", ""},
+	{"glm", "https://open.bigmodel.cn", "/api/paas/v4/chat/completions", ""},
+	{"comet", "https://api.cometapi.com", "", ""},
 }
 
 // loadOpenProviders reads the open-model pool from the environment. A provider is
-// included only when its {SLUG}_API_KEY is set.
+// included only when its API key is set.
 func loadOpenProviders() []OpenProviderConfig {
 	out := make([]OpenProviderConfig, 0, len(openProviderDefaults))
 	for _, d := range openProviderDefaults {
-		key := os.Getenv(strings.ToUpper(d.slug) + "_API_KEY")
+		keyEnv := d.keyEnv
+		if keyEnv == "" {
+			keyEnv = strings.ToUpper(d.slug) + "_API_KEY"
+		}
+		key := os.Getenv(keyEnv)
 		if key == "" {
 			continue
 		}

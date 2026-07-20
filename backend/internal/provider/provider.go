@@ -80,3 +80,9 @@ type Provider interface {
 	// CreateMessage performs a non-streaming completion.
 	CreateMessage(ctx context.Context, req ChatRequest) (ChatResponse, error)
 }
+
+// Pinger is an optional capability: a cheap reachability/auth check used by the
+// admin health sync. Providers that don't implement it are treated as unknown.
+type Pinger interface {
+	Ping(ctx context.Context) error
+}

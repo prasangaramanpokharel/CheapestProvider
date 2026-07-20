@@ -69,16 +69,17 @@ type PlanParams struct {
 	Description  *string
 	Limit5hUSD   float64
 	Limit7dUSD   float64
+	BonusPercent float64
 	Status       string
 }
 
 // CreatePlan inserts a new plan. Returns ErrDuplicate on a name collision.
 func (s *Store) CreatePlan(ctx context.Context, p PlanParams) (models.Plan, error) {
 	plan, err := scanPlan(s.pool.QueryRow(ctx,
-		`INSERT INTO plans (name, price, duration_days, description, limit_5h_usd, limit_7d_usd, status)
-		 VALUES ($1, $2, $3, $4, $5, $6, COALESCE(NULLIF($7,''), 'active'))
+		`INSERT INTO plans (name, price, duration_days, description, limit_5h_usd, limit_7d_usd, bonus_percent, status)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, COALESCE(NULLIF($8,''), 'active'))
 		 RETURNING `+planCols,
-		p.Name, p.Price, p.DurationDays, p.Description, p.Limit5hUSD, p.Limit7dUSD, p.Status))
+		p.Name, p.Price, p.DurationDays, p.Description, p.Limit5hUSD, p.Limit7dUSD, p.BonusPercent, p.Status))
 	if isUniqueViolation(err) {
 		return models.Plan{}, ErrDuplicate
 	}
@@ -89,10 +90,11 @@ func (s *Store) CreatePlan(ctx context.Context, p PlanParams) (models.Plan, erro
 func (s *Store) UpdatePlan(ctx context.Context, id string, p PlanParams) (models.Plan, error) {
 	plan, err := scanPlan(s.pool.QueryRow(ctx,
 		`UPDATE plans SET name = $2, price = $3, duration_days = $4, description = $5,
-		        limit_5h_usd = $6, limit_7d_usd = $7, status = COALESCE(NULLIF($8,''), status)
+		        limit_5h_usd = $6, limit_7d_usd = $7, bonus_percent = $8,
+		        status = COALESCE(NULLIF($9,''), status)
 		   WHERE id = $1
 		 RETURNING `+planCols,
-		id, p.Name, p.Price, p.DurationDays, p.Description, p.Limit5hUSD, p.Limit7dUSD, p.Status))
+		id, p.Name, p.Price, p.DurationDays, p.Description, p.Limit5hUSD, p.Limit7dUSD, p.BonusPercent, p.Status))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return models.Plan{}, ErrNotFound
 	}

@@ -78,6 +78,25 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 	}
 
+	// Plan model allowlist. An empty list means the plan is unrestricted; a
+	// non-empty list filters the chain to allowed slugs. A requested model outside
+	// the plan is transparently downgraded to the plan's allowed models (cheapest
+	// first) rather than rejected, so the user still gets an answer.
+	if allowed, aerr := d.Store.PlanModelSlugs(ctx, plan.ID); aerr == nil && len(allowed) > 0 {
+		filtered := intersectSlugs(chain, allowed)
+		if len(filtered) == 0 {
+			downgrade, derr := d.PlanAllowedChain(ctx, plan)
+			if derr != nil || len(downgrade) == 0 {
+				return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_plan_model",
+					"no model in your plan is currently available")
+			}
+			d.Logger.Info("plan downgrade: requested model not in plan",
+				"requested", req.Model, "served", downgrade[0])
+			filtered = downgrade
+		}
+		chain = filtered
+	}
+
 	// Fail closed: no wallet or no balance means no provider call. These checks
 	// are model-independent, so they run once before the failover loop.
 	wallet, werr := d.Store.GetWalletByUser(ctx, userID)
@@ -117,4 +136,19 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 			"failed_model", slug, "next_model", chain[i+1], "error", aerr.Message)
 	}
 	return provider.ChatResponse{}, lastErr
+}
+
+// intersectSlugs keeps chain entries present in allowed, preserving chain order.
+func intersectSlugs(chain, allowed []string) []string {
+	set := make(map[string]bool, len(allowed))
+	for _, s := range allowed {
+		set[s] = true
+	}
+	out := chain[:0:0]
+	for _, s := range chain {
+		if set[s] {
+			out = append(out, s)
+		}
+	}
+	return out
 }

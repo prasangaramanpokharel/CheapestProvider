@@ -216,6 +216,16 @@ func main() {
 		srv.PaymentProviders = paymentProviders
 	}
 
+	// Probe provider health once at startup so the admin page shows real status
+	// instead of "unknown" on first load. Best-effort, off the boot path.
+	go func() {
+		hctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+		defer cancel()
+		if _, herr := (&core.Deps{Store: st, Registry: reg}).SyncProviderHealth(hctx); herr != nil {
+			logger.Warn("startup provider health probe failed", "error", herr)
+		}
+	}()
+
 	httpSrv := &http.Server{
 		Addr:              net.JoinHostPort(cfg.Host, cfg.Port),
 		Handler:           srv.NewRouter(),

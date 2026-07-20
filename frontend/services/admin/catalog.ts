@@ -24,7 +24,7 @@ export const updateProvider = async (
 }
 
 export const syncProviders = async (token: string) => {
-  const res = await api<{ status: string }>("/admin/providers/sync", {
+  const res = await api<{ status: string; providers: Record<string, string> }>("/admin/providers/sync", {
     method: "POST",
     token,
   })

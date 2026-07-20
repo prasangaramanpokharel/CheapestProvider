@@ -60,6 +60,34 @@ func (d *Deps) ResolveAutoChainForPlan(ctx context.Context, plan models.Plan) ([
 	return chain, nil
 }
 
+// PlanAllowedChain returns the plan's allowed models, cheapest-first and filtered
+// to providers with a registered adapter — the downgrade target when a caller
+// requests a model outside their plan. Empty means the plan is unrestricted (all
+// models allowed) or none of its allowed models is currently routable.
+func (d *Deps) PlanAllowedChain(ctx context.Context, plan models.Plan) ([]string, error) {
+	allowed, err := d.Store.PlanModelSlugs(ctx, plan.ID)
+	if err != nil || len(allowed) == 0 {
+		return nil, err
+	}
+	set := make(map[string]bool, len(allowed))
+	for _, s := range allowed {
+		set[s] = true
+	}
+	candidates, err := d.Store.ListAutoModels(ctx, plan.Price > 0)
+	if err != nil {
+		return nil, err
+	}
+	chain := make([]string, 0, len(allowed))
+	for _, c := range candidates {
+		if set[c.Slug] {
+			if _, ok := d.Registry.Get(c.ProviderSlug); ok {
+				chain = append(chain, c.Slug)
+			}
+		}
+	}
+	return chain, nil
+}
+
 // openPool returns routable open-pool slugs, cached briefly to keep explicit
 // free-plan requests off the catalog query.
 func (d *Deps) openPool(ctx context.Context) ([]string, error) {

@@ -34,14 +34,18 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatMoney } from "@/lib/utils"
 import { toast } from "sonner"
 import { getToken } from "@/services/token"
 import { authKey } from "@/hooks/swr-keys"
 import type { Plan } from "@/services/types"
-import { adminListPlans, createPlan, updatePlan, deletePlan, type PlanInput } from "@/services/admin/plans"
+import { adminListPlans, createPlan, updatePlan, deletePlan, getPlanModels, setPlanModels, type PlanInput } from "@/services/admin/plans"
+import { listModels } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
+
+type AdminModel = { id: string; provider_slug: string; slug: string; display_name: string }
 
 const emptyForm: PlanInput = {
   name: "",
@@ -50,6 +54,7 @@ const emptyForm: PlanInput = {
   description: "",
   limit_5h_usd: 0,
   limit_7d_usd: 0,
+  bonus_percent: 0,
   status: "active",
 }
 
@@ -66,6 +71,19 @@ export function AdminPlansPage() {
   const [editing, setEditing] = useState<Plan | null>(null)
   const [form, setForm] = useState<PlanInput>(emptyForm)
 
+  const [modelsPlan, setModelsPlan] = useState<Plan | null>(null)
+  const [selected, setSelected] = useState<Set<string>>(new Set())
+  const [savingModels, setSavingModels] = useState(false)
+  const { data: modelRes } = useSWR(
+    modelsPlan ? authKey(token || null, "admin:models:all") : null,
+    () => listModels(token, 500, 0),
+  )
+  const models = (modelRes?.data ?? []) as AdminModel[]
+  const byProvider = models.reduce<Record<string, AdminModel[]>>((acc, m) => {
+    (acc[m.provider_slug] ??= []).push(m)
+    return acc
+  }, {})
+
   function openCreate() {
     setEditing(null)
     setForm(emptyForm)
@@ -81,6 +99,7 @@ export function AdminPlansPage() {
       description: p.description ?? "",
       limit_5h_usd: p.limit_5h_usd,
       limit_7d_usd: p.limit_7d_usd,
+      bonus_percent: p.bonus_percent,
       status: p.status,
     })
     setOpen(true)
@@ -113,6 +132,51 @@ export function AdminPlansPage() {
       await mutate()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
+    }
+  }
+
+  async function openModels(p: Plan) {
+    setModelsPlan(p)
+    setSelected(new Set())
+    try {
+      const ids = await getPlanModels(token, p.id)
+      setSelected(new Set(ids))
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    }
+  }
+
+  function toggleModel(id: string, on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      if (on) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function toggleProvider(list: AdminModel[], on: boolean) {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const m of list) {
+        if (on) next.add(m.id)
+        else next.delete(m.id)
+      }
+      return next
+    })
+  }
+
+  async function handleSaveModels() {
+    if (!token || !modelsPlan) return
+    setSavingModels(true)
+    try {
+      await setPlanModels(token, modelsPlan.id, [...selected])
+      toast.success("Plan models saved")
+      setModelsPlan(null)
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    } finally {
+      setSavingModels(false)
     }
   }
 
@@ -165,6 +229,7 @@ export function AdminPlansPage() {
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right space-x-2">
+                      <Button size="sm" variant="outline" onClick={() => openModels(p)}>Models</Button>
                       <Button size="sm" variant="outline" onClick={() => openEdit(p)}>Edit</Button>
                       <AlertDialog>
                         <AlertDialogTrigger render={<Button size="sm" variant="destructive" />}>
@@ -235,6 +300,21 @@ export function AdminPlansPage() {
               </div>
             </div>
             <div className="space-y-2">
+              <label htmlFor="plan-bonus" className="text-sm font-medium block">Bonus credit (%)</label>
+              <Input
+                id="plan-bonus"
+                type="number"
+                min="0"
+                step="1"
+                value={form.bonus_percent || ""}
+                onChange={(e) => setForm({ ...form, bonus_percent: parseFloat(e.target.value) || 0 })}
+                placeholder="0"
+              />
+              <p className="text-xs text-muted-foreground">
+                On purchase the buyer receives {formatMoney(form.price * (1 + form.bonus_percent / 100), "USD")} in wallet credit.
+              </p>
+            </div>
+            <div className="space-y-2">
               <label htmlFor="plan-desc" className="text-sm font-medium block">Description</label>
               <Input
                 id="plan-desc"
@@ -260,6 +340,44 @@ export function AdminPlansPage() {
             <Button variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
             <Button onClick={handleSave} disabled={saving || !form.name}>
               {saving ? "Saving…" : "Save"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!modelsPlan} onOpenChange={(o) => { if (!o) setModelsPlan(null) }}>
+        <DialogContent className="max-h-[85vh] overflow-hidden flex flex-col">
+          <DialogHeader>
+            <DialogTitle className="capitalize">{modelsPlan?.name} models</DialogTitle>
+            <DialogDescription>
+              Pick the models this plan may use. None selected = all models allowed.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex-1 overflow-y-auto space-y-4 py-2">
+            {Object.entries(byProvider).map(([slug, list]) => {
+              const all = list.every((m) => selected.has(m.id))
+              return (
+                <div key={slug} className="space-y-2">
+                  <label className="flex items-center gap-2 cursor-pointer">
+                    <Checkbox checked={all} onCheckedChange={(v) => toggleProvider(list, v === true)} />
+                    <span className="text-sm font-semibold capitalize">{slug}</span>
+                  </label>
+                  <div className="pl-6 space-y-1.5">
+                    {list.map((m) => (
+                      <label key={m.id} className="flex items-center gap-2 cursor-pointer">
+                        <Checkbox checked={selected.has(m.id)} onCheckedChange={(v) => toggleModel(m.id, v === true)} />
+                        <span className="text-sm">{m.display_name || m.slug}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setModelsPlan(null)}>Cancel</Button>
+            <Button onClick={handleSaveModels} disabled={savingModels}>
+              {savingModels ? "Saving…" : "Save"}
             </Button>
           </DialogFooter>
         </DialogContent>

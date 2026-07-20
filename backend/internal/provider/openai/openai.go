@@ -75,6 +75,29 @@ func NewCompatible(name, apiKey, baseURL, completionsPath string) *Client {
 // Name returns the provider slug.
 func (c *Client) Name() string { return c.name }
 
+// Ping checks reachability + auth cheaply via a GET on the provider's models
+// endpoint, derived from the completions path so hosts on a non-standard base
+// (e.g. GLM's /api/paas/v4) are probed correctly. A 2xx means the key works; any
+// transport error or non-2xx status is returned so the health sync marks the
+// provider degraded.
+func (c *Client) Ping(ctx context.Context) error {
+	modelsURL := c.baseURL + strings.TrimSuffix(c.completionsPath, "/chat/completions") + "/models"
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, modelsURL, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("openai: ping %s: %w", c.name, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return fmt.Errorf("openai: ping %s: status %d", c.name, resp.StatusCode)
+	}
+	return nil
+}
+
 // --- wire types (OpenAI Chat Completions) ---
 
 type chatMessage struct {

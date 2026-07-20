@@ -59,6 +59,7 @@ type MemStore struct {
 	plans       map[string]models.Plan           // id -> plan
 	creditPkgs  map[string]models.CreditPackage  // id -> credit package
 	enrollments map[string]models.PlanEnrollment // id -> enrollment
+	planModels  map[string]map[string]bool       // planID -> set of allowed model IDs
 	paymentPlan map[string]string                // paymentID -> plan id (plan purchases)
 	redeemCodes map[string]redeemCode            // code -> row
 
@@ -105,6 +106,7 @@ func NewMemStore() *MemStore {
 		plans:       map[string]models.Plan{},
 		creditPkgs:  map[string]models.CreditPackage{},
 		enrollments: map[string]models.PlanEnrollment{},
+		planModels:  map[string]map[string]bool{},
 		paymentPlan: map[string]string{},
 		redeemCodes: map[string]redeemCode{},
 		margin:      1.0,
@@ -1671,7 +1673,7 @@ func (m *MemStore) CreatePlan(ctx context.Context, p store.PlanParams) (models.P
 	plan := models.Plan{
 		ID: m.id("plan"), Name: p.Name, Price: p.Price, DurationDays: p.DurationDays,
 		Description: p.Description, Limit5hUSD: p.Limit5hUSD, Limit7dUSD: p.Limit7dUSD,
-		Status: status, CreatedAt: now, UpdatedAt: now,
+		BonusPercent: p.BonusPercent, Status: status, CreatedAt: now, UpdatedAt: now,
 	}
 	m.plans[plan.ID] = plan
 	return plan, nil
@@ -1689,6 +1691,7 @@ func (m *MemStore) UpdatePlan(ctx context.Context, id string, p store.PlanParams
 	}
 	plan.Name, plan.Price, plan.DurationDays = p.Name, p.Price, p.DurationDays
 	plan.Description, plan.Limit5hUSD, plan.Limit7dUSD = p.Description, p.Limit5hUSD, p.Limit7dUSD
+	plan.BonusPercent = p.BonusPercent
 	if p.Status != "" {
 		plan.Status = p.Status
 	}
@@ -1832,6 +1835,50 @@ func (m *MemStore) GetActiveEnrollment(ctx context.Context, userID string) (mode
 		}
 	}
 	return models.PlanEnrollment{}, store.ErrNotFound
+}
+
+func (m *MemStore) PlanModelIDs(ctx context.Context, planID string) ([]string, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0)
+	for id, ok := range m.planModels[planID] {
+		if ok {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) PlanModelSlugs(ctx context.Context, planID string) ([]string, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]string, 0)
+	for slug, r := range m.catalog {
+		if m.planModels[planID][r.ModelID] {
+			out = append(out, slug)
+		}
+	}
+	return out, nil
+}
+
+func (m *MemStore) SetPlanModels(ctx context.Context, planID string, modelIDs []string) error {
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	set := make(map[string]bool, len(modelIDs))
+	for _, id := range modelIDs {
+		set[id] = true
+	}
+	m.planModels[planID] = set
+	return nil
 }
 
 // WindowSpendUSD sums recorded usage charges for a user. The in-memory store

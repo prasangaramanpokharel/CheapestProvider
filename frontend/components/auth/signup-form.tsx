@@ -36,7 +36,7 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
   const refCode = useSearchParams().get("ref") ?? ""
   const [loading, setLoading] = useState(false)
   const [showPassword, setShowPassword] = useState(false)
-  const [showReferral, setShowReferral] = useState(refCode !== "")
+  const [showReferral, setShowReferral] = useState(false)
   const [agreed, setAgreed] = useState(false)
 
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
@@ -148,10 +148,19 @@ export function SignupForm({ ...props }: React.ComponentProps<"div">) {
                 </Button>
                 <SocialButtons />
 
-                {showReferral ? (
+                {refCode !== "" ? (
+                  <>
+                    {/* Invited via a referral link: apply the code silently — never
+                        render it, so it isn't leaked to the invitee. */}
+                    <input type="hidden" name="referral_code" value={refCode} />
+                    <FieldDescription className="text-center text-emerald-600 dark:text-emerald-400">
+                      {t("referralApplied")}
+                    </FieldDescription>
+                  </>
+                ) : showReferral ? (
                   <div>
                     <FieldLabel htmlFor="referral_code">{t("referralCode")}</FieldLabel>
-                    <Input id="referral_code" name="referral_code" type="text" placeholder="FRE-..." defaultValue={refCode} />
+                    <Input id="referral_code" name="referral_code" type="text" placeholder="FRE-..." />
                     <FieldDescription>
                       {t("referralHint")}
                     </FieldDescription>

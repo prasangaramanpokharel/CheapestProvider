@@ -477,7 +477,9 @@
     "typeAdjustment": "Điều chỉnh",
     "typeAdminCredit": "Tín dụng quản trị",
     "typeAdminDebit": "Ghi nợ quản trị",
-    "typePurchase": "Mua"
+    "typePurchase": "Mua",
+    "typeRedeemCode": "Mã đổi thưởng",
+    "typeReferralBonus": "Thưởng giới thiệu"
   },
   "billing": {
     "title": "Thanh toán",
@@ -633,7 +635,8 @@
     "passwordsDontMatch": "Mật khẩu không khớp",
     "passwordResetDone": "Đã đặt lại mật khẩu. Vui lòng đăng nhập.",
     "resetInvalidLink": "Liên kết đặt lại này không hợp lệ hoặc đã hết hạn.",
-    "requestNewLink": "Yêu cầu liên kết mới"
+    "requestNewLink": "Yêu cầu liên kết mới",
+    "referralApplied": "Bạn đã được mời — phần thưởng sẽ áp dụng khi bạn nạp tiền lần đầu."
   },
   "table": {
     "time": "Thời gian",

@@ -9,4 +9,6 @@ func Register(admin core.Register, d *core.Deps) {
 	admin("POST /api/v1/admin/plans", h.Create)
 	admin("PATCH /api/v1/admin/plans/{id}", h.Update)
 	admin("DELETE /api/v1/admin/plans/{id}", h.Delete)
+	admin("GET /api/v1/admin/plans/{id}/models", h.Models)
+	admin("PUT /api/v1/admin/plans/{id}/models", h.SetModels)
 }

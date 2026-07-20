@@ -42,8 +42,13 @@ func (h Handlers) UpdateProvider(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h Handlers) SyncProviders(w http.ResponseWriter, r *http.Request) {
-	// Health-sync is a no-op placeholder until provider health checks land.
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "providers": h.Registry.List()})
+	statuses, err := h.SyncProviderHealth(r.Context())
+	if err != nil {
+		core.WriteStoreError(w, err)
+		return
+	}
+	audit.Record(r, h.Deps, "sync_providers", "provider", "", nil)
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"status": "ok", "providers": statuses})
 }
 
 type createModelRequest struct {

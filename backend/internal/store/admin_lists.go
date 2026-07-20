@@ -105,7 +105,7 @@ func (s *Store) ListAllTransactions(ctx context.Context, txType string, limit, o
 		   FROM wallet_transactions wt
 		   JOIN wallets w ON w.id = wt.wallet_id
 		   JOIN users u ON u.id = w.user_id
-		  WHERE ($3 = '' OR wt.transaction_type = $3)
+		  WHERE ($3 = '' OR wt.transaction_type::text = $3)
 		  ORDER BY wt.created_at DESC LIMIT $1 OFFSET $2`, limit, offset, txType)
 	if err != nil {
 		return nil, err
@@ -128,7 +128,7 @@ func (s *Store) ListAllTransactions(ctx context.Context, txType string, limit, o
 func (s *Store) CountAllTransactions(ctx context.Context, txType string) (int64, error) {
 	var n int64
 	err := s.pool.QueryRow(ctx,
-		`SELECT count(*) FROM wallet_transactions WHERE ($1 = '' OR transaction_type = $1)`, txType).Scan(&n)
+		`SELECT count(*) FROM wallet_transactions WHERE ($1 = '' OR transaction_type::text = $1)`, txType).Scan(&n)
 	return n, err
 }
 

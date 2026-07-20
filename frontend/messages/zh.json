@@ -477,7 +477,9 @@
     "typeAdjustment": "调整",
     "typeAdminCredit": "管理员充值",
     "typeAdminDebit": "管理员扣款",
-    "typePurchase": "购买"
+    "typePurchase": "购买",
+    "typeRedeemCode": "兑换码",
+    "typeReferralBonus": "推荐奖励"
   },
   "billing": {
     "title": "账单",
@@ -633,7 +635,8 @@
     "passwordsDontMatch": "密码不匹配",
     "passwordResetDone": "密码已重置，请登录。",
     "resetInvalidLink": "此重置链接无效或已过期。",
-    "requestNewLink": "申请新链接"
+    "requestNewLink": "申请新链接",
+    "referralApplied": "您已被邀请 — 首次充值时将获得奖励。"
   },
   "table": {
     "time": "时间",

@@ -477,7 +477,9 @@
     "typeAdjustment": "Корректировка",
     "typeAdminCredit": "Начисление администратором",
     "typeAdminDebit": "Списание администратором",
-    "typePurchase": "Покупка"
+    "typePurchase": "Покупка",
+    "typeRedeemCode": "Промокод",
+    "typeReferralBonus": "Реферальный бонус"
   },
   "billing": {
     "title": "Оплата",
@@ -633,7 +635,8 @@
     "passwordsDontMatch": "Пароли не совпадают",
     "passwordResetDone": "Пароль сброшен. Пожалуйста, войдите.",
     "resetInvalidLink": "Эта ссылка для сброса недействительна или истекла.",
-    "requestNewLink": "Запросить новую ссылку"
+    "requestNewLink": "Запросить новую ссылку",
+    "referralApplied": "Вас пригласили — бонус будет начислен при первом пополнении."
   },
   "table": {
     "time": "Время",

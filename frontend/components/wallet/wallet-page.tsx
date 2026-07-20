@@ -46,6 +46,8 @@ const typeMeta: Record<
   admin_credit: { labelKey: "typeAdminCredit", variant: "default" },
   admin_debit: { labelKey: "typeAdminDebit", variant: "destructive" },
   purchase: { labelKey: "typePurchase", variant: "default" },
+  redeem_code: { labelKey: "typeRedeemCode", variant: "default" },
+  referral_bonus: { labelKey: "typeReferralBonus", variant: "default" },
 }
 
 export function WalletPage() {
@@ -194,7 +196,7 @@ export function WalletPage() {
               <TableBody>
                 {transactions.map((tx) => {
                   const info = typeMeta[tx.transaction_type]
-                  const label = info ? t(info.labelKey) : tx.transaction_type
+                  const label = info ? t(info.labelKey) : humanize(tx.transaction_type)
                   const variant = info?.variant ?? ("outline" as const)
                   return (
                     <TableRow key={tx.id}>

@@ -477,7 +477,9 @@
     "typeAdjustment": "समायोजन",
     "typeAdminCredit": "एडमिन क्रेडिट",
     "typeAdminDebit": "एडमिन डेबिट",
-    "typePurchase": "खरिद"
+    "typePurchase": "खरिद",
+    "typeRedeemCode": "रिडिम कोड",
+    "typeReferralBonus": "रेफरल बोनस"
   },
   "billing": {
     "title": "बिलिङ",
@@ -633,7 +635,8 @@
     "passwordsDontMatch": "पासवर्ड मेल खाँदैन",
     "passwordResetDone": "पासवर्ड रिसेट भयो। कृपया साइन इन गर्नुहोस्।",
     "resetInvalidLink": "यो रिसेट लिङ्क अमान्य वा म्याद सकिएको छ।",
-    "requestNewLink": "नयाँ लिङ्क अनुरोध गर्नुहोस्"
+    "requestNewLink": "नयाँ लिङ्क अनुरोध गर्नुहोस्",
+    "referralApplied": "तपाईंलाई निम्तो दिइएको छ — तपाईंको पहिलो टप-अपमा बोनस लागू हुनेछ।"
   },
   "table": {
     "time": "समय",
