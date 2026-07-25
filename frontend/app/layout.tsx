@@ -15,7 +15,7 @@ export const metadata: Metadata = {
     "CheapestModel is a metered AI gateway: one API key for every frontier model, unified billing, logs, and the cheapest routing.",
 }
 
-const inter = Inter({ subsets: ["latin"], variable: "--font-sans", display: "swap" })
+const inter = Inter({subsets:['latin'],variable:'--font-sans'})
 
 const fontMono = Geist_Mono({
   subsets: ["latin"],
