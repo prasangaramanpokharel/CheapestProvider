@@ -389,7 +389,18 @@
     "colStatus": "Статус",
     "colMessages": "Сообщения",
     "colCreated": "Создано",
-    "colUpdated": "Обновлено"
+    "colUpdated": "Обновлено",
+    "backToTickets": "Назад к обращениям",
+    "openedOn": "Создано {date}",
+    "noMessages": "Пока нет сообщений.",
+    "staffLabel": "Поддержка",
+    "youLabel": "Вы",
+    "ticketClosedNote": "Обращение закрыто. Создайте новое, если нужна помощь.",
+    "replyPlaceholder": "Напишите ответ…",
+    "sendReply": "Отправить ответ",
+    "sending": "Отправка…",
+    "notFoundTitle": "Обращение не найдено",
+    "notFoundDesc": "Это обращение не существует или у вас нет доступа."
   },
   "apiKeys": {
     "title": "API-ключи",
@@ -524,7 +535,8 @@
     "customPlaceholder": "Своя сумма",
     "customAmount": "Своя",
     "customAmountDesc": "Введите свою сумму",
-    "invoice": "Счёт"
+    "invoice": "Счёт",
+    "minTopUpHint": "Минимальное пополнение — {amount}."
   },
   "referral": {
     "loadError": "Не удалось загрузить рефералов",

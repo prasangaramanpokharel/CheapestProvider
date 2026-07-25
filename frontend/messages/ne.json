@@ -389,7 +389,18 @@
     "colStatus": "स्थिति",
     "colMessages": "सन्देशहरू",
     "colCreated": "सिर्जना",
-    "colUpdated": "अद्यावधिक"
+    "colUpdated": "अद्यावधिक",
+    "backToTickets": "टिकटहरूमा फर्कनुहोस्",
+    "openedOn": "{date} मा खोलिएको",
+    "noMessages": "अहिलेसम्म कुनै सन्देश छैन।",
+    "staffLabel": "सहयोग",
+    "youLabel": "तपाईं",
+    "ticketClosedNote": "यो टिकट बन्द छ। अझै सहयोग चाहिएमा नयाँ टिकट खोल्नुहोस्।",
+    "replyPlaceholder": "आफ्नो जवाफ लेख्नुहोस्…",
+    "sendReply": "जवाफ पठाउनुहोस्",
+    "sending": "पठाउँदै…",
+    "notFoundTitle": "टिकट फेला परेन",
+    "notFoundDesc": "यो टिकट अवस्थित छैन वा तपाईंसँग पहुँच छैन।"
   },
   "apiKeys": {
     "title": "API कुञ्जीहरू",
@@ -524,7 +535,8 @@
     "customPlaceholder": "कस्टम रकम",
     "customAmount": "कस्टम",
     "customAmountDesc": "आफ्नै रकम राख्नुहोस्",
-    "invoice": "इनभ्वाइस"
+    "invoice": "इनभ्वाइस",
+    "minTopUpHint": "न्यूनतम टप-अप {amount} हो।"
   },
   "referral": {
     "loadError": "रेफरलहरू लोड गर्न असफल",

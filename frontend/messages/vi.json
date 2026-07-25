@@ -389,7 +389,18 @@
     "colStatus": "Trạng thái",
     "colMessages": "Tin nhắn",
     "colCreated": "Đã tạo",
-    "colUpdated": "Đã cập nhật"
+    "colUpdated": "Đã cập nhật",
+    "backToTickets": "Quay lại danh sách",
+    "openedOn": "Đã mở {date}",
+    "noMessages": "Chưa có tin nhắn.",
+    "staffLabel": "Hỗ trợ",
+    "youLabel": "Bạn",
+    "ticketClosedNote": "Yêu cầu này đã đóng. Hãy tạo yêu cầu mới nếu bạn vẫn cần trợ giúp.",
+    "replyPlaceholder": "Viết câu trả lời…",
+    "sendReply": "Gửi trả lời",
+    "sending": "Đang gửi…",
+    "notFoundTitle": "Không tìm thấy yêu cầu",
+    "notFoundDesc": "Yêu cầu này không tồn tại hoặc bạn không có quyền truy cập."
   },
   "apiKeys": {
     "title": "Khóa API",
@@ -524,7 +535,8 @@
     "customPlaceholder": "Số tiền tùy chỉnh",
     "customAmount": "Tùy chỉnh",
     "customAmountDesc": "Nhập số tiền của riêng bạn",
-    "invoice": "Hóa đơn"
+    "invoice": "Hóa đơn",
+    "minTopUpHint": "Số tiền nạp tối thiểu là {amount}."
   },
   "referral": {
     "loadError": "Không tải được danh sách giới thiệu",

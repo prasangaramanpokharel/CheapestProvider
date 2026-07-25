@@ -4,7 +4,7 @@ import type { CreditPackage } from "@/services/types"
 // User-facing catalog: active packages only.
 export const listCreditPackages = (token: string) =>
   cachedGet("credit-packages", () =>
-    api<{ data: CreditPackage[] }>("/credit-packages", { token }), 30_000)
+    api<{ data: CreditPackage[]; min_topup_usd?: number }>("/credit-packages", { token }), 30_000)
 
 // Admin: every package including inactive.
 export const adminListCreditPackages = (token: string) =>

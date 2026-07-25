@@ -38,17 +38,22 @@ func (s *Store) CreateTicket(ctx context.Context, userID, subject, body string) 
 
 const ticketCols = `id, user_id, subject, status, created_at, updated_at`
 
+// ticketListCols adds the message tally the list views show; the detail query
+// loads the messages themselves instead.
+const ticketListCols = ticketCols +
+	`, (SELECT count(*) FROM ticket_messages tm WHERE tm.ticket_id = tickets.id)`
+
 // ListUserTickets returns a user's tickets, newest first.
 func (s *Store) ListUserTickets(ctx context.Context, userID string) ([]models.Ticket, error) {
 	return s.queryTickets(ctx,
-		`SELECT `+ticketCols+` FROM tickets WHERE user_id = $1 ORDER BY created_at DESC`, userID)
+		`SELECT `+ticketListCols+` FROM tickets WHERE user_id = $1 ORDER BY created_at DESC`, userID)
 }
 
 // ListAllTickets returns every ticket (admin), newest first.
 func (s *Store) ListAllTickets(ctx context.Context, limit, offset int) ([]models.Ticket, error) {
 	limit, offset = clampPage(limit, offset)
 	return s.queryTickets(ctx,
-		`SELECT `+ticketCols+` FROM tickets ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
+		`SELECT `+ticketListCols+` FROM tickets ORDER BY created_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 }
 
 func (s *Store) queryTickets(ctx context.Context, sql string, args ...any) ([]models.Ticket, error) {
@@ -60,7 +65,8 @@ func (s *Store) queryTickets(ctx context.Context, sql string, args ...any) ([]mo
 	out := make([]models.Ticket, 0)
 	for rows.Next() {
 		var t models.Ticket
-		if err := rows.Scan(&t.ID, &t.UserID, &t.Subject, &t.Status, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Subject, &t.Status, &t.CreatedAt, &t.UpdatedAt,
+			&t.MessageCount); err != nil {
 			return nil, err
 		}
 		out = append(out, t)

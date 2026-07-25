@@ -178,6 +178,7 @@ export interface Ticket {
   subject: string
   status: "open" | "pending" | "resolved" | "closed"
   messages: TicketMessage[]
+  message_count?: number
   created_at: string
   updated_at: string
 }

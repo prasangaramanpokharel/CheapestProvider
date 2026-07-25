@@ -15,7 +15,13 @@ export function useCreditPackages() {
     authKey(token, "credit-packages"),
     () => listCreditPackages(token!),
   )
-  return { packages: data?.data ?? [], error, isLoading, refresh: mutate }
+  return {
+    packages: data?.data ?? [],
+    minTopUp: data?.min_topup_usd ?? 0,
+    error,
+    isLoading,
+    refresh: mutate,
+  }
 }
 
 // Admin catalog: every package including inactive.

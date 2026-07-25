@@ -389,7 +389,18 @@
     "colStatus": "状态",
     "colMessages": "消息",
     "colCreated": "创建时间",
-    "colUpdated": "更新时间"
+    "colUpdated": "更新时间",
+    "backToTickets": "返回工单",
+    "openedOn": "创建于 {date}",
+    "noMessages": "暂无消息。",
+    "staffLabel": "客服",
+    "youLabel": "你",
+    "ticketClosedNote": "该工单已关闭。如仍需帮助请新建工单。",
+    "replyPlaceholder": "输入你的回复…",
+    "sendReply": "发送回复",
+    "sending": "发送中…",
+    "notFoundTitle": "未找到工单",
+    "notFoundDesc": "该工单不存在或你无权访问。"
   },
   "apiKeys": {
     "title": "API 密钥",
@@ -524,7 +535,8 @@
     "customPlaceholder": "自定义金额",
     "customAmount": "自定义",
     "customAmountDesc": "输入您自己的金额",
-    "invoice": "发票"
+    "invoice": "发票",
+    "minTopUpHint": "最低充值金额为 {amount}。"
   },
   "referral": {
     "loadError": "加载推荐失败",

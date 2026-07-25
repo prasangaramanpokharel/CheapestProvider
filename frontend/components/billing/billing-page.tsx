@@ -36,7 +36,7 @@ const CUSTOM = "__custom__"
 export function BillingPage() {
   const t = useTranslations("billing")
   const { payments, isLoading: loading, refresh: refreshPayments } = usePayments()
-  const { packages } = useCreditPackages()
+  const { packages, minTopUp } = useCreditPackages()
   const [selectedPackage, setSelectedPackage] = useState<string | null>(null)
   const [amount, setAmount] = useState("")
   const [method, setMethod] = useState<PaymentMethod>("oxapay")
@@ -143,16 +143,23 @@ export function BillingPage() {
                 </button>
               </div>
               {selectedPackage === CUSTOM && (
-                <Input
-                  id="amount-input"
-                  type="number"
-                  min="1"
-                  step="1"
-                  placeholder={t("customPlaceholder")}
-                  value={amount}
-                  onChange={(e) => setAmount(e.target.value)}
-                  autoFocus
-                />
+                <div className="space-y-1.5">
+                  <Input
+                    id="amount-input"
+                    type="number"
+                    min={minTopUp > 0 ? minTopUp : 1}
+                    step="1"
+                    placeholder={t("customPlaceholder")}
+                    value={amount}
+                    onChange={(e) => setAmount(e.target.value)}
+                    autoFocus
+                  />
+                  {minTopUp > 0 ? (
+                    <p className="text-xs text-muted-foreground">
+                      {t("minTopUpHint", { amount: formatMoney(minTopUp, "USD") })}
+                    </p>
+                  ) : null}
+                </div>
               )}
             </div>
 

@@ -389,7 +389,18 @@
     "colStatus": "Status",
     "colMessages": "Messages",
     "colCreated": "Created",
-    "colUpdated": "Updated"
+    "colUpdated": "Updated",
+    "backToTickets": "Back to tickets",
+    "openedOn": "Opened {date}",
+    "noMessages": "No messages yet.",
+    "staffLabel": "Support",
+    "youLabel": "You",
+    "ticketClosedNote": "This ticket is closed. Open a new ticket if you still need help.",
+    "replyPlaceholder": "Write your reply…",
+    "sendReply": "Send reply",
+    "sending": "Sending…",
+    "notFoundTitle": "Ticket not found",
+    "notFoundDesc": "This ticket does not exist or you do not have access to it."
   },
   "apiKeys": {
     "title": "API Keys",
@@ -524,7 +535,8 @@
     "customPlaceholder": "Custom amount",
     "customAmount": "Custom",
     "customAmountDesc": "Enter your own amount",
-    "invoice": "Invoice"
+    "invoice": "Invoice",
+    "minTopUpHint": "Minimum top-up is {amount}."
   },
   "referral": {
     "loadError": "Failed to load referrals",

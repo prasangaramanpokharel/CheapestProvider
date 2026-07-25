@@ -11,6 +11,8 @@ type Ticket struct {
 	CreatedAt time.Time       `json:"created_at"`
 	UpdatedAt time.Time       `json:"updated_at"`
 	Messages  []TicketMessage `json:"messages,omitempty"`
+	// MessageCount is filled on list queries, where Messages is not loaded.
+	MessageCount int `json:"message_count"`
 }
 
 // TicketMessage is one message/reply on a ticket.

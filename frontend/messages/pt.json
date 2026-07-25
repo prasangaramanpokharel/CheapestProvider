@@ -389,7 +389,18 @@
     "colStatus": "Status",
     "colMessages": "Mensagens",
     "colCreated": "Criado",
-    "colUpdated": "Atualizado"
+    "colUpdated": "Atualizado",
+    "backToTickets": "Voltar aos tickets",
+    "openedOn": "Aberto em {date}",
+    "noMessages": "Ainda sem mensagens.",
+    "staffLabel": "Suporte",
+    "youLabel": "Você",
+    "ticketClosedNote": "Este ticket está fechado. Abra um novo se ainda precisar de ajuda.",
+    "replyPlaceholder": "Escreva sua resposta…",
+    "sendReply": "Enviar resposta",
+    "sending": "Enviando…",
+    "notFoundTitle": "Ticket não encontrado",
+    "notFoundDesc": "Este ticket não existe ou você não tem acesso a ele."
   },
   "apiKeys": {
     "title": "Chaves de API",
@@ -524,7 +535,8 @@
     "customPlaceholder": "Valor personalizado",
     "customAmount": "Personalizado",
     "customAmountDesc": "Insira o seu próprio valor",
-    "invoice": "Fatura"
+    "invoice": "Fatura",
+    "minTopUpHint": "A recarga mínima é {amount}."
   },
   "referral": {
     "loadError": "Falha ao carregar indicações",

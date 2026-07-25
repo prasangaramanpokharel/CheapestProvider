@@ -1,6 +1,7 @@
 "use client"
 
 import { useState } from "react"
+import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
 import useSWR from "swr"
 import { authKey } from "@/hooks/swr-keys"
@@ -38,6 +39,7 @@ import { createTicket, listTickets } from "@/services/support/tickets"
 import { ApiError } from "@/services/http"
 
 export function SupportPage() {
+  const router = useRouter()
   const t = useTranslations("support")
   const tc = useTranslations("common")
   const [subject, setSubject] = useState("")
@@ -142,7 +144,11 @@ export function SupportPage() {
               </TableHeader>
               <TableBody>
                 {tickets.map((t) => (
-                  <TableRow key={t.id}>
+                  <TableRow
+                    key={t.id}
+                    className="cursor-pointer"
+                    onClick={() => router.push(`/support/${t.id}`)}
+                  >
                     <TableCell className="font-medium">{t.subject}</TableCell>
                     <TableCell>
                       <Badge variant={statusBadge[t.status] || "outline"} className="capitalize">{t.status}</Badge>
@@ -150,7 +156,7 @@ export function SupportPage() {
                     <TableCell className="text-sm text-muted-foreground">
                       <span className="flex items-center gap-1">
                         <HugeiconsIcon icon={Message01Icon} strokeWidth={2} className="size-3.5" />
-                        {t.messages?.length ?? 0}
+                        {t.message_count ?? t.messages?.length ?? 0}
                       </span>
                     </TableCell>
                     <TableCell className="text-sm text-muted-foreground">{new Date(t.created_at).toLocaleDateString()}</TableCell>

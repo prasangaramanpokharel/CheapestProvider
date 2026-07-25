@@ -21,5 +21,8 @@ func (h Handlers) List(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": list})
+	// min_topup_usd rides along so the billing page can show the real minimum
+	// instead of hardcoding it; the same value gates Create server-side.
+	minTopUp, _ := h.Store.GetMinTopUpUSD(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": list, "min_topup_usd": minTopUp})
 }
