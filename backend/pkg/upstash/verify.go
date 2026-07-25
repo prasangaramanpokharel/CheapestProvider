@@ -13,10 +13,8 @@ import (
 // verified against either signing key, or its body hash did not match.
 var ErrInvalidSignature = errors.New("upstash: invalid signature")
 
-// Verifier authenticates QStash callbacks. QStash signs each delivery with an
-// HS256 JWT (Upstash-Signature header) whose "body" claim is the base64url
-// SHA-256 of the delivered body; checking it prevents replaying a signature
-// against a different body. Two keys are accepted to allow key rotation.
+// Verifier authenticates QStash callbacks (HS256 JWT in Upstash-Signature). The
+// body-hash claim is checked so a signature can't be replayed on another body.
 type Verifier struct {
 	current string
 	next    string

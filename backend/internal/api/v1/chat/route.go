@@ -30,7 +30,7 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	if cerr != nil {
 		return provider.ChatResponse{}, cerr
 	}
-	providers := providerChain(d, rt.providerSlug)
+	providers := providerChain(ctx, d, rt.providerSlug, req.Model)
 	if len(providers) == 0 {
 		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
 	}
@@ -105,9 +105,10 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 // providerChain returns the ordered, deduped adapters to try for a model: the
 // model's native provider first, then d.FallbackProvider (the aggregator) as a
 // safety net. When the native slug has no registered adapter it falls back to
-// d.DefaultProvider. Empty or unregistered slugs are skipped, so an unconfigured
-// fallback is simply a no-op.
-func providerChain(d *core.Deps, nativeSlug string) []provider.Provider {
+// d.DefaultProvider. The fallback is only added when it actually serves this
+// model — retrying a slug it doesn't host just burns retries on a certain
+// model_not_found before failing the request.
+func providerChain(ctx context.Context, d *core.Deps, nativeSlug, modelSlug string) []provider.Provider {
 	out := make([]provider.Provider, 0, 2)
 	seen := map[string]bool{}
 	add := func(slug string) {
@@ -123,7 +124,11 @@ func providerChain(d *core.Deps, nativeSlug string) []provider.Provider {
 	if len(out) == 0 {
 		add(d.DefaultProvider)
 	}
-	add(d.FallbackProvider)
+	if d.FallbackProvider != "" && !seen[d.FallbackProvider] {
+		if hosts, err := d.Store.ProviderHostsModel(ctx, d.FallbackProvider, modelSlug); err == nil && hosts {
+			add(d.FallbackProvider)
+		}
+	}
 	return out
 }
 

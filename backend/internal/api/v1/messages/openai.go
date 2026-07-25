@@ -173,6 +173,7 @@ func openAIResponse(model string, resp provider.ChatResponse) map[string]any {
 	if id == "" {
 		id = "chatcmpl-gw"
 	}
+	model = servedModel(model, resp)
 	message := map[string]any{"role": "assistant", "content": nilIfEmpty(resp.Content)}
 	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
 		message["tool_calls"] = tc
@@ -188,6 +189,15 @@ func openAIResponse(model string, resp provider.ChatResponse) map[string]any {
 		}},
 		"usage": openAIUsage(resp.Usage),
 	}
+}
+
+// servedModel reports the model that actually answered, so "auto" and downgrades
+// surface the concrete slug instead of the client's placeholder.
+func servedModel(requested string, resp provider.ChatResponse) string {
+	if resp.Model != "" {
+		return resp.Model
+	}
+	return requested
 }
 
 // nilIfEmpty returns nil for an empty string so a tool-only assistant message
@@ -209,6 +219,7 @@ func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatRe
 	if id == "" {
 		id = "chatcmpl-gw"
 	}
+	model = servedModel(model, resp)
 	created := time.Now().Unix()
 	chunk := func(delta map[string]any, finish any, usage map[string]any) {
 		payload := map[string]any{

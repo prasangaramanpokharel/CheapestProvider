@@ -68,6 +68,7 @@ var openProviderDefaults = []struct {
 	completionsPath string
 	keyEnv          string
 }{
+	{"opencodezen", "https://opencode.ai/zen", "", "OPENCODE_ZEN_API_KEY"},
 	{"deepseek", "https://api.deepseek.com", "", ""},
 	{"kimi", "https://api.moonshot.ai", "", ""},
 	{"qwen", "https://dashscope.aliyuncs.com/compatible-mode", "", ""},

@@ -69,6 +69,10 @@ type MemStore struct {
 
 	MinTopUp float64 // minimum plain top-up USD (0 = no minimum)
 
+	// Aggregators serve any catalog model (like CometAPI), so ProviderHostsModel
+	// reports true for them regardless of the model's native provider.
+	Aggregators map[string]bool
+
 	margin float64 // markup multiplier; defaults to 1.0
 }
 
@@ -570,6 +574,19 @@ func (m *MemStore) GetModelBySlug(ctx context.Context, slug string) (store.Model
 // ListAutoModels returns priced, enabled candidates for auto routing, cheapest
 // (blended input+output) first. Premium (non-open) models are included only when
 // includePremium is true. Mirrors the store query used in production.
+func (m *MemStore) ProviderHostsModel(ctx context.Context, providerSlug, modelSlug string) (bool, error) {
+	if err := m.guard(ctx); err != nil {
+		return false, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	r, ok := m.catalog[modelSlug]
+	if !ok || !r.Enabled {
+		return false, nil
+	}
+	return r.ProviderSlug == providerSlug || m.Aggregators[providerSlug], nil
+}
+
 func (m *MemStore) ListAutoModels(ctx context.Context, includePremium bool) ([]store.ModelRoute, error) {
 	if err := m.guard(ctx); err != nil {
 		return nil, err

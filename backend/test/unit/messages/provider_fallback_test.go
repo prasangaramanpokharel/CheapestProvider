@@ -21,6 +21,9 @@ func newFallbackDeps(t testing.TB, st *helpers.MemStore, fallback string, provs 
 	for _, p := range provs {
 		reg.Register(p)
 	}
+	if fallback != "" {
+		st.Aggregators = map[string]bool{fallback: true}
+	}
 	return &core.Deps{
 		Store:            st,
 		Registry:         reg,

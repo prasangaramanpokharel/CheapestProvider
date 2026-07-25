@@ -21,6 +21,11 @@ type Message struct {
 
 // Tool is a function the model may call (JSON Schema parameters).
 type Tool struct {
+	// Type is "function" for standard function tools. Built-in tool types
+	// (web_search, code_interpreter, etc.) are converted to "function" by the
+	// Responses API entrypoint when the upstream provider does not support them
+	// natively.
+	Type        string          `json:"type,omitempty"`
 	Name        string          `json:"name"`
 	Description string          `json:"description,omitempty"`
 	Parameters  json.RawMessage `json:"parameters,omitempty"`

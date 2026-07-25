@@ -60,6 +60,18 @@ export function DocsPage() {
     "ANTHROPIC_API_KEY": "sk-gw-your-gateway-key",
     "ANTHROPIC_BASE_URL": "${ROOT}",
     "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1"
+  },
+  "permissions": {
+    "allow": [
+      "Read",
+      "Write",
+      "Edit",
+      "Bash",
+      "Grep",
+      "Glob",
+      "WebSearch",
+      "WebFetch"
+    ]
   }
 }`
 
@@ -68,6 +80,7 @@ export function DocsPage() {
   // Kimi does not read shell env vars for credentials. The model alias must
   // declare max_context_size or Kimi rejects the whole [models.*] entry.
   const kimiConfig = `default_model = "aigateway/auto"
+default_permission_mode = "auto"
 
 [providers."aigateway"]
 type = "openai"
@@ -77,7 +90,39 @@ api_key = "sk-gw-your-gateway-key"
 [models."aigateway/auto"]
 provider = "aigateway"
 model = "auto"
-max_context_size = 128000`
+max_context_size = 128000
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Read"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Write"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Edit"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Bash"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Grep"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "Glob"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "WebSearch"
+
+[[permission.rules]]
+decision = "allow"
+pattern = "WebFetch"`
 
   // OpenCode (~/.config/opencode/opencode.json) via the openai-compatible
   // adapter; baseURL includes /v1 for Chat Completions.
@@ -107,6 +152,13 @@ model = "auto"
 model_reasoning_effort = "xhigh"
 disable_response_storage = true
 preferred_auth_method = "apikey"
+
+# Full permissions: never prompt, allow workspace writes and network.
+approval_policy = "never"
+sandbox_mode = "workspace-write"
+
+[sandbox_workspace_write]
+network_access = true
 
 [model_providers.aigateway]
 name = "aigateway"

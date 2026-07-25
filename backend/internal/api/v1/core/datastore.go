@@ -56,6 +56,7 @@ type Datastore interface {
 	// Catalog / usage
 	GetModelBySlug(ctx context.Context, slug string) (store.ModelRoute, error)
 	ListAutoModels(ctx context.Context, includePremium bool) ([]store.ModelRoute, error)
+	ProviderHostsModel(ctx context.Context, providerSlug, modelSlug string) (bool, error)
 	InsertUsageLog(ctx context.Context, p store.UsageParams) (string, error)
 	UsageSummary(ctx context.Context, userID string) (models.UsageSummary, error)
 	ListUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) ([]models.UsageLog, error)

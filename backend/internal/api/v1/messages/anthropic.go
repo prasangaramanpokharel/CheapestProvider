@@ -44,7 +44,7 @@ func (h Handlers) Anthropic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, messageResponse{
-		ID: resp.ID, Type: "message", Role: "assistant", Model: req.Model,
+		ID: resp.ID, Type: "message", Role: "assistant", Model: servedModel(req.Model, resp),
 		Content:    anthropicContent(resp),
 		StopReason: stopReason(resp.FinishReason),
 		Usage:      usageBlock{InputTokens: resp.Usage.PromptTokens, OutputTokens: resp.Usage.CompletionTokens},
@@ -107,6 +107,7 @@ func writeAnthropicError(w http.ResponseWriter, status int, errType, msg string)
 
 // writeAnthropicStream emits the full response as an Anthropic SSE sequence.
 func writeAnthropicStream(w http.ResponseWriter, model string, resp provider.ChatResponse) {
+	model = servedModel(model, resp)
 	f, ok := prepareSSE(w)
 	if !ok {
 		return

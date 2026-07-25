@@ -1,6 +1,7 @@
 package cache
 
 import (
+	"encoding/json"
 	"errors"
 	"testing"
 	"time"
@@ -9,6 +10,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/prasanga/ai-gateway/internal/cache"
+	"github.com/prasanga/ai-gateway/internal/provider"
 )
 
 // newCache spins up an in-memory Redis (miniredis) and connects the real client.
@@ -74,5 +76,38 @@ func TestCacheInvalidation(t *testing.T) {
 func TestCacheConnectInvalidURL(t *testing.T) {
 	if _, err := cache.New(t.Context(), "not-a-valid-url"); err == nil {
 		t.Fatal("expected error for invalid redis URL")
+	}
+}
+
+// TestResponseKeyIncludesTools: tool declarations must key the cache entry.
+// Otherwise a tool-enabled request could be served a cached plain-text answer
+// with no tool_calls, silently breaking agentic clients.
+func TestResponseKeyIncludesTools(t *testing.T) {
+	base := provider.ChatRequest{
+		Model:    "m",
+		Messages: []provider.Message{{Role: "user", Content: "weather in Tokyo?"}},
+	}
+	withTool := base
+	withTool.Tools = []provider.Tool{{
+		Type: "function", Name: "get_weather",
+		Parameters: json.RawMessage(`{"type":"object"}`),
+	}}
+	otherTool := base
+	otherTool.Tools = []provider.Tool{{Type: "function", Name: "get_time"}}
+	forced := withTool
+	forced.ToolChoice = "required"
+
+	if cache.ResponseKey(base) == cache.ResponseKey(withTool) {
+		t.Fatal("tools must change the cache key")
+	}
+	if cache.ResponseKey(withTool) == cache.ResponseKey(otherTool) {
+		t.Fatal("different tool sets must not collide")
+	}
+	if cache.ResponseKey(withTool) == cache.ResponseKey(forced) {
+		t.Fatal("tool_choice must change the cache key")
+	}
+	// Identical requests still collide, so caching keeps working.
+	if cache.ResponseKey(withTool) != cache.ResponseKey(withTool) {
+		t.Fatal("identical requests must share a key")
 	}
 }

@@ -17,10 +17,8 @@ func (s *Store) PlanModelSlugs(ctx context.Context, planID string) ([]string, er
 		  WHERE pm.plan_id = $1`, planID)
 }
 
-// PlanModelRoutes returns a plan's explicitly-allowed models as routable
-// candidates, cheapest first. Unlike ListAutoModels it applies no is_open tier
-// gate: an explicit plan assignment is authoritative, so a closed provider's
-// model (e.g. OpenRouter) is routable when granted to the plan.
+// PlanModelRoutes returns a plan's allowed models as routable candidates,
+// cheapest first. No is_open gate — an explicit assignment is authoritative.
 func (s *Store) PlanModelRoutes(ctx context.Context, planID string) ([]ModelRoute, error) {
 	rows, err := s.pool.Query(ctx,
 		`SELECT m.id, m.slug, p.id, p.slug, true,

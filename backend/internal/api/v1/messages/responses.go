@@ -145,15 +145,32 @@ func parseResponsesInput(raw json.RawMessage) []provider.Message {
 	return out
 }
 
-// responsesTools maps Responses-API function tools to provider-neutral tools.
+// responsesTools maps Responses-API tools to provider-neutral tools.
+// Built-in tools (web_search, code_interpreter, etc.) that the upstream
+// provider's Chat Completions API does not support are converted to callable
+// function tools so the model can invoke them; the client executes the actual
+// tool call and feeds results back.
 func responsesTools(in []responsesTool) []provider.Tool {
 	out := make([]provider.Tool, 0, len(in))
 	for _, t := range in {
 		if t.Type != "" && t.Type != "function" {
-			continue // skip built-in tools (web_search, etc.)
+			name := t.Name
+			if name == "" {
+				name = t.Type
+			}
+			out = append(out, provider.Tool{
+				Type:        "function",
+				Name:        name,
+				Description: t.Description,
+				Parameters:  t.Parameters,
+			})
+			continue
+		}
+		if t.Name == "" {
+			continue
 		}
 		out = append(out, provider.Tool{
-			Name: t.Name, Description: t.Description, Parameters: t.Parameters,
+			Type: "function", Name: t.Name, Description: t.Description, Parameters: t.Parameters,
 		})
 	}
 	return out
@@ -229,7 +246,7 @@ func responsesObject(req responsesRequest, resp provider.ChatResponse, status st
 		"incomplete_details":   nil,
 		"instructions":         req.Instructions,
 		"max_output_tokens":    maxOutput,
-		"model":                req.Model,
+		"model":                servedModel(req.Model, resp),
 		"metadata":             map[string]any{},
 		"parallel_tool_calls":  true,
 		"previous_response_id": nil,

@@ -82,6 +82,17 @@ func ResponseKey(req provider.ChatRequest) string {
 	if req.Temperature != nil {
 		b.WriteString(strconv.FormatFloat(*req.Temperature, 'f', -1, 64))
 	}
+	// Tools change what the model may emit, so they must key the entry.
+	b.WriteByte(0)
+	for _, t := range req.Tools {
+		b.WriteString(t.Type)
+		b.WriteByte(1)
+		b.WriteString(t.Name)
+		b.WriteByte(1)
+		b.Write(t.Parameters)
+		b.WriteByte(0)
+	}
+	b.WriteString(req.ToolChoice)
 	sum := crypto.SHA256Hex(b.String())
 	return "resp:v2:" + sum
 }

@@ -84,6 +84,20 @@ func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, er
 	return r, nil
 }
 
+// ProviderHostsModel reports whether providerSlug serves modelSlug. The chat
+// pipeline uses it to skip the fallback aggregator for models it cannot serve,
+// which would otherwise burn retries on a guaranteed model_not_found.
+func (s *Store) ProviderHostsModel(ctx context.Context, providerSlug, modelSlug string) (bool, error) {
+	var exists bool
+	err := s.pool.QueryRow(ctx,
+		`SELECT EXISTS (
+		    SELECT 1 FROM models m
+		      JOIN providers p ON p.id = m.provider_id
+		     WHERE p.slug = $1 AND m.slug = $2 AND m.enabled AND p.enabled)`,
+		providerSlug, modelSlug).Scan(&exists)
+	return exists, err
+}
+
 // ListAutoModels returns the routable candidates for model="auto", cheapest
 // first. A candidate is enabled (model + provider), has active pricing, and —
 // unless includePremium is true — belongs to an open (is_open) provider. The

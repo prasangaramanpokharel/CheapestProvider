@@ -109,10 +109,11 @@ type chatMessage struct {
 	ToolCallID string         `json:"tool_call_id,omitempty"`
 }
 
-// wireTool is the OpenAI function-tool declaration ({"type":"function",...}).
+// wireTool is the OpenAI function-tool declaration. Function is a pointer so
+// omitempty actually drops it for non-function types (it is a no-op on structs).
 type wireTool struct {
-	Type     string           `json:"type"`
-	Function wireToolFunction `json:"function"`
+	Type     string            `json:"type"`
+	Function *wireToolFunction `json:"function,omitempty"`
 }
 
 type wireToolFunction struct {
@@ -150,9 +151,10 @@ type chatResponse struct {
 	Model   string `json:"model"`
 	Choices []struct {
 		Message struct {
-			Role      string         `json:"role"`
-			Content   string         `json:"content"`
-			ToolCalls []wireToolCall `json:"tool_calls"`
+			Role             string         `json:"role"`
+			Content          string         `json:"content"`
+			ReasoningContent string         `json:"reasoning_content"`
+			ToolCalls        []wireToolCall `json:"tool_calls"`
 		} `json:"message"`
 		FinishReason string `json:"finish_reason"`
 	} `json:"choices"`
@@ -191,15 +193,21 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 
 	tools := make([]wireTool, 0, len(req.Tools))
 	for _, t := range req.Tools {
-		tools = append(tools, wireTool{
-			Type: "function",
-			Function: wireToolFunction{
+		toolType := t.Type
+		if toolType == "" {
+			toolType = "function"
+		}
+		wt := wireTool{Type: toolType}
+		if toolType == "function" {
+			wt.Function = &wireToolFunction{
 				Name: t.Name, Description: t.Description, Parameters: t.Parameters,
-			},
-		})
+			}
+		}
+		tools = append(tools, wt)
 	}
+	// tool_choice is only valid alongside tools; sending it alone is a 400.
 	var toolChoice any
-	if req.ToolChoice != "" {
+	if req.ToolChoice != "" && len(tools) > 0 {
 		toolChoice = req.ToolChoice
 	}
 
@@ -259,10 +267,16 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		})
 	}
 
+	// Reasoning models can spend the whole budget thinking, leaving content empty.
+	content := choice.Message.Content
+	if content == "" && len(toolCalls) == 0 {
+		content = choice.Message.ReasoningContent
+	}
+
 	return provider.ChatResponse{
 		ID:           parsed.ID,
 		Model:        parsed.Model,
-		Content:      choice.Message.Content,
+		Content:      content,
 		FinishReason: choice.FinishReason,
 		ToolCalls:    toolCalls,
 		Usage: provider.Usage{

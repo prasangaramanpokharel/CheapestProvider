@@ -60,11 +60,8 @@ func (d *Deps) ResolveAutoChainForPlan(ctx context.Context, plan models.Plan) ([
 	return chain, nil
 }
 
-// PlanAllowedChain returns the plan's allowed models, cheapest-first and filtered
-// to providers with a registered adapter — the downgrade target when a caller
-// requests a model outside their plan. An explicit plan assignment is
-// authoritative, so this applies no is_open tier gate. Empty means the plan is
-// unrestricted (all models allowed) or none of its allowed models is routable.
+// PlanAllowedChain returns a plan's allowed models cheapest-first, filtered to
+// registered adapters. No is_open gate: an explicit assignment is authoritative.
 func (d *Deps) PlanAllowedChain(ctx context.Context, plan models.Plan) ([]string, error) {
 	candidates, err := d.Store.PlanModelRoutes(ctx, plan.ID)
 	if err != nil || len(candidates) == 0 {
