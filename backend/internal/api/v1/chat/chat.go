@@ -52,49 +52,65 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "plan lookup failed")
 	}
 
-	// model="auto": resolve the ordered candidate chain for this caller (free →
-	// open pool, paid → +premium), cheapest first. We try them in order so a
-	// runtime provider failure fails over to the next model. For an explicit model
-	// the chain is just that one slug. Rewriting req.Model per attempt means every
-	// downstream step — routing, cache key, billing, usage log — keys off the
-	// chosen slug, so the global margin applies and revenue flows unchanged.
+	// Resolve the plan's explicit model allowlist once. An empty list means the
+	// plan is unrestricted (all models allowed). When non-empty the allowlist is
+	// authoritative: an explicitly-granted model is routable regardless of the
+	// free/open (is_open) tier gate, and a requested model outside the plan is
+	// transparently downgraded to the plan's cheapest allowed model.
+	allowed, _ := d.Store.PlanModelSlugs(ctx, plan.ID)
+	allowSet := make(map[string]bool, len(allowed))
+	for _, s := range allowed {
+		allowSet[s] = true
+	}
+
+	// Rewriting req.Model per attempt means every downstream step — routing, cache
+	// key, billing, usage log — keys off the chosen slug, so the global margin
+	// applies and revenue flows unchanged.
 	var chain []string
-	if strings.EqualFold(req.Model, "auto") {
+	switch {
+	case strings.EqualFold(req.Model, "auto"):
+		// model="auto": ordered candidate chain for this caller (free → open pool,
+		// paid → +premium), cheapest first, tried in order on runtime failure.
 		slugs, aerr := d.ResolveAutoChainForPlan(ctx, plan)
 		if aerr != nil {
 			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "auto routing failed")
 		}
-		if len(slugs) == 0 {
+		chain = slugs
+		if len(allowSet) > 0 {
+			// Restricted plan: auto only routes within the allowed set.
+			if chain = intersectSlugs(chain, allowed); len(chain) == 0 {
+				chain, _ = d.PlanAllowedChain(ctx, plan)
+			}
+		}
+		if len(chain) == 0 {
 			return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_auto_model",
 				"no auto model available; configure an open provider key")
 		}
-		chain = slugs
-	} else {
+	case len(allowSet) > 0 && allowSet[req.Model]:
+		// Explicit request for a model the plan grants: authoritative — route to it
+		// directly (bypassing the open-pool tier gate), with the rest of the allowed
+		// set as failover.
+		rest, _ := d.PlanAllowedChain(ctx, plan)
+		chain = append([]string{req.Model}, without(rest, req.Model)...)
+	case len(allowSet) > 0:
+		// Explicit request outside the plan: downgrade to the allowed set.
+		downgrade, derr := d.PlanAllowedChain(ctx, plan)
+		if derr != nil || len(downgrade) == 0 {
+			return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_plan_model",
+				"no model in your plan is currently available")
+		}
+		d.Logger.Info("plan downgrade: requested model not in plan",
+			"requested", req.Model, "served", downgrade[0])
+		chain = downgrade
+	default:
+		// Unrestricted plan: free callers get the open pool as failover / downgrade,
+		// paid callers route the requested model verbatim.
 		var downgraded bool
 		chain, downgraded = d.ExplicitChainForPlan(ctx, plan, req.Model)
 		if downgraded {
 			d.Logger.Info("free plan: premium model downgraded to open pool",
 				"requested", req.Model, "served", chain[0])
 		}
-	}
-
-	// Plan model allowlist. An empty list means the plan is unrestricted; a
-	// non-empty list filters the chain to allowed slugs. A requested model outside
-	// the plan is transparently downgraded to the plan's allowed models (cheapest
-	// first) rather than rejected, so the user still gets an answer.
-	if allowed, aerr := d.Store.PlanModelSlugs(ctx, plan.ID); aerr == nil && len(allowed) > 0 {
-		filtered := intersectSlugs(chain, allowed)
-		if len(filtered) == 0 {
-			downgrade, derr := d.PlanAllowedChain(ctx, plan)
-			if derr != nil || len(downgrade) == 0 {
-				return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_plan_model",
-					"no model in your plan is currently available")
-			}
-			d.Logger.Info("plan downgrade: requested model not in plan",
-				"requested", req.Model, "served", downgrade[0])
-			filtered = downgrade
-		}
-		chain = filtered
 	}
 
 	// Fail closed: no wallet or no balance means no provider call. These checks
@@ -147,6 +163,18 @@ func intersectSlugs(chain, allowed []string) []string {
 	out := chain[:0:0]
 	for _, s := range chain {
 		if set[s] {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+// without returns slugs with skip removed, so a primary model isn't retried as
+// its own failover.
+func without(slugs []string, skip string) []string {
+	out := slugs[:0:0]
+	for _, s := range slugs {
+		if s != skip {
 			out = append(out, s)
 		}
 	}

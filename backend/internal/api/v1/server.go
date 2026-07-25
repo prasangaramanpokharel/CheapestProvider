@@ -16,6 +16,7 @@ import (
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
 	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/ratelimit"
+	"github.com/prasanga/ai-gateway/pkg/upstash"
 )
 
 // Datastore is the persistence surface handlers depend on.
@@ -39,6 +40,8 @@ type Server struct {
 	Queue            core.JobQueue               // background worker pool; nil = run work inline
 	Neon             *auth.NeonVerifier          // Managed Better Auth verifier; nil disables Neon sign-in
 	Emailer          core.Emailer                // transactional email; nil disables outbound mail
+	QStash           *upstash.Client             // email job queue; nil = send inline
+	QStashVerifier   *upstash.Verifier           // verifies QStash callbacks; nil when queue disabled
 }
 
 // NewRouter builds the full route table with middleware applied.
@@ -49,6 +52,7 @@ func (s *Server) NewRouter() http.Handler {
 		PaymentProviders: s.PaymentProviders,
 		PublicBaseURL:    s.PublicBaseURL, FrontendBaseURL: s.Config.FrontendBaseURL, MarginTTL: s.MarginTTL,
 		Cache: s.Cache, CacheTTL: s.CacheTTL, Queue: s.Queue, Neon: s.Neon, Emailer: s.Emailer,
+		QStash: s.QStash, QStashVerifier: s.QStashVerifier,
 	}
 
 	mux := http.NewServeMux()

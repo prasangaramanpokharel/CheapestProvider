@@ -17,6 +17,48 @@ func (s *Store) PlanModelSlugs(ctx context.Context, planID string) ([]string, er
 		  WHERE pm.plan_id = $1`, planID)
 }
 
+// PlanModelRoutes returns a plan's explicitly-allowed models as routable
+// candidates, cheapest first. Unlike ListAutoModels it applies no is_open tier
+// gate: an explicit plan assignment is authoritative, so a closed provider's
+// model (e.g. OpenRouter) is routable when granted to the plan.
+func (s *Store) PlanModelRoutes(ctx context.Context, planID string) ([]ModelRoute, error) {
+	rows, err := s.pool.Query(ctx,
+		`SELECT m.id, m.slug, p.id, p.slug, true,
+		        pr.input_cost, pr.output_cost, pr.cache_read_cost, m.margin_override
+		   FROM plan_models pm
+		   JOIN models m ON m.id = pm.model_id
+		   JOIN providers p ON p.id = m.provider_id
+		   JOIN model_pricing pr ON pr.model_id = m.id AND pr.effective_to IS NULL
+		  WHERE pm.plan_id = $1 AND m.enabled AND p.enabled
+		  ORDER BY pr.input_cost + pr.output_cost ASC, p.priority ASC`, planID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []ModelRoute
+	for rows.Next() {
+		var r ModelRoute
+		var input, output, cacheRead *float64
+		if err := rows.Scan(&r.ModelID, &r.Slug, &r.ProviderID, &r.ProviderSlug, &r.Enabled,
+			&input, &output, &cacheRead, &r.MarginOverride); err != nil {
+			return nil, err
+		}
+		if input != nil {
+			r.InputCost = *input
+		}
+		if output != nil {
+			r.OutputCost = *output
+		}
+		if cacheRead != nil {
+			r.CacheReadCost = *cacheRead
+			r.CacheReadSet = true
+		}
+		out = append(out, r)
+	}
+	return out, rows.Err()
+}
+
 // SetPlanModels replaces a plan's allowed models with modelIDs. An empty slice
 // clears the allowlist, making the plan unrestricted again.
 func (s *Store) SetPlanModels(ctx context.Context, planID string, modelIDs []string) error {

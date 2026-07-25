@@ -25,6 +25,7 @@ import (
 	supportapi "github.com/prasanga/ai-gateway/internal/api/v1/support"
 	usageapi "github.com/prasanga/ai-gateway/internal/api/v1/usage"
 	walletapi "github.com/prasanga/ai-gateway/internal/api/v1/wallet"
+	qstashapi "github.com/prasanga/ai-gateway/internal/api/v1/webhooks/qstash"
 )
 
 // registerRoutes mounts every resource module's routes on the shared planes.
@@ -43,6 +44,7 @@ func registerRoutes(rt core.Router, d *core.Deps) {
 	creditpackagesapi.Register(rt, d)
 	paymentsapi.Register(rt, d)
 	invoiceapi.Register(rt, d) // payment receipt download
+	qstashapi.Register(rt, d)  // QStash email callback
 	referralsapi.Register(rt, d)
 	supportapi.Register(rt, d)
 

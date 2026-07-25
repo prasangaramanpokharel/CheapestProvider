@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
+	"github.com/prasanga/ai-gateway/internal/store"
 	"github.com/prasanga/ai-gateway/test/fixtures"
 	"github.com/prasanga/ai-gateway/test/helpers"
 )
@@ -51,4 +52,45 @@ func TestPlanModelAllowlist(t *testing.T) {
 	status, body = helpers.Do(t, http.MethodPost, e.URL("/api/v1/messages"), helpers.APIKey(key),
 		fixtures.ValidMessageRequest("claude-haiku"))
 	helpers.AssertStatus(t, http.StatusOK, status, body)
+}
+
+// TestPlanAllowlistOverridesOpenGate: a closed-provider model (is_open=false, so
+// outside the free auto pool) granted to a free plan must be routable. The
+// explicit assignment is authoritative — the free-tier open-pool gate must not
+// downgrade it away or report "no model in your plan".
+func TestPlanAllowlistOverridesOpenGate(t *testing.T) {
+	e := helpers.NewTestEnv(t, func(s *v1.Server) {
+		s.Registry.Register(mockNamed("anthropic"))
+	})
+	userID, access := helpers.RegisterUser(t, e, "plan-closed@test.local", "password123")
+	key := helpers.CreateAPIKey(t, e, access)
+	e.Store.SetBalance(userID, 100)
+
+	// Closed model (AddModel leaves is_open unset) plus an open pool member, so the
+	// open-pool downgrade has somewhere else to go if the gate wrongly applies.
+	e.Store.AddModel("claude-closed", "anthropic", 0.50, 1.00)
+	e.Store.AddOpenModel("open-cheap", "anthropic", 0.10, 0.20)
+
+	// Free tier: a price-0 plan the user is enrolled in, so the open-pool gate
+	// applies (includePremium=false) — the condition that used to hide the model.
+	free, err := e.Store.CreatePlan(t.Context(), store.PlanParams{
+		Name: "free-closed-test", Price: 0, DurationDays: 30, Status: "active",
+	})
+	if err != nil {
+		t.Fatalf("create free plan: %v", err)
+	}
+	if _, err := e.Store.EnrollUser(t.Context(), userID, free.ID); err != nil {
+		t.Fatalf("enroll: %v", err)
+	}
+	closed, _ := e.Store.GetModelBySlug(t.Context(), "claude-closed")
+	if err := e.Store.SetPlanModels(t.Context(), free.ID, []string{closed.ModelID}); err != nil {
+		t.Fatalf("set plan models: %v", err)
+	}
+
+	status, body := helpers.Do(t, http.MethodPost, e.URL("/api/v1/messages"), helpers.APIKey(key),
+		fixtures.ValidMessageRequest("claude-closed"))
+	helpers.AssertStatus(t, http.StatusOK, status, body)
+	if u, ok := e.Store.LastUsage(); !ok || u.ModelID == nil || *u.ModelID != closed.ModelID {
+		t.Fatalf("served model = %v, want the granted closed model %q", u.ModelID, closed.ModelID)
+	}
 }

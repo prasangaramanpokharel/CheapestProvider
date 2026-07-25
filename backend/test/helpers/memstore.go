@@ -1867,6 +1867,30 @@ func (m *MemStore) PlanModelSlugs(ctx context.Context, planID string) ([]string,
 	return out, nil
 }
 
+// PlanModelRoutes returns the plan's allowed models cost-ordered, with no
+// is_open gate — mirroring the store's explicit-assignment authority.
+func (m *MemStore) PlanModelRoutes(ctx context.Context, planID string) ([]store.ModelRoute, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []store.ModelRoute
+	for _, r := range m.catalog {
+		if r.Enabled && m.planModels[planID][r.ModelID] {
+			out = append(out, r)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool {
+		bi, bj := out[i].InputCost+out[i].OutputCost, out[j].InputCost+out[j].OutputCost
+		if bi != bj {
+			return bi < bj
+		}
+		return out[i].Slug < out[j].Slug
+	})
+	return out, nil
+}
+
 func (m *MemStore) SetPlanModels(ctx context.Context, planID string, modelIDs []string) error {
 	if err := m.guard(ctx); err != nil {
 		return err

@@ -14,6 +14,7 @@ import (
 	"github.com/prasanga/ai-gateway/internal/usage/email"
 	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
+	"github.com/prasanga/ai-gateway/pkg/upstash"
 	"github.com/prasanga/ai-gateway/pkg/validator"
 )
 
@@ -103,8 +104,9 @@ func (h Handlers) ResetPassword(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "password_reset"})
 }
 
-// sendResetEmail renders and delivers the reset email on a detached context so a
-// slow provider never blocks the HTTP response.
+// sendResetEmail renders the reset email and dispatches it. When the QStash
+// queue is configured the send is published there (durable, retried); otherwise
+// it runs on a detached goroutine so a slow provider never blocks the response.
 func (h Handlers) sendResetEmail(to, name, rawToken string, ttl time.Duration) {
 	link := strings.TrimRight(h.FrontendBaseURL, "/") + "/reset-password?token=" + rawToken
 	msg, err := email.ResetPassword(email.Data{
@@ -115,6 +117,15 @@ func (h Handlers) sendResetEmail(to, name, rawToken string, ttl time.Duration) {
 	if err != nil {
 		h.Logger.Warn("render reset email failed", "error", err)
 		return
+	}
+	if h.QStash != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if perr := h.QStash.PublishEmail(ctx, upstash.EmailJob{To: to, Subject: msg.Subject, HTML: msg.HTML}); perr == nil {
+			return
+		} else {
+			h.Logger.Warn("qstash publish failed; sending inline", "error", perr)
+		}
 	}
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)

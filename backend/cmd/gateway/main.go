@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
@@ -36,6 +37,7 @@ import (
 	paymentsworker "github.com/prasanga/ai-gateway/internal/worker/payments"
 	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/logx"
+	"github.com/prasanga/ai-gateway/pkg/upstash"
 	"github.com/prasanga/ai-gateway/pkg/version"
 )
 
@@ -191,6 +193,18 @@ func main() {
 		log.Println("ai-gateway: resend email enabled")
 	}
 
+	// QStash email queue. When configured, emails are published to QStash which
+	// calls back /api/v1/webhooks/qstash/email (retried, durable) to send them;
+	// otherwise the sender falls back to an inline goroutine.
+	var qstashClient *upstash.Client
+	var qstashVerifier *upstash.Verifier
+	if cfg.QStashToken != "" {
+		qstashClient = upstash.New(cfg.QStashURL, cfg.QStashToken,
+			strings.TrimRight(cfg.PublicBaseURL, "/")+"/api/v1/webhooks/qstash/email")
+		qstashVerifier = upstash.NewVerifier(cfg.QStashCurrentKey, cfg.QStashNextKey)
+		log.Println("ai-gateway: qstash email queue enabled")
+	}
+
 	// HTTP API.
 	srv := &v1.Server{
 		Store:            st,
@@ -205,6 +219,8 @@ func main() {
 		Queue:            queueAdapter{jobQueue},
 		Neon:             neon,
 		Emailer:          emailer,
+		QStash:           qstashClient,
+		QStashVerifier:   qstashVerifier,
 	}
 	if respCache != nil {
 		srv.Cache = respCache

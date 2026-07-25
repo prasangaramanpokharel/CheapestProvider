@@ -76,6 +76,7 @@ type Datastore interface {
 	WindowSpendUSD(ctx context.Context, userID string, window time.Duration) (float64, error)
 	PlanModelIDs(ctx context.Context, planID string) ([]string, error)
 	PlanModelSlugs(ctx context.Context, planID string) ([]string, error)
+	PlanModelRoutes(ctx context.Context, planID string) ([]store.ModelRoute, error)
 	SetPlanModels(ctx context.Context, planID string, modelIDs []string) error
 
 	// Credit packages: admin-defined top-up bundles with bonus credits
