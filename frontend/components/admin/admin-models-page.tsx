@@ -4,6 +4,7 @@ import { useState } from "react"
 import useSWR from "swr"
 import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent } from "@/components/ui/card"
+import { TablePagination } from "@/components/admin/table-pagination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -38,6 +39,7 @@ import {
   Database01Icon,
   CpuIcon,
   Add01Icon,
+  Edit02Icon,
 } from "@hugeicons/core-free-icons"
 import { listModels, updateModel, updateModelPricing, createModel, listProviders } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
@@ -48,10 +50,16 @@ interface Model {
   slug?: string
   provider_slug?: string
   display_name?: string
+  upstream_model_id?: string | null
   enabled?: boolean
   provider_enabled?: boolean
   input_cost?: number
   output_cost?: number
+  supports_stream?: boolean
+  supports_tools?: boolean
+  supports_images?: boolean
+  supports_reasoning?: boolean
+  context_window?: number | null
 }
 
 interface Provider {
@@ -62,10 +70,24 @@ interface Provider {
 
 export function AdminModelsPage() {
   const [offset, setOffset] = useState(0)
+  const [providerFilter, setProviderFilter] = useState("")
+  const [sortBy, setSortBy] = useState("provider")
   const [pricingOpen, setPricingOpen] = useState(false)
   const [selectedModel, setSelectedModel] = useState<Model | null>(null)
   const [inputCost, setInputCost] = useState("")
   const [outputCost, setOutputCost] = useState("")
+
+  const [editOpen, setEditOpen] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const [edit, setEdit] = useState({
+    display_name: "",
+    upstream_model_id: "",
+    context_window: "",
+    supports_stream: true,
+    supports_tools: true,
+    supports_images: false,
+    supports_reasoning: false,
+  })
 
   const [createOpen, setCreateOpen] = useState(false)
   const [form, setForm] = useState({
@@ -75,7 +97,13 @@ export function AdminModelsPage() {
     upstream_model_id: "",
     input_cost: "",
     output_cost: "",
+    cache_read_cost: "",
+    context_window: "",
     enabled: true,
+    supports_stream: true,
+    supports_tools: true,
+    supports_images: false,
+    supports_reasoning: false,
   })
   const [creating, setCreating] = useState(false)
 
@@ -86,7 +114,27 @@ export function AdminModelsPage() {
     authKey(token || null, "admin:models", offset),
     () => listModels(token, PAGE_SIZE, offset),
   )
-  const models = (res?.data as Model[]) ?? []
+  const allModels = (res?.data as Model[]) ?? []
+  const models = allModels
+    .filter((m) => !providerFilter || m.provider_slug === providerFilter)
+    .slice()
+    .sort((a, b) => {
+      switch (sortBy) {
+        case "input_asc":
+          return (a.input_cost ?? 0) - (b.input_cost ?? 0)
+        case "input_desc":
+          return (b.input_cost ?? 0) - (a.input_cost ?? 0)
+        case "output_asc":
+          return (a.output_cost ?? 0) - (b.output_cost ?? 0)
+        case "output_desc":
+          return (b.output_cost ?? 0) - (a.output_cost ?? 0)
+        case "slug":
+          return (a.slug ?? "").localeCompare(b.slug ?? "")
+        default:
+          return (a.provider_slug ?? "").localeCompare(b.provider_slug ?? "") ||
+            (a.slug ?? "").localeCompare(b.slug ?? "")
+      }
+    })
   const total = res?.total ?? 0
 
   const { data: provRes } = useSWR(
@@ -103,6 +151,43 @@ export function AdminModelsPage() {
       await mutate()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
+    }
+  }
+
+  function openEdit(m: Model) {
+    setSelectedModel(m)
+    setEdit({
+      display_name: m.display_name ?? "",
+      upstream_model_id: m.upstream_model_id ?? "",
+      context_window: m.context_window != null ? String(m.context_window) : "",
+      supports_stream: m.supports_stream ?? true,
+      supports_tools: m.supports_tools ?? true,
+      supports_images: m.supports_images ?? false,
+      supports_reasoning: m.supports_reasoning ?? false,
+    })
+    setEditOpen(true)
+  }
+
+  async function handleSaveEdit() {
+    if (!token || !selectedModel) return
+    setSaving(true)
+    try {
+      await updateModel(token, selectedModel.id, {
+        display_name: edit.display_name || undefined,
+        upstream_model_id: edit.upstream_model_id || undefined,
+        context_window: edit.context_window === "" ? null : parseInt(edit.context_window, 10),
+        supports_stream: edit.supports_stream,
+        supports_tools: edit.supports_tools,
+        supports_images: edit.supports_images,
+        supports_reasoning: edit.supports_reasoning,
+      })
+      toast.success("Model updated")
+      setEditOpen(false)
+      await mutate()
+    } catch (err) {
+      if (err instanceof ApiError) toast.error(err.message)
+    } finally {
+      setSaving(false)
     }
   }
 
@@ -128,11 +213,22 @@ export function AdminModelsPage() {
         upstream_model_id: form.upstream_model_id || undefined,
         input_cost: parseFloat(form.input_cost) || 0,
         output_cost: parseFloat(form.output_cost) || 0,
+        cache_read_cost: form.cache_read_cost === "" ? null : parseFloat(form.cache_read_cost),
+        context_window: form.context_window === "" ? null : parseInt(form.context_window, 10),
         enabled: form.enabled,
+        supports_stream: form.supports_stream,
+        supports_tools: form.supports_tools,
+        supports_images: form.supports_images,
+        supports_reasoning: form.supports_reasoning,
       })
       toast.success("Model created")
       setCreateOpen(false)
-      setForm({ provider_slug: "", slug: "", display_name: "", upstream_model_id: "", input_cost: "", output_cost: "", enabled: true })
+      setForm({
+        provider_slug: "", slug: "", display_name: "", upstream_model_id: "",
+        input_cost: "", output_cost: "", cache_read_cost: "", context_window: "",
+        enabled: true, supports_stream: true, supports_tools: true,
+        supports_images: false, supports_reasoning: false,
+      })
       await mutate()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
@@ -158,6 +254,40 @@ export function AdminModelsPage() {
             Add model
           </Button>
         </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-muted-foreground">Provider</label>
+          <NativeSelect
+            className="h-9 w-44"
+            value={providerFilter}
+            onChange={(e) => setProviderFilter(e.target.value)}
+          >
+            <NativeSelectOption value="">All providers</NativeSelectOption>
+            {providers.map((p) => (
+              <NativeSelectOption key={p.id} value={p.slug}>{p.display_name || p.slug}</NativeSelectOption>
+            ))}
+          </NativeSelect>
+        </div>
+        <div className="flex items-center gap-2">
+          <label className="text-sm text-muted-foreground">Sort by</label>
+          <NativeSelect
+            className="h-9 w-52"
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value)}
+          >
+            <NativeSelectOption value="provider">Provider, then model</NativeSelectOption>
+            <NativeSelectOption value="slug">Model name (A–Z)</NativeSelectOption>
+            <NativeSelectOption value="input_asc">Input price (low → high)</NativeSelectOption>
+            <NativeSelectOption value="input_desc">Input price (high → low)</NativeSelectOption>
+            <NativeSelectOption value="output_asc">Output price (low → high)</NativeSelectOption>
+            <NativeSelectOption value="output_desc">Output price (high → low)</NativeSelectOption>
+          </NativeSelect>
+        </div>
+        <span className="text-xs text-muted-foreground">
+          {models.length} of {allModels.length} on this page
+        </span>
       </div>
 
       <Card>
@@ -216,6 +346,15 @@ export function AdminModelsPage() {
                       </div>
                     </TableCell>
                     <TableCell>
+                      <div className="flex items-center gap-1">
+                      <Tooltip>
+                        <TooltipTrigger
+                          render={<Button variant="ghost" size="icon-sm" onClick={() => openEdit(m)} />}
+                        >
+                          <HugeiconsIcon icon={Edit02Icon} strokeWidth={2} className="size-4" />
+                        </TooltipTrigger>
+                        <TooltipContent>Edit model & capabilities</TooltipContent>
+                      </Tooltip>
                       <Tooltip>
                         <TooltipTrigger
                           render={
@@ -231,6 +370,7 @@ export function AdminModelsPage() {
                         </TooltipTrigger>
                         <TooltipContent>Set pricing</TooltipContent>
                       </Tooltip>
+                      </div>
                     </TableCell>
                   </TableRow>
                   )
@@ -241,31 +381,13 @@ export function AdminModelsPage() {
         </CardContent>
       </Card>
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={offset + PAGE_SIZE >= total}
-              onClick={() => setOffset(offset + PAGE_SIZE)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      {/* shared pager */}
+      <TablePagination
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        total={total}
+        onOffsetChange={setOffset}
+      />
 
       <Dialog open={pricingOpen} onOpenChange={setPricingOpen}>
         <DialogContent>
@@ -290,8 +412,57 @@ export function AdminModelsPage() {
         </DialogContent>
       </Dialog>
 
+      <Dialog open={editOpen} onOpenChange={setEditOpen}>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Edit {selectedModel?.slug}</DialogTitle>
+            <DialogDescription>
+              Update the display name, wire name, and what this model supports. Pricing is set separately.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Display name</label>
+              <Input value={edit.display_name} onChange={(e) => setEdit({ ...edit, display_name: e.target.value })} />
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Upstream model id <span className="text-muted-foreground">(optional)</span></label>
+              <Input placeholder="blank = same as slug" value={edit.upstream_model_id} onChange={(e) => setEdit({ ...edit, upstream_model_id: e.target.value })} />
+              <p className="text-xs text-muted-foreground">The wire name sent to the provider when it differs from the slug.</p>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium">Context window <span className="text-muted-foreground">(optional)</span></label>
+              <Input type="number" step="1" placeholder="131072" value={edit.context_window} onChange={(e) => setEdit({ ...edit, context_window: e.target.value })} />
+            </div>
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-sm font-medium">Capabilities</p>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Tool / function calling</label>
+                <Switch checked={edit.supports_tools} onCheckedChange={(v) => setEdit({ ...edit, supports_tools: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Streaming</label>
+                <Switch checked={edit.supports_stream} onCheckedChange={(v) => setEdit({ ...edit, supports_stream: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Vision / images</label>
+                <Switch checked={edit.supports_images} onCheckedChange={(v) => setEdit({ ...edit, supports_images: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Reasoning</label>
+                <Switch checked={edit.supports_reasoning} onCheckedChange={(v) => setEdit({ ...edit, supports_reasoning: v })} />
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setEditOpen(false)}>Cancel</Button>
+            <Button onClick={handleSaveEdit} disabled={saving}>{saving ? "Saving…" : "Save"}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
+        <DialogContent className="max-h-[85vh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>Add model</DialogTitle>
             <DialogDescription>Register a model under a provider with its initial pricing.</DialogDescription>
@@ -332,6 +503,38 @@ export function AdminModelsPage() {
               <div className="space-y-2">
                 <label className="text-sm font-medium">Output / 1M</label>
                 <Input type="number" step="0.01" placeholder="0.00" value={form.output_cost} onChange={(e) => setForm({ ...form, output_cost: e.target.value })} />
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Cached input / 1M <span className="text-muted-foreground">(optional)</span></label>
+                <Input type="number" step="0.0001" placeholder="blank = no discount" value={form.cache_read_cost} onChange={(e) => setForm({ ...form, cache_read_cost: e.target.value })} />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium">Context window <span className="text-muted-foreground">(optional)</span></label>
+                <Input type="number" step="1" placeholder="131072" value={form.context_window} onChange={(e) => setForm({ ...form, context_window: e.target.value })} />
+              </div>
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Set cached input only if the provider discounts cache hits — the user still pays the full input rate, so the difference becomes margin.
+            </p>
+            <div className="space-y-3 rounded-md border p-3">
+              <p className="text-sm font-medium">Capabilities</p>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Tool / function calling</label>
+                <Switch checked={form.supports_tools} onCheckedChange={(v) => setForm({ ...form, supports_tools: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Streaming</label>
+                <Switch checked={form.supports_stream} onCheckedChange={(v) => setForm({ ...form, supports_stream: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Vision / images</label>
+                <Switch checked={form.supports_images} onCheckedChange={(v) => setForm({ ...form, supports_images: v })} />
+              </div>
+              <div className="flex items-center justify-between">
+                <label className="text-sm">Reasoning</label>
+                <Switch checked={form.supports_reasoning} onCheckedChange={(v) => setForm({ ...form, supports_reasoning: v })} />
               </div>
             </div>
             <div className="flex items-center justify-between">

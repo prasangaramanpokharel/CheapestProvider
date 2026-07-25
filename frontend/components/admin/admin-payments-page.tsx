@@ -1,7 +1,9 @@
 "use client"
 
+import { useState } from "react"
 import useSWR from "swr"
 import { Card, CardContent } from "@/components/ui/card"
+import { TablePagination } from "@/components/admin/table-pagination"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -14,10 +16,14 @@ import { authKey } from "@/hooks/swr-keys"
 export function AdminPaymentsPage() {
   const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
+  const [offset, setOffset] = useState(0)
+  const PAGE_SIZE = 50
+
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:payments"),
-    () => adminListPayments(token),
+    authKey(token || null, "admin:payments", offset),
+    () => adminListPayments(token, offset, PAGE_SIZE),
   )
+  const total = res?.total ?? 0
   const payments = res?.data ?? []
 
   return (
@@ -72,6 +78,13 @@ export function AdminPaymentsPage() {
           )}
         </CardContent>
       </Card>
+
+      <TablePagination
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        total={total}
+        onOffsetChange={setOffset}
+      />
     </div>
   )
 }

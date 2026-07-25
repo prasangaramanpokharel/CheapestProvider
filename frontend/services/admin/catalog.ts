@@ -51,7 +51,13 @@ export const createModel = async (
     upstream_model_id?: string
     input_cost: number
     output_cost: number
+    cache_read_cost?: number | null
     enabled?: boolean
+    supports_stream?: boolean
+    supports_tools?: boolean
+    supports_images?: boolean
+    supports_reasoning?: boolean
+    context_window?: number | null
   },
 ) => {
   const res = await api<{ id: string; status: string }>("/admin/models", {
@@ -66,7 +72,16 @@ export const createModel = async (
 export const updateModel = async (
   token: string,
   id: string,
-  data: { enabled?: boolean; display_name?: string },
+  data: {
+    enabled?: boolean
+    display_name?: string
+    upstream_model_id?: string
+    supports_stream?: boolean
+    supports_tools?: boolean
+    supports_images?: boolean
+    supports_reasoning?: boolean
+    context_window?: number | null
+  },
 ) => {
   const res = await api<unknown>(`/admin/models/${id}`, {
     method: "PATCH",

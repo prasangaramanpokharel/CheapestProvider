@@ -1231,6 +1231,15 @@ func (m *MemStore) ListUserPayments(ctx context.Context, userID string, limit, o
 	return out, nil
 }
 
+func (m *MemStore) CountPayments(ctx context.Context) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return int64(len(m.payments)), nil
+}
+
 func (m *MemStore) ListPayments(ctx context.Context, limit, offset int) ([]models.Payment, error) {
 	if err := m.guard(ctx); err != nil {
 		return nil, err
@@ -2042,6 +2051,21 @@ func (m *MemStore) CreateRedeemCodes(ctx context.Context, p store.RedeemCodePara
 		})
 	}
 	return out, nil
+}
+
+func (m *MemStore) CountRedeemCodes(ctx context.Context, status string) (int64, error) {
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var n int64
+	for _, c := range m.redeemCodes {
+		if status == "" || c.status == status {
+			n++
+		}
+	}
+	return n, nil
 }
 
 func (m *MemStore) ListRedeemCodes(ctx context.Context, status string, limit, offset int) ([]models.RedeemCode, error) {

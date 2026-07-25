@@ -50,6 +50,7 @@ type Datastore interface {
 	RedeemCode(ctx context.Context, userID, code string) (store.RedeemResult, error)
 	CreateRedeemCodes(ctx context.Context, p store.RedeemCodeParams) ([]models.RedeemCode, error)
 	ListRedeemCodes(ctx context.Context, status string, limit, offset int) ([]models.RedeemCode, error)
+	CountRedeemCodes(ctx context.Context, status string) (int64, error)
 	SetRedeemCodeStatus(ctx context.Context, id, status string) error
 	DeleteRedeemCode(ctx context.Context, id string) error
 
@@ -146,6 +147,7 @@ type Datastore interface {
 	GetUserPayment(ctx context.Context, userID, id string) (models.Payment, error)
 	ListUserPayments(ctx context.Context, userID string, limit, offset int) ([]models.Payment, error)
 	ListPayments(ctx context.Context, limit, offset int) ([]models.Payment, error)
+	CountPayments(ctx context.Context) (int64, error)
 	RecordPaymentEvent(ctx context.Context, paymentID, providerEventID, eventType string, payload json.RawMessage) (bool, error)
 	SettlePayment(ctx context.Context, paymentID string) (bool, error)
 

@@ -98,7 +98,7 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
           <CardContent>
             <Tooltip>
               <TooltipTrigger className="cursor-help text-2xl font-bold font-mono tabular-nums">
-                ${formatUsd(data?.wallet.balance)}
+                {formatUsd(data?.wallet.balance)}
               </TooltipTrigger>
               <TooltipContent>${formatBalance(data?.wallet.balance)}</TooltipContent>
             </Tooltip>

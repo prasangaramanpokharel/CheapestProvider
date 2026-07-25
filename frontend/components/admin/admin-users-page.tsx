@@ -4,6 +4,7 @@ import { useState } from "react"
 import useSWR from "swr"
 import Link from "next/link"
 import { Card, CardContent } from "@/components/ui/card"
+import { TablePagination } from "@/components/admin/table-pagination"
 import {
   Table,
   TableBody,
@@ -240,31 +241,13 @@ export function AdminUsersPage() {
         </CardContent>
       </Card>
 
-      {total > PAGE_SIZE && (
-        <div className="flex items-center justify-between text-sm text-muted-foreground">
-          <span>
-            {offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={offset === 0}
-              onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={offset + PAGE_SIZE >= total}
-              onClick={() => setOffset(offset + PAGE_SIZE)}
-            >
-              Next
-            </Button>
-          </div>
-        </div>
-      )}
+      {/* shared pager */}
+      <TablePagination
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        total={total}
+        onOffsetChange={setOffset}
+      />
     </div>
   )
 }

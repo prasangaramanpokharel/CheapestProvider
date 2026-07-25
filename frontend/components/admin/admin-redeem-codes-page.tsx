@@ -7,6 +7,7 @@ import useSWR from "swr"
 import { authKey } from "@/hooks/swr-keys"
 import { useAdminRedeemCodes } from "@/hooks/use-redeem-codes"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { TablePagination } from "@/components/admin/table-pagination"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
@@ -61,7 +62,11 @@ export function AdminRedeemCodesPage() {
   const t = useTranslations("adminRedeemCodes")
   const tc = useTranslations("common")
   const [statusFilter, setStatusFilter] = useState("")
-  const { codes, isLoading: loading, refresh } = useAdminRedeemCodes(statusFilter || undefined)
+  const [offset, setOffset] = useState(0)
+  const PAGE_SIZE = 50
+  const { codes, total, isLoading: loading, refresh } = useAdminRedeemCodes(
+    statusFilter || undefined, offset, PAGE_SIZE,
+  )
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [credit, setCredit] = useState(5)
@@ -286,6 +291,13 @@ export function AdminRedeemCodesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      <TablePagination
+        offset={offset}
+        pageSize={PAGE_SIZE}
+        total={total}
+        onOffsetChange={setOffset}
+      />
     </div>
   )
 }

@@ -49,7 +49,7 @@ import {
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
-import { AnimatedIllustration } from "@/components/ui/animated-illustration"
+import Image from "next/image"
 import { toast } from "sonner"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
@@ -190,7 +190,7 @@ export function ApiKeysPage() {
           <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
           <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
         </div>
-        <Dialog open={open} onOpenChange={setOpen}>
+        <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (o) setNewKeyResult(null) }}>
           <DialogTrigger render={<Button />}>
             <HugeiconsIcon icon={Add01Icon} strokeWidth={2} className="mr-2 size-4" />
             {t("createKey")}
@@ -199,7 +199,7 @@ export function ApiKeysPage() {
             {newKeyResult ? (
               <>
                 <div className="flex justify-center pt-2">
-                  <AnimatedIllustration name="success" size="md" motion="pop" />
+                  <Image src="/images/api/sucess.png" alt="Success" width={96} height={96} className="size-24 object-contain" />
                 </div>
                 <DialogHeader>
                   <DialogTitle>{t("keyCreated")}</DialogTitle>

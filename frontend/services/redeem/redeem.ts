@@ -41,11 +41,11 @@ export interface GenerateCodesInput {
   count: number
 }
 
-export const adminListRedeemCodes = (token: string, status?: string) => {
-  const qs = new URLSearchParams({ limit: "100" })
+export const adminListRedeemCodes = (token: string, status?: string, offset = 0, limit = 50) => {
+  const qs = new URLSearchParams({ limit: String(limit), offset: String(offset) })
   if (status) qs.set("status", status)
-  return cachedGet(`admin:redeem-codes:${status ?? ""}`, () =>
-    api<{ data: RedeemCode[] }>(`/admin/redeem-codes?${qs}`, { token }), 10_000)
+  return cachedGet(`admin:redeem-codes:${status ?? ""}:${offset}:${limit}`, () =>
+    api<{ data: RedeemCode[]; total: number }>(`/admin/redeem-codes?${qs}`, { token }), 10_000)
 }
 
 export const adminGenerateRedeemCodes = async (token: string, data: GenerateCodesInput) => {

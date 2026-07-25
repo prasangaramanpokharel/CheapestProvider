@@ -58,7 +58,8 @@ func (h Handlers) List(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": codes, "limit": limit, "offset": offset})
+	total, _ := h.Store.CountRedeemCodes(r.Context(), r.URL.Query().Get("status"))
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": codes, "total": total, "limit": limit, "offset": offset})
 }
 
 // SetStatus enables/disables an unclaimed code.

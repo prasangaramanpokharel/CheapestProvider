@@ -173,6 +173,14 @@ func (s *Store) CreateRedeemCodes(ctx context.Context, p RedeemCodeParams) ([]mo
 }
 
 // ListRedeemCodes returns codes newest first, optionally filtered by status.
+// CountRedeemCodes returns the total matching the optional status filter.
+func (s *Store) CountRedeemCodes(ctx context.Context, status string) (int64, error) {
+	var n int64
+	err := s.pool.QueryRow(ctx,
+		`SELECT count(*) FROM redeem_codes WHERE ($1 = '' OR status::text = $1)`, status).Scan(&n)
+	return n, err
+}
+
 func (s *Store) ListRedeemCodes(ctx context.Context, status string, limit, offset int) ([]models.RedeemCode, error) {
 	limit, offset = clampPage(limit, offset)
 	sql := `SELECT ` + redeemCodeCols + `

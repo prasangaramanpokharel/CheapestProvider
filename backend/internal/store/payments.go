@@ -111,6 +111,13 @@ func (s *Store) ListUserPayments(ctx context.Context, userID string, limit, offs
 }
 
 // ListPayments returns all payments (admin), newest first.
+// CountPayments returns the total payment count, for admin pagination.
+func (s *Store) CountPayments(ctx context.Context) (int64, error) {
+	var n int64
+	err := s.pool.QueryRow(ctx, `SELECT count(*) FROM payments`).Scan(&n)
+	return n, err
+}
+
 func (s *Store) ListPayments(ctx context.Context, limit, offset int) ([]models.Payment, error) {
 	limit, offset = clampPage(limit, offset)
 	return s.queryPayments(ctx,

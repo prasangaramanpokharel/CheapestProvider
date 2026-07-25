@@ -51,7 +51,8 @@ func (h Handlers) Payments(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": payments, "limit": limit, "offset": offset})
+	total, _ := h.Store.CountPayments(r.Context())
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"data": payments, "total": total, "limit": limit, "offset": offset})
 }
 
 func (h Handlers) Audit(w http.ResponseWriter, r *http.Request) {

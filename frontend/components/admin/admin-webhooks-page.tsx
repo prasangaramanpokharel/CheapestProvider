@@ -3,9 +3,9 @@
 import { useState } from "react"
 import useSWR from "swr"
 import { Card, CardContent } from "@/components/ui/card"
+import { TablePagination } from "@/components/admin/table-pagination"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectIcon } from "@hugeicons/core-free-icons"
@@ -74,13 +74,15 @@ export function AdminWebhooksPage() {
         </CardContent>
       </Card>
 
-      <div className="flex items-center justify-between text-sm text-muted-foreground">
-        <span>{t("totalCount", { count: total })}</span>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - 50))}>{t("prev")}</Button>
-          <Button variant="outline" size="sm" disabled={offset + 50 >= total} onClick={() => setOffset(offset + 50)}>{t("next")}</Button>
-        </div>
-      </div>
+      <TablePagination
+        offset={offset}
+        pageSize={50}
+        total={total}
+        onOffsetChange={setOffset}
+        summary={t("totalCount", { count: total })}
+        prevLabel={t("prev")}
+        nextLabel={t("next")}
+      />
     </div>
   )
 }

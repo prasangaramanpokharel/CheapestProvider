@@ -138,6 +138,7 @@ func (s *Store) ListModels(ctx context.Context, limit, offset int) ([]models.Mod
 	rows, err := s.pool.Query(ctx,
 		`SELECT m.id, m.provider_id, p.slug, m.slug, m.display_name,
 		        m.supports_stream, m.supports_tools, m.supports_images,
+		        m.supports_reasoning, m.upstream_model_id,
 		        m.context_window, m.enabled, p.enabled, pr.input_cost, pr.output_cost,
 		        m.created_at, m.updated_at
 		   FROM models m
@@ -153,7 +154,8 @@ func (s *Store) ListModels(ctx context.Context, limit, offset int) ([]models.Mod
 	for rows.Next() {
 		var m models.Model
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ProviderSlug, &m.Slug, &m.DisplayName,
-			&m.SupportsStream, &m.SupportsTools, &m.SupportsImages, &m.ContextWindow,
+			&m.SupportsStream, &m.SupportsTools, &m.SupportsImages,
+			&m.SupportsReason, &m.UpstreamModelID, &m.ContextWindow,
 			&m.Enabled, &m.ProviderEnabled, &m.InputCost, &m.OutputCost, &m.CreatedAt, &m.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -171,18 +173,32 @@ func (s *Store) CountModels(ctx context.Context) (int, error) {
 
 // ModelUpdate carries optional model fields to change.
 type ModelUpdate struct {
-	Enabled     *bool
-	DisplayName *string
+	Enabled         *bool   `json:"enabled"`
+	DisplayName     *string `json:"display_name"`
+	UpstreamModelID *string `json:"upstream_model_id"`
+	SupportsStream  *bool   `json:"supports_stream"`
+	SupportsTools   *bool   `json:"supports_tools"`
+	SupportsImages  *bool   `json:"supports_images"`
+	SupportsReason  *bool   `json:"supports_reasoning"`
+	ContextWindow   *int    `json:"context_window"`
 }
 
 // UpdateModel applies a partial update to a model.
 func (s *Store) UpdateModel(ctx context.Context, id string, u ModelUpdate) error {
 	return s.execOwned(ctx,
 		`UPDATE models SET
-		    enabled      = COALESCE($2, enabled),
-		    display_name = COALESCE($3, display_name)
+		    enabled            = COALESCE($2, enabled),
+		    display_name       = COALESCE($3, display_name),
+		    upstream_model_id  = COALESCE($4, upstream_model_id),
+		    supports_stream    = COALESCE($5, supports_stream),
+		    supports_tools     = COALESCE($6, supports_tools),
+		    supports_images    = COALESCE($7, supports_images),
+		    supports_reasoning = COALESCE($8, supports_reasoning),
+		    context_window     = COALESCE($9, context_window)
 		  WHERE id = $1`,
-		id, u.Enabled, u.DisplayName)
+		id, u.Enabled, u.DisplayName, u.UpstreamModelID,
+		u.SupportsStream, u.SupportsTools, u.SupportsImages, u.SupportsReason,
+		u.ContextWindow)
 }
 
 // ModelCreate carries the fields to create a catalog model plus its initial
@@ -195,7 +211,13 @@ type ModelCreate struct {
 	UpstreamModelID string
 	InputCost       float64
 	OutputCost      float64
+	CacheReadCost   *float64
 	Enabled         bool
+	SupportsStream  bool
+	SupportsTools   bool
+	SupportsImages  bool
+	SupportsReason  bool
+	ContextWindow   *int
 }
 
 // CreateModel inserts a model under the named provider and opens its first
@@ -223,9 +245,13 @@ func (s *Store) CreateModel(ctx context.Context, c ModelCreate) (string, error) 
 	}
 	var modelID string
 	err = tx.QueryRow(ctx,
-		`INSERT INTO models (provider_id, slug, display_name, upstream_model_id, enabled)
-		 VALUES ($1, $2, $3, $4, $5) RETURNING id`,
-		providerID, c.Slug, c.DisplayName, upstream, c.Enabled).Scan(&modelID)
+		`INSERT INTO models (provider_id, slug, display_name, upstream_model_id, enabled,
+		                     supports_stream, supports_tools, supports_images,
+		                     supports_reasoning, context_window)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		providerID, c.Slug, c.DisplayName, upstream, c.Enabled,
+		c.SupportsStream, c.SupportsTools, c.SupportsImages, c.SupportsReason,
+		c.ContextWindow).Scan(&modelID)
 	if isUniqueViolation(err) {
 		return "", ErrDuplicate
 	}
@@ -234,8 +260,9 @@ func (s *Store) CreateModel(ctx context.Context, c ModelCreate) (string, error) 
 	}
 
 	if _, err := tx.Exec(ctx,
-		`INSERT INTO model_pricing (model_id, input_cost, output_cost) VALUES ($1, $2, $3)`,
-		modelID, c.InputCost, c.OutputCost); err != nil {
+		`INSERT INTO model_pricing (model_id, input_cost, output_cost, cache_read_cost)
+		 VALUES ($1, $2, $3, $4)`,
+		modelID, c.InputCost, c.OutputCost, c.CacheReadCost); err != nil {
 		return "", err
 	}
 	if err := tx.Commit(ctx); err != nil {

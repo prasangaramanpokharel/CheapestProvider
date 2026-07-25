@@ -124,7 +124,6 @@ export function WalletPage() {
           <CardContent>
             <Tooltip>
               <TooltipTrigger className="cursor-help font-mono text-2xl font-bold tracking-tight tabular-nums">
-                <span className="text-muted-foreground">$</span>
                 {formatUsd(wallet?.balance)}
               </TooltipTrigger>
               <TooltipContent>${formatBalance(wallet?.balance)}</TooltipContent>
@@ -141,7 +140,7 @@ export function WalletPage() {
           <CardContent>
             <Tooltip>
               <TooltipTrigger className="cursor-help font-mono text-2xl font-bold tabular-nums text-primary">
-                +${formatUsd(wallet?.lifetime_earned)}
+                +{formatUsd(wallet?.lifetime_earned)}
               </TooltipTrigger>
               <TooltipContent>${formatBalance(wallet?.lifetime_earned)}</TooltipContent>
             </Tooltip>
@@ -157,7 +156,7 @@ export function WalletPage() {
           <CardContent>
             <Tooltip>
               <TooltipTrigger className="cursor-help font-mono text-2xl font-bold tabular-nums text-muted-foreground">
-                -${formatUsd(wallet?.lifetime_spent)}
+                -{formatUsd(wallet?.lifetime_spent)}
               </TooltipTrigger>
               <TooltipContent>${formatBalance(wallet?.lifetime_spent)}</TooltipContent>
             </Tooltip>
