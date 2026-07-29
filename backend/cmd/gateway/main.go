@@ -213,7 +213,7 @@ func main() {
 	if cfg.VisionEngineKey != "" && cfg.VisionEngineURL != "" {
 		clients := map[string]*vision.Client{
 			"qwen-vl-max":   vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-max"),
-			"qwen-vl-flash": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-flash"),
+			"qwen-vl-flash": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen3-vl-flash"),
 		}
 		visionReg = pipeline.NewVisionRegistry(clients)
 		log.Println("ai-gateway: vision engine enabled")
