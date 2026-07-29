@@ -141,10 +141,12 @@ func writeAnthropicStream(w http.ResponseWriter, model string, resp provider.Cha
 			"type": "content_block_start", "index": idx,
 			"content_block": map[string]any{"type": "text", "text": ""},
 		})
-		send("content_block_delta", map[string]any{
-			"type": "content_block_delta", "index": idx,
-			"delta": map[string]any{"type": "text_delta", "text": resp.Content},
-		})
+		for _, chunk := range wordChunks(resp.Content) {
+			send("content_block_delta", map[string]any{
+				"type": "content_block_delta", "index": idx,
+				"delta": map[string]any{"type": "text_delta", "text": chunk},
+			})
+		}
 		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": idx})
 		idx++
 	}

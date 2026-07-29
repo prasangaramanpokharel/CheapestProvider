@@ -41,10 +41,12 @@ func writeResponsesStream(w http.ResponseWriter, req responsesRequest, resp prov
 			"type": "response.content_part.added", "item_id": "msg_gw", "output_index": idx, "content_index": 0,
 			"part": map[string]any{"type": "output_text", "text": "", "annotations": []any{}},
 		})
-		send("response.output_text.delta", map[string]any{
-			"type": "response.output_text.delta", "item_id": "msg_gw", "output_index": idx, "content_index": 0,
-			"delta": resp.Content,
-		})
+		for _, w := range wordChunks(resp.Content) {
+			send("response.output_text.delta", map[string]any{
+				"type": "response.output_text.delta", "item_id": "msg_gw", "output_index": idx, "content_index": 0,
+				"delta": w,
+			})
+		}
 		send("response.output_text.done", map[string]any{
 			"type": "response.output_text.done", "item_id": "msg_gw", "output_index": idx, "content_index": 0,
 			"text": resp.Content,

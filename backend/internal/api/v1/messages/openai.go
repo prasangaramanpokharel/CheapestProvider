@@ -266,7 +266,9 @@ func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatRe
 	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
 		chunk(map[string]any{"tool_calls": tc}, nil, nil)
 	} else {
-		chunk(map[string]any{"content": resp.Content}, nil, nil)
+		for _, w := range wordChunks(resp.Content) {
+			chunk(map[string]any{"content": w}, nil, nil)
+		}
 	}
 	chunk(map[string]any{}, finishReason(resp.FinishReason), openAIUsage(resp.Usage))
 	fmt.Fprint(w, "data: [DONE]\n\n")
