@@ -57,6 +57,7 @@ export const createModel = async (
     supports_tools?: boolean
     supports_images?: boolean
     supports_reasoning?: boolean
+    fallback_vision?: string | null
     context_window?: number | null
   },
 ) => {
@@ -80,6 +81,7 @@ export const updateModel = async (
     supports_tools?: boolean
     supports_images?: boolean
     supports_reasoning?: boolean
+    fallback_vision?: string | null
     context_window?: number | null
   },
 ) => {

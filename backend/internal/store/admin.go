@@ -138,7 +138,7 @@ func (s *Store) ListModels(ctx context.Context, limit, offset int) ([]models.Mod
 	rows, err := s.pool.Query(ctx,
 		`SELECT m.id, m.provider_id, p.slug, m.slug, m.display_name,
 		        m.supports_stream, m.supports_tools, m.supports_images,
-		        m.supports_reasoning, m.upstream_model_id,
+		        m.supports_reasoning, m.fallback_vision, m.upstream_model_id,
 		        m.context_window, m.enabled, p.enabled, pr.input_cost, pr.output_cost,
 		        m.created_at, m.updated_at
 		   FROM models m
@@ -155,7 +155,7 @@ func (s *Store) ListModels(ctx context.Context, limit, offset int) ([]models.Mod
 		var m models.Model
 		if err := rows.Scan(&m.ID, &m.ProviderID, &m.ProviderSlug, &m.Slug, &m.DisplayName,
 			&m.SupportsStream, &m.SupportsTools, &m.SupportsImages,
-			&m.SupportsReason, &m.UpstreamModelID, &m.ContextWindow,
+			&m.SupportsReason, &m.FallbackVision, &m.UpstreamModelID, &m.ContextWindow,
 			&m.Enabled, &m.ProviderEnabled, &m.InputCost, &m.OutputCost, &m.CreatedAt, &m.UpdatedAt); err != nil {
 			return nil, err
 		}
@@ -181,6 +181,7 @@ type ModelUpdate struct {
 	SupportsImages  *bool   `json:"supports_images"`
 	SupportsReason  *bool   `json:"supports_reasoning"`
 	ContextWindow   *int    `json:"context_window"`
+	FallbackVision  *string `json:"fallback_vision"`
 }
 
 // UpdateModel applies a partial update to a model.
@@ -194,11 +195,12 @@ func (s *Store) UpdateModel(ctx context.Context, id string, u ModelUpdate) error
 		    supports_tools     = COALESCE($6, supports_tools),
 		    supports_images    = COALESCE($7, supports_images),
 		    supports_reasoning = COALESCE($8, supports_reasoning),
-		    context_window     = COALESCE($9, context_window)
+		    context_window     = COALESCE($9, context_window),
+		    fallback_vision    = COALESCE($10, fallback_vision)
 		  WHERE id = $1`,
 		id, u.Enabled, u.DisplayName, u.UpstreamModelID,
 		u.SupportsStream, u.SupportsTools, u.SupportsImages, u.SupportsReason,
-		u.ContextWindow)
+		u.ContextWindow, u.FallbackVision)
 }
 
 // ModelCreate carries the fields to create a catalog model plus its initial
@@ -218,6 +220,7 @@ type ModelCreate struct {
 	SupportsImages  bool
 	SupportsReason  bool
 	ContextWindow   *int
+	FallbackVision  *string
 }
 
 // CreateModel inserts a model under the named provider and opens its first
@@ -247,11 +250,11 @@ func (s *Store) CreateModel(ctx context.Context, c ModelCreate) (string, error) 
 	err = tx.QueryRow(ctx,
 		`INSERT INTO models (provider_id, slug, display_name, upstream_model_id, enabled,
 		                     supports_stream, supports_tools, supports_images,
-		                     supports_reasoning, context_window)
-		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING id`,
+		                     supports_reasoning, fallback_vision, context_window)
+		 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11) RETURNING id`,
 		providerID, c.Slug, c.DisplayName, upstream, c.Enabled,
 		c.SupportsStream, c.SupportsTools, c.SupportsImages, c.SupportsReason,
-		c.ContextWindow).Scan(&modelID)
+		c.FallbackVision, c.ContextWindow).Scan(&modelID)
 	if isUniqueViolation(err) {
 		return "", ErrDuplicate
 	}

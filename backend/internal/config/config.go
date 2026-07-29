@@ -45,6 +45,8 @@ type Config struct {
 	QStashNextKey      string   // QStash callback signing key (rotation)
 	RateLimitRPS       float64  // per-API-key sustained rate; <=0 (default) disables rate limiting
 	RateLimitBurst     int      // per-API-key burst allowance
+	VisionEngineURL    string   // OpenAI-compatible vision API base URL (e.g. MuleRouter)
+	VisionEngineKey    string   // API key for the vision engine
 }
 
 // OpenProviderConfig describes one OpenAI-compatible open-model provider. Slug is
@@ -135,6 +137,8 @@ func Load() Config {
 		QStashNextKey:      os.Getenv("QSTASH_NEXT_SIGNING_KEY"),
 		RateLimitRPS:       env.Float("RATE_LIMIT_RPS", 0),
 		RateLimitBurst:     env.Int("RATE_LIMIT_BURST", 40),
+		VisionEngineURL:    env.String("VISION_ENGINE_URL", "https://api.mulerouter.ai/vendors/openai/v1"),
+		VisionEngineKey:    os.Getenv("VISION_ENGINE_KEY"),
 	}
 }
 

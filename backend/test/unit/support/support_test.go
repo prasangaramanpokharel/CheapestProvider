@@ -145,3 +145,52 @@ func TestAdminTicketReplyAndStatus(t *testing.T) {
 	status, _ = helpers.Do(t, http.MethodGet, e.URL("/api/v1/admin/tickets"), helpers.Bearer(uAccess), nil)
 	helpers.AssertStatus(t, http.StatusForbidden, status, nil)
 }
+
+// TestTicketListReportsMessageCount: the list endpoint omits message bodies but
+// must report how many there are, so the UI can show a real count instead of 0.
+// The detail endpoint is what carries the thread.
+func TestTicketListReportsMessageCount(t *testing.T) {
+	e := helpers.NewTestEnv(t)
+	_, access := helpers.RegisterUser(t, e, "ticket-count@test.local", "password123")
+
+	status, resp := helpers.Do(t, http.MethodPost, e.URL("/api/v1/support/tickets"), helpers.Bearer(access),
+		map[string]any{"subject": "Billing", "message": "First message"})
+	helpers.AssertStatus(t, http.StatusCreated, status, resp)
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(resp, &created); err != nil {
+		t.Fatalf("decode: %v", err)
+	}
+
+	status, resp = helpers.Do(t, http.MethodPost,
+		e.URL("/api/v1/support/tickets/"+created.ID+"/replies"), helpers.Bearer(access),
+		map[string]any{"message": "Second message"})
+	helpers.AssertStatus(t, http.StatusOK, status, resp)
+
+	status, resp = helpers.Do(t, http.MethodGet, e.URL("/api/v1/support/tickets"), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, resp)
+	var list struct {
+		Data []models.Ticket `json:"data"`
+	}
+	if err := json.Unmarshal(resp, &list); err != nil {
+		t.Fatalf("decode list: %v", err)
+	}
+	if len(list.Data) != 1 {
+		t.Fatalf("want 1 ticket, got %d", len(list.Data))
+	}
+	if list.Data[0].MessageCount != 2 {
+		t.Fatalf("message_count = %d, want 2", list.Data[0].MessageCount)
+	}
+
+	// The detail endpoint still carries the bodies.
+	status, resp = helpers.Do(t, http.MethodGet, e.URL("/api/v1/support/tickets/"+created.ID), helpers.Bearer(access), nil)
+	helpers.AssertStatus(t, http.StatusOK, status, resp)
+	var detail models.Ticket
+	if err := json.Unmarshal(resp, &detail); err != nil {
+		t.Fatalf("decode detail: %v", err)
+	}
+	if len(detail.Messages) != 2 {
+		t.Fatalf("detail messages = %d, want 2", len(detail.Messages))
+	}
+}

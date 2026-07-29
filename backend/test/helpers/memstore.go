@@ -42,7 +42,8 @@ type MemStore struct {
 	refresh  map[string]refreshRow    // token_hash -> row
 	reset    map[string]resetRow      // token_hash -> reset token row
 	catalog  map[string]store.ModelRoute
-	catOpen  map[string]bool // model slug -> provider is_open (auto pool eligibility)
+	catCaps  map[string]models.Model // model id -> catalog metadata (capabilities)
+	catOpen  map[string]bool         // model slug -> provider is_open (auto pool eligibility)
 	usage    []store.UsageParams
 	roles    map[string]map[string]bool // userID -> set of role slugs
 	audit    []store.AuditParams
@@ -99,6 +100,7 @@ func NewMemStore() *MemStore {
 		refresh:     map[string]refreshRow{},
 		reset:       map[string]resetRow{},
 		catalog:     map[string]store.ModelRoute{},
+		catCaps:     map[string]models.Model{},
 		catOpen:     map[string]bool{},
 		roles:       map[string]map[string]bool{},
 		settings:    map[string]string{},
@@ -839,13 +841,70 @@ func (m *MemStore) UpdateProvider(ctx context.Context, id string, u store.Provid
 	return m.guard(ctx)
 }
 func (m *MemStore) ListModels(ctx context.Context, limit, offset int) ([]models.Model, error) {
-	return []models.Model{}, m.guard(ctx)
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	out := make([]models.Model, 0, len(m.catCaps))
+	for _, c := range m.catCaps {
+		out = append(out, c)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Slug < out[j].Slug })
+	return paginate(out, limit, offset), nil
 }
 func (m *MemStore) CountModels(ctx context.Context) (int, error) {
-	return 0, m.guard(ctx)
+	if err := m.guard(ctx); err != nil {
+		return 0, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.catCaps), nil
 }
 func (m *MemStore) UpdateModel(ctx context.Context, id string, u store.ModelUpdate) error {
-	return m.guard(ctx)
+	if err := m.guard(ctx); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c, ok := m.catCaps[id]
+	if !ok {
+		return store.ErrNotFound
+	}
+	// Mirrors the SQL COALESCE: a nil field leaves the column untouched.
+	if u.Enabled != nil {
+		c.Enabled = *u.Enabled
+	}
+	if u.DisplayName != nil {
+		c.DisplayName = *u.DisplayName
+	}
+	if u.UpstreamModelID != nil {
+		c.UpstreamModelID = u.UpstreamModelID
+	}
+	if u.SupportsStream != nil {
+		c.SupportsStream = *u.SupportsStream
+	}
+	if u.SupportsTools != nil {
+		c.SupportsTools = *u.SupportsTools
+	}
+	if u.SupportsImages != nil {
+		c.SupportsImages = *u.SupportsImages
+	}
+	if u.SupportsReason != nil {
+		c.SupportsReason = *u.SupportsReason
+	}
+	if u.ContextWindow != nil {
+		c.ContextWindow = u.ContextWindow
+	}
+	m.catCaps[id] = c
+	if r, ok := m.catalog[c.Slug]; ok {
+		r.Enabled = c.Enabled
+		if u.UpstreamModelID != nil {
+			r.UpstreamModelID = *u.UpstreamModelID
+		}
+		m.catalog[c.Slug] = r
+	}
+	return nil
 }
 
 // CreateModel registers a model route so the created slug becomes routable, and
@@ -864,6 +923,18 @@ func (m *MemStore) CreateModel(ctx context.Context, c store.ModelCreate) (string
 		ModelID: id, Slug: c.Slug, UpstreamModelID: c.UpstreamModelID,
 		ProviderID: m.id("provider"), ProviderSlug: c.ProviderSlug, Enabled: c.Enabled,
 		InputCost: c.InputCost, OutputCost: c.OutputCost,
+	}
+	var upstream *string
+	if c.UpstreamModelID != "" {
+		upstream = &c.UpstreamModelID
+	}
+	m.catCaps[id] = models.Model{
+		ID: id, Slug: c.Slug, ProviderSlug: c.ProviderSlug, DisplayName: c.DisplayName,
+		UpstreamModelID: upstream, Enabled: c.Enabled, ProviderEnabled: true,
+		SupportsStream: c.SupportsStream, SupportsTools: c.SupportsTools,
+		SupportsImages: c.SupportsImages, SupportsReason: c.SupportsReason,
+		ContextWindow: c.ContextWindow,
+		InputCost:     &c.InputCost, OutputCost: &c.OutputCost,
 	}
 	return id, nil
 }
@@ -1459,6 +1530,9 @@ func (m *MemStore) ListUserTickets(ctx context.Context, userID string) ([]models
 	out := []models.Ticket{}
 	for _, t := range m.tickets {
 		if t.UserID == userID {
+			// The list query counts messages instead of loading them.
+			t.MessageCount = len(t.Messages)
+			t.Messages = nil
 			out = append(out, t)
 		}
 	}
@@ -1567,6 +1641,26 @@ func (m *MemStore) SetModelCacheReadCost(slug string, cacheReadCost float64) {
 		r.CacheReadSet = true
 		m.catalog[slug] = r
 	}
+}
+
+// SetModelVision configures the vision-related fields on an existing model route
+// (test helper for the vision fallback pipeline).
+func (m *MemStore) SetModelVision(slug string, supportsImages bool, fallbackVision string) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if r, ok := m.catalog[slug]; ok {
+		r.SupportsImages = supportsImages
+		r.FallbackVision = fallbackVision
+		m.catalog[slug] = r
+	}
+}
+
+// GetModelBySlugForTest returns the raw ModelRoute for a slug from the in-memory
+// catalog. Used by tests that need to inspect or mutate the model record.
+func (m *MemStore) GetModelBySlugForTest(slug string) store.ModelRoute {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.catalog[slug]
 }
 
 // SetModelMarginOverride sets the per-model margin override on an existing model

@@ -64,6 +64,7 @@ type createModelRequest struct {
 	SupportsTools   *bool    `json:"supports_tools"`
 	SupportsImages  *bool    `json:"supports_images"`
 	SupportsReason  *bool    `json:"supports_reasoning"`
+	FallbackVision  *string  `json:"fallback_vision"`
 	ContextWindow   *int     `json:"context_window"`
 }
 
@@ -85,6 +86,10 @@ func (h Handlers) CreateModel(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "cache_read_cost must be >= 0")
 		return
 	}
+	var fallbackVision *string
+	if req.FallbackVision != nil && *req.FallbackVision != "" {
+		fallbackVision = req.FallbackVision
+	}
 	id, err := h.Store.CreateModel(r.Context(), store.ModelCreate{
 		ProviderSlug: req.ProviderSlug, Slug: req.Slug, DisplayName: req.DisplayName,
 		UpstreamModelID: req.UpstreamModelID, InputCost: req.InputCost,
@@ -93,6 +98,7 @@ func (h Handlers) CreateModel(w http.ResponseWriter, r *http.Request) {
 		SupportsTools:  boolOr(req.SupportsTools, true),
 		SupportsImages: boolOr(req.SupportsImages, false),
 		SupportsReason: boolOr(req.SupportsReason, false),
+		FallbackVision: fallbackVision,
 		ContextWindow:  req.ContextWindow,
 	})
 	if err != nil {

@@ -39,6 +39,14 @@ type ToolCall struct {
 	Arguments string `json:"arguments"`
 }
 
+// VisionImage carries raw image data from the original client request for
+// the vision fallback pipeline. Populated by protocol handlers, consumed by
+// the pipeline before the provider call. Never forwarded to a provider.
+type VisionImage struct {
+	MediaType string // "image/jpeg", "image/png", etc.
+	Data      []byte // decoded image bytes
+}
+
 // ChatRequest is the normalized request passed to a provider.
 type ChatRequest struct {
 	Model       string
@@ -52,6 +60,11 @@ type ChatRequest struct {
 	// ToolChoice mirrors the client's tool_choice ("auto"|"none"|"required" or a
 	// named function); empty defers to the provider default.
 	ToolChoice string
+	// VisionImages carries raw image data extracted from the original client
+	// request. Populated by protocol handlers before calling Process, consumed
+	// by the pipeline in attempt(). The provider never sees these images — they
+	// are analyzed by the vision fallback engine and replaced with text.
+	VisionImages []VisionImage
 }
 
 // Usage reports token consumption for billing.

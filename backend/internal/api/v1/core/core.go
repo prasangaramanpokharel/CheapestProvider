@@ -13,6 +13,7 @@ import (
 
 	"github.com/prasanga/ai-gateway/internal/config"
 	"github.com/prasanga/ai-gateway/internal/payment"
+	"github.com/prasanga/ai-gateway/internal/pipeline"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
 	"github.com/prasanga/ai-gateway/internal/store"
 	"github.com/prasanga/ai-gateway/pkg/auth"
@@ -92,6 +93,7 @@ type Deps struct {
 	Emailer          Emailer            // transactional email; nil disables outbound mail
 	QStash           *upstash.Client    // email job queue; nil = send inline
 	QStashVerifier   *upstash.Verifier  // verifies QStash callbacks; nil when queue disabled
+	VisionRegistry   *pipeline.VisionRegistry // vision engine clients; nil = no vision fallback
 
 	marginMu  sync.Mutex
 	margin    float64

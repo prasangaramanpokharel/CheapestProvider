@@ -27,6 +27,7 @@ import (
 	"github.com/prasanga/ai-gateway/internal/payment"
 	"github.com/prasanga/ai-gateway/internal/payment/khalti"
 	"github.com/prasanga/ai-gateway/internal/payment/oxapay"
+	"github.com/prasanga/ai-gateway/internal/pipeline"
 	"github.com/prasanga/ai-gateway/internal/provider/anthropic"
 	"github.com/prasanga/ai-gateway/internal/provider/openai"
 	"github.com/prasanga/ai-gateway/internal/provider/registry"
@@ -39,6 +40,7 @@ import (
 	"github.com/prasanga/ai-gateway/pkg/logx"
 	"github.com/prasanga/ai-gateway/pkg/upstash"
 	"github.com/prasanga/ai-gateway/pkg/version"
+	"github.com/prasanga/ai-gateway/pkg/vision"
 )
 
 // queueAdapter bridges the concrete *queue.Queue to the core.JobQueue port. The
@@ -205,6 +207,18 @@ func main() {
 		log.Println("ai-gateway: qstash email queue enabled")
 	}
 
+	// Vision engine registry. Built when VISION_ENGINE_KEY is set; without it,
+	// the vision fallback pipeline is a no-op and models need native vision.
+	var visionReg *pipeline.VisionRegistry
+	if cfg.VisionEngineKey != "" && cfg.VisionEngineURL != "" {
+		// Default vision engine: qwen-vl-max
+		clients := map[string]*vision.Client{
+			"qwen-vl-max": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-max"),
+		}
+		visionReg = pipeline.NewVisionRegistry(clients)
+		log.Println("ai-gateway: vision engine enabled")
+	}
+
 	// HTTP API.
 	srv := &v1.Server{
 		Store:            st,
@@ -221,6 +235,7 @@ func main() {
 		Emailer:          emailer,
 		QStash:           qstashClient,
 		QStashVerifier:   qstashVerifier,
+		VisionRegistry:   visionReg,
 	}
 	if respCache != nil {
 		srv.Cache = respCache

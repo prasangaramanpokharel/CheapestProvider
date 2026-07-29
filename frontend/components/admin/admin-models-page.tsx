@@ -59,6 +59,7 @@ interface Model {
   supports_tools?: boolean
   supports_images?: boolean
   supports_reasoning?: boolean
+  fallback_vision?: string | null
   context_window?: number | null
 }
 
@@ -87,6 +88,7 @@ export function AdminModelsPage() {
     supports_tools: true,
     supports_images: false,
     supports_reasoning: false,
+    fallback_vision: "",
   })
 
   const [createOpen, setCreateOpen] = useState(false)
@@ -104,6 +106,7 @@ export function AdminModelsPage() {
     supports_tools: true,
     supports_images: false,
     supports_reasoning: false,
+    fallback_vision: "",
   })
   const [creating, setCreating] = useState(false)
 
@@ -164,6 +167,7 @@ export function AdminModelsPage() {
       supports_tools: m.supports_tools ?? true,
       supports_images: m.supports_images ?? false,
       supports_reasoning: m.supports_reasoning ?? false,
+      fallback_vision: m.fallback_vision ?? "",
     })
     setEditOpen(true)
   }
@@ -180,6 +184,7 @@ export function AdminModelsPage() {
         supports_tools: edit.supports_tools,
         supports_images: edit.supports_images,
         supports_reasoning: edit.supports_reasoning,
+        fallback_vision: edit.fallback_vision || undefined,
       })
       toast.success("Model updated")
       setEditOpen(false)
@@ -220,6 +225,7 @@ export function AdminModelsPage() {
         supports_tools: form.supports_tools,
         supports_images: form.supports_images,
         supports_reasoning: form.supports_reasoning,
+        fallback_vision: form.fallback_vision || undefined,
       })
       toast.success("Model created")
       setCreateOpen(false)
@@ -227,7 +233,7 @@ export function AdminModelsPage() {
         provider_slug: "", slug: "", display_name: "", upstream_model_id: "",
         input_cost: "", output_cost: "", cache_read_cost: "", context_window: "",
         enabled: true, supports_stream: true, supports_tools: true,
-        supports_images: false, supports_reasoning: false,
+        supports_images: false, supports_reasoning: false, fallback_vision: "",
       })
       await mutate()
     } catch (err) {
@@ -448,6 +454,17 @@ export function AdminModelsPage() {
                 <label className="text-sm">Vision / images</label>
                 <Switch checked={edit.supports_images} onCheckedChange={(v) => setEdit({ ...edit, supports_images: v })} />
               </div>
+              {!edit.supports_images && (
+                <div className="flex items-center gap-3 pl-4">
+                  <Input
+                    placeholder="qwen-vl-max"
+                    value={edit.fallback_vision}
+                    onChange={(e) => setEdit({ ...edit, fallback_vision: e.target.value })}
+                    className="h-8 text-sm"
+                  />
+                  <span className="text-xs text-muted-foreground shrink-0">Fallback engine</span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <label className="text-sm">Reasoning</label>
                 <Switch checked={edit.supports_reasoning} onCheckedChange={(v) => setEdit({ ...edit, supports_reasoning: v })} />
@@ -532,6 +549,17 @@ export function AdminModelsPage() {
                 <label className="text-sm">Vision / images</label>
                 <Switch checked={form.supports_images} onCheckedChange={(v) => setForm({ ...form, supports_images: v })} />
               </div>
+              {!form.supports_images && (
+                <div className="flex items-center gap-3 pl-4">
+                  <Input
+                    placeholder="qwen-vl-max"
+                    value={form.fallback_vision}
+                    onChange={(e) => setForm({ ...form, fallback_vision: e.target.value })}
+                    className="h-8 text-sm"
+                  />
+                  <span className="text-xs text-muted-foreground shrink-0">Fallback engine</span>
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <label className="text-sm">Reasoning</label>
                 <Switch checked={form.supports_reasoning} onCheckedChange={(v) => setForm({ ...form, supports_reasoning: v })} />

@@ -1,9 +1,11 @@
 package messages
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/chat"
@@ -39,6 +41,18 @@ type openAIMessage struct {
 	ToolCallID string           `json:"tool_call_id,omitempty"`
 }
 
+// openAIContentPart is a single element in the content array of an OpenAI message.
+type openAIContentPart struct {
+	Type     string          `json:"type"`
+	Text     string          `json:"text,omitempty"`
+	ImageURL *openAIImageURL `json:"image_url,omitempty"`
+}
+
+type openAIImageURL struct {
+	URL    string `json:"url"`
+	Detail string `json:"detail,omitempty"`
+}
+
 // openAIToolCall is a tool_call on a replayed assistant turn.
 type openAIToolCall struct {
 	ID       string `json:"id"`
@@ -66,8 +80,21 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	// Split leading system/developer messages out; the rest become chat turns.
 	var system string
 	msgs := make([]provider.Message, 0, len(req.Messages))
+	var images []provider.VisionImage
 	for _, m := range req.Messages {
-		text := textFrom(m.Content)
+		text, parts := parseOpenAIContent(m.Content)
+		// Extract images from OpenAI content parts.
+		for _, p := range parts {
+			if p.Type == "image_url" && p.ImageURL != nil {
+				decoded, mediaType, err := decodeDataURL(p.ImageURL.URL)
+				if err == nil {
+					images = append(images, provider.VisionImage{
+						MediaType: mediaType,
+						Data:      decoded,
+					})
+				}
+			}
+		}
 		if m.Role == "system" || m.Role == "developer" {
 			if system != "" {
 				system += "\n"
@@ -95,6 +122,7 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		Model: req.Model, System: system, Messages: msgs,
 		MaxTokens: req.MaxTokens, Temperature: req.Temperature,
 		Tools: tools, ToolChoice: openAIToolChoice(req.ToolChoice),
+		VisionImages: images,
 	}, metaFrom(r))
 	if cerr != nil {
 		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
@@ -283,4 +311,54 @@ func (h Handlers) Model(w http.ResponseWriter, r *http.Request) {
 
 func modelObject(slug, owner string, created int64) map[string]any {
 	return map[string]any{"id": slug, "object": "model", "created": created, "owned_by": owner}
+}
+
+// parseOpenAIContent returns the concatenated text and the full content parts
+// for a message that uses the OpenAI content-part array format.
+func parseOpenAIContent(raw json.RawMessage) (string, []openAIContentPart) {
+	if len(raw) == 0 {
+		return "", nil
+	}
+	var str string
+	if err := json.Unmarshal(raw, &str); err == nil {
+		return str, nil
+	}
+	var parts []openAIContentPart
+	if err := json.Unmarshal(raw, &parts); err != nil {
+		return "", nil
+	}
+	var sb string
+	for _, p := range parts {
+		if p.Type == "text" {
+			sb += p.Text
+		}
+	}
+	return sb, parts
+}
+
+// decodeDataURL decodes a data URL of the form
+// "data:image/jpeg;base64,/9j/4AAQ..." and returns the raw bytes + media type.
+func decodeDataURL(dataURL string) ([]byte, string, error) {
+	if !strings.HasPrefix(dataURL, "data:") {
+		return nil, "", fmt.Errorf("not a data URL")
+	}
+	comma := strings.IndexByte(dataURL, ',')
+	if comma < 0 {
+		return nil, "", fmt.Errorf("invalid data URL")
+	}
+	header := dataURL[5:comma]
+	encoded := dataURL[comma+1:]
+
+	mediaType := ""
+	if semi := strings.IndexByte(header, ';'); semi >= 0 {
+		mediaType = header[:semi]
+	} else {
+		mediaType = header
+	}
+
+	decoded, err := base64.StdEncoding.DecodeString(encoded)
+	if err != nil {
+		return nil, "", err
+	}
+	return decoded, mediaType, nil
 }

@@ -4,6 +4,7 @@
 package messages
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 
@@ -65,9 +66,17 @@ type messageResponse struct {
 	Usage        usageBlock     `json:"usage"`
 }
 
+type imageSource struct {
+	Type      string `json:"type"`
+	MediaType string `json:"media_type"`
+	Data      string `json:"data"`
+}
+
 type contentBlock struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`
+	// image fields (user uploads an image).
+	Source *imageSource `json:"source,omitempty"`
 	// tool_use fields (assistant requests a tool).
 	ID    string          `json:"id,omitempty"`
 	Name  string          `json:"name,omitempty"`
@@ -85,13 +94,15 @@ type usageBlock struct {
 // toProviderMessages flattens Anthropic content blocks into provider messages.
 // tool_use blocks on an assistant turn become ToolCalls; tool_result blocks on a
 // user turn each become a separate "tool" role message (the OpenAI-wire shape the
-// downstream adapter expects).
-func toProviderMessages(in []anthropicMessage) []provider.Message {
+// downstream adapter expects). Image blocks are decoded and returned separately
+// for the vision fallback pipeline; they are stripped from the text messages.
+func toProviderMessages(in []anthropicMessage) ([]provider.Message, []provider.VisionImage) {
 	out := make([]provider.Message, 0, len(in))
+	var images []provider.VisionImage
 	for _, m := range in {
 		blocks, ok := parseBlocks(m.Content)
 		if !ok {
-			// Plain string content, or unrecognized — carry text through.
+			// Plain string content — carry text through.
 			out = append(out, provider.Message{Role: m.Role, Content: textFrom(m.Content)})
 			continue
 		}
@@ -101,6 +112,16 @@ func toProviderMessages(in []anthropicMessage) []provider.Message {
 			switch b.Type {
 			case "text":
 				text += b.Text
+			case "image":
+				if b.Source != nil && b.Source.Type == "base64" {
+					decoded, err := base64.StdEncoding.DecodeString(b.Source.Data)
+					if err == nil {
+						images = append(images, provider.VisionImage{
+							MediaType: b.Source.MediaType,
+							Data:      decoded,
+						})
+					}
+				}
 			case "tool_use":
 				toolCalls = append(toolCalls, provider.ToolCall{
 					ID: b.ID, Name: b.Name, Arguments: string(b.Input),
@@ -115,7 +136,7 @@ func toProviderMessages(in []anthropicMessage) []provider.Message {
 			out = append(out, provider.Message{Role: m.Role, Content: text, ToolCalls: toolCalls})
 		}
 	}
-	return out
+	return out, images
 }
 
 // parseBlocks decodes content as an array of Anthropic blocks. Returns false when

@@ -20,6 +20,11 @@ type ModelRoute struct {
 	ProviderID      string
 	ProviderSlug    string
 	Enabled         bool
+	// SupportsImages reports whether this model natively handles image input.
+	SupportsImages bool
+	// FallbackVision names a registered vision engine used when SupportsImages
+	// is false and the request contains images. Empty = no fallback configured.
+	FallbackVision string
 	// Costs are credits per 1,000,000 tokens; zero if no active pricing row.
 	InputCost  float64
 	OutputCost float64
@@ -46,9 +51,10 @@ type ModelRoute struct {
 func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, error) {
 	var r ModelRoute
 	var input, output, cacheRead *float64
-	var upstream *string
+	var upstream, fallback *string
 	err := s.pool.QueryRow(ctx,
 		`SELECT m.id, m.slug, m.upstream_model_id, p.id, p.slug, (m.enabled AND p.enabled),
+		        m.supports_images, m.fallback_vision,
 		        pr.input_cost, pr.output_cost, pr.cache_read_cost, m.margin_override
 		   FROM models m
 		   JOIN providers p ON p.id = m.provider_id
@@ -61,6 +67,7 @@ func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, er
 		           p.priority ASC
 		  LIMIT 1`, slug).
 		Scan(&r.ModelID, &r.Slug, &upstream, &r.ProviderID, &r.ProviderSlug, &r.Enabled,
+			&r.SupportsImages, &fallback,
 			&input, &output, &cacheRead, &r.MarginOverride)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return ModelRoute{}, ErrNotFound
@@ -70,6 +77,9 @@ func (s *Store) GetModelBySlug(ctx context.Context, slug string) (ModelRoute, er
 	}
 	if upstream != nil {
 		r.UpstreamModelID = *upstream
+	}
+	if fallback != nil {
+		r.FallbackVision = *fallback
 	}
 	if input != nil {
 		r.InputCost = *input

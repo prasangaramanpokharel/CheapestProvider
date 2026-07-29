@@ -25,14 +25,16 @@ func (h Handlers) Anthropic(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	msgs, images := toProviderMessages(req.Messages)
 	resp, cerr := chat.Process(r.Context(), h.Deps, userID, provider.ChatRequest{
-		Model:       req.Model,
-		System:      textFrom(req.System),
-		Messages:    toProviderMessages(req.Messages),
-		MaxTokens:   req.MaxTokens,
-		Temperature: req.Temperature,
-		Tools:       toProviderTools(req.Tools),
-		ToolChoice:  toolChoiceString(req.ToolChoice),
+		Model:        req.Model,
+		System:       textFrom(req.System),
+		Messages:     msgs,
+		MaxTokens:    req.MaxTokens,
+		Temperature:  req.Temperature,
+		Tools:        toProviderTools(req.Tools),
+		ToolChoice:   toolChoiceString(req.ToolChoice),
+		VisionImages: images,
 	}, metaFrom(r))
 	if cerr != nil {
 		writeAnthropicError(w, cerr.Status, anthropicErrorType(cerr.Code), cerr.Message)

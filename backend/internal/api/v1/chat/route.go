@@ -12,6 +12,7 @@ import (
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
 	"github.com/prasanga/ai-gateway/internal/cache"
+	"github.com/prasanga/ai-gateway/internal/pipeline"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/internal/store"
 )
@@ -30,6 +31,16 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	if cerr != nil {
 		return provider.ChatResponse{}, cerr
 	}
+
+	// Vision fallback: when the selected model cannot see images but a
+	// fallback engine is configured, analyze images here and inject the
+	// results as system text before the provider call.
+	if d.VisionRegistry != nil {
+		if verr := pipeline.ApplyVisionFallback(ctx, &req, rt.supportsImages, rt.fallbackVision, d.VisionRegistry); verr != nil {
+			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "vision_error", verr.Error())
+		}
+	}
+
 	providers := providerChain(ctx, d, rt.providerSlug, req.Model)
 	if len(providers) == 0 {
 		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
@@ -155,6 +166,8 @@ func createMessage(ctx context.Context, prov provider.Provider, req provider.Cha
 type modelRoute struct {
 	providerSlug   string
 	upstreamModel  string
+	supportsImages bool
+	fallbackVision string
 	modelID        *string
 	providerID     *string
 	inputCost      float64
@@ -176,9 +189,11 @@ func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, 
 				fmt.Sprintf("%s is currently not available", model))
 		}
 		return modelRoute{
-			providerSlug:  route.ProviderSlug,
-			upstreamModel: route.UpstreamModelID,
-			modelID:       core.Ptr(route.ModelID), providerID: core.Ptr(route.ProviderID),
+			providerSlug:   route.ProviderSlug,
+			upstreamModel:  route.UpstreamModelID,
+			supportsImages: route.SupportsImages,
+			fallbackVision: route.FallbackVision,
+			modelID:        core.Ptr(route.ModelID), providerID: core.Ptr(route.ProviderID),
 			inputCost: route.InputCost, outputCost: route.OutputCost,
 			cacheReadCost: route.CacheReadCost, cacheReadSet: route.CacheReadSet,
 			marginOverride: route.MarginOverride,

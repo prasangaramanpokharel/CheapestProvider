@@ -26,6 +26,7 @@ type Model struct {
 	SupportsTools   bool      `json:"supports_tools"`
 	SupportsImages  bool      `json:"supports_images"`
 	SupportsReason  bool      `json:"supports_reasoning"`
+	FallbackVision  *string   `json:"fallback_vision,omitempty"`
 	UpstreamModelID *string   `json:"upstream_model_id,omitempty"`
 	ContextWindow   *int      `json:"context_window,omitempty"`
 	Enabled         bool      `json:"enabled"`
