@@ -211,9 +211,9 @@ func main() {
 	// the vision fallback pipeline is a no-op and models need native vision.
 	var visionReg *pipeline.VisionRegistry
 	if cfg.VisionEngineKey != "" && cfg.VisionEngineURL != "" {
-		// Default vision engine: qwen-vl-max
 		clients := map[string]*vision.Client{
-			"qwen-vl-max": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-max"),
+			"qwen-vl-max":   vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-max"),
+			"qwen-vl-flash": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-flash"),
 		}
 		visionReg = pipeline.NewVisionRegistry(clients)
 		log.Println("ai-gateway: vision engine enabled")
