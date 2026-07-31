@@ -2,7 +2,6 @@ package messages
 
 import (
 	"encoding/json"
-	"fmt"
 	"net/http"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/chat"
@@ -60,13 +59,10 @@ func anthropicContent(resp provider.ChatResponse) []contentBlock {
 	if resp.Content != "" || len(resp.ToolCalls) == 0 {
 		blocks = append(blocks, contentBlock{Type: "text", Text: resp.Content})
 	}
-	for _, tc := range resp.ToolCalls {
-		input := json.RawMessage(tc.Arguments)
-		if len(input) == 0 {
-			input = json.RawMessage("{}")
-		}
+	for i, tc := range resp.ToolCalls {
 		blocks = append(blocks, contentBlock{
-			Type: "tool_use", ID: tc.ID, Name: tc.Name, Input: input,
+			Type: "tool_use", ID: toolCallID(tc.ID, i), Name: tc.Name,
+			Input: json.RawMessage(toolArgs(tc.Arguments)),
 		})
 	}
 	return blocks
@@ -119,9 +115,7 @@ func writeAnthropicStream(w http.ResponseWriter, model string, resp provider.Cha
 		id = "msg_gw"
 	}
 	send := func(event string, v any) {
-		b, _ := json.Marshal(v)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
-		f.Flush()
+		sseEvent(w, f, event, v)
 	}
 
 	send("message_start", map[string]any{
@@ -150,14 +144,11 @@ func writeAnthropicStream(w http.ResponseWriter, model string, resp provider.Cha
 		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": idx})
 		idx++
 	}
-	for _, tc := range resp.ToolCalls {
-		args := tc.Arguments
-		if args == "" {
-			args = "{}"
-		}
+	for i, tc := range resp.ToolCalls {
+		args := toolArgs(tc.Arguments)
 		send("content_block_start", map[string]any{
 			"type": "content_block_start", "index": idx,
-			"content_block": map[string]any{"type": "tool_use", "id": tc.ID, "name": tc.Name, "input": map[string]any{}},
+			"content_block": map[string]any{"type": "tool_use", "id": toolCallID(tc.ID, i), "name": tc.Name, "input": map[string]any{}},
 		})
 		send("content_block_delta", map[string]any{
 			"type": "content_block_delta", "index": idx,

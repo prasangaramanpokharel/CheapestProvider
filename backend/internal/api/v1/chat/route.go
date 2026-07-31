@@ -32,16 +32,17 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		return provider.ChatResponse{}, cerr
 	}
 
-	// Vision fallback: when the selected model cannot see images but a
-	// fallback engine is configured, analyze images here and inject the
-	// results as system text before the provider call.
-	if d.VisionRegistry != nil {
-		if verr := pipeline.ApplyVisionFallback(ctx, &req, rt.supportsImages, rt.fallbackVision, d.VisionRegistry); verr != nil {
-			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "vision_error", verr.Error())
-		}
+	// Vision fallback: when the selected model cannot see images but a fallback
+	// engine is configured, analyze images here and inject the results as system
+	// text before the provider call. This must run even when no registry is
+	// configured — otherwise images are silently dropped and the model answers
+	// confidently about an image it never saw.
+	visionCost, verr := pipeline.ApplyVisionFallback(ctx, &req, rt.supportsImages, rt.fallbackVision, d.VisionRegistry)
+	if verr != nil {
+		return provider.ChatResponse{}, visionError(d, verr)
 	}
 
-	providers := providerChain(ctx, d, rt.providerSlug, req.Model)
+	providers := providerChain(d, rt.providerSlug)
 	if len(providers) == 0 {
 		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
 	}
@@ -54,7 +55,10 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		if raw, ok := d.Cache.Get(ctx, cacheKey); ok {
 			var cached provider.ChatResponse
 			if json.Unmarshal([]byte(raw), &cached) == nil {
-				return bill(ctx, d, userID, req, rt, cached, meta, true)
+				return bill(ctx, d, billInputs{
+					userID: userID, req: req, rt: rt, resp: cached, meta: meta,
+					visionCost: visionCost,
+				})
 			}
 		}
 	}
@@ -66,7 +70,8 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	var err error
 	var latencyMs int
 	var servedBy string
-	for i, prov := range providers {
+	for i := 0; i < len(providers); i++ {
+		prov := providers[i]
 		wire := req
 		if rt.upstreamModel != "" && prov.Name() == rt.providerSlug {
 			wire.Model = rt.upstreamModel
@@ -78,6 +83,14 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 			servedBy = prov.Name()
 			break
 		}
+		// The fallback aggregator is only resolved once the native provider has
+		// actually failed: asking the catalog whether it hosts this model costs a
+		// DB round trip that the overwhelmingly common success path never needs.
+		if i == len(providers)-1 {
+			if fb, ok := fallbackProvider(ctx, d, providers, req.Model); ok {
+				providers = append(providers, fb)
+			}
+		}
 		if i < len(providers)-1 {
 			d.Logger.Warn("provider fallback: native failed, retrying on fallback",
 				"model", req.Model, "failed_provider", prov.Name(),
@@ -85,8 +98,10 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		}
 	}
 	if err != nil {
+		d.Logger.Error("provider call failed", "model", req.Model, "error", err)
 		logUsage(d, ctx, "error", userID, nil, rt, provider.ChatResponse{}, 0, 0, latencyMs, 0, 0, meta)
-		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_error", err.Error())
+		return provider.ChatResponse{}, fail(http.StatusBadGateway, "provider_error",
+			fmt.Sprintf("%s is temporarily unavailable", req.Model))
 	}
 	// The client always sees the requested slug, never the upstream wire name.
 	resp.Model = req.Model
@@ -110,37 +125,66 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	if discountEligible {
 		cacheRead = resp.Usage.CacheReadTokens
 	}
-	return billLatency(ctx, d, userID, req, rt, resp, meta, false, latencyMs, cacheRead, cacheWrite, discountEligible)
+	return billLatency(ctx, d, billInputs{
+		userID: userID, req: req, rt: rt, resp: resp, meta: meta,
+		latencyMs: latencyMs, cacheRead: cacheRead, cacheWrite: cacheWrite,
+		discountEligible: discountEligible, visionCost: visionCost,
+	})
 }
 
-// providerChain returns the ordered, deduped adapters to try for a model: the
-// model's native provider first, then d.FallbackProvider (the aggregator) as a
-// safety net. When the native slug has no registered adapter it falls back to
-// d.DefaultProvider. The fallback is only added when it actually serves this
-// model — retrying a slug it doesn't host just burns retries on a certain
-// model_not_found before failing the request.
-func providerChain(ctx context.Context, d *core.Deps, nativeSlug, modelSlug string) []provider.Provider {
+// visionError maps a vision fallback failure to a client-facing status. Config
+// and input problems are the caller's to see; an upstream engine failure is not,
+// so its detail is logged and the client gets a generic 502.
+func visionError(d *core.Deps, err error) *Error {
+	switch {
+	case errors.Is(err, pipeline.ErrTooManyImages):
+		return fail(http.StatusBadRequest, "too_many_images",
+			fmt.Sprintf("a maximum of %d images per request is supported", pipeline.MaxVisionImages))
+	case errors.Is(err, pipeline.ErrVisionUnsupported):
+		return fail(http.StatusBadRequest, "vision_unsupported",
+			"the selected model cannot process images")
+	}
+	d.Logger.Error("vision fallback failed", "error", err)
+	return fail(http.StatusBadGateway, "vision_error", "image analysis failed")
+}
+
+// providerChain returns the adapters to try first: the model's native provider,
+// or d.DefaultProvider when the native slug has no registered adapter. The
+// fallback aggregator is appended lazily by fallbackProvider only after these
+// fail, so the success path never pays for the catalog lookup it needs.
+func providerChain(d *core.Deps, nativeSlug string) []provider.Provider {
 	out := make([]provider.Provider, 0, 2)
-	seen := map[string]bool{}
-	add := func(slug string) {
-		if slug == "" || seen[slug] {
-			return
-		}
-		if p, ok := d.Registry.Get(slug); ok {
-			seen[slug] = true
-			out = append(out, p)
-		}
+	if p, ok := d.Registry.Get(nativeSlug); ok && nativeSlug != "" {
+		return append(out, p)
 	}
-	add(nativeSlug)
-	if len(out) == 0 {
-		add(d.DefaultProvider)
-	}
-	if d.FallbackProvider != "" && !seen[d.FallbackProvider] {
-		if hosts, err := d.Store.ProviderHostsModel(ctx, d.FallbackProvider, modelSlug); err == nil && hosts {
-			add(d.FallbackProvider)
-		}
+	if p, ok := d.Registry.Get(d.DefaultProvider); ok && d.DefaultProvider != "" {
+		return append(out, p)
 	}
 	return out
+}
+
+// fallbackProvider resolves the fallback aggregator for a model once the
+// providers already tried have failed. It is skipped when the aggregator is
+// already in the chain or does not serve this model — retrying a slug it does
+// not host just burns a retry on a certain model_not_found.
+func fallbackProvider(ctx context.Context, d *core.Deps, tried []provider.Provider, modelSlug string) (provider.Provider, bool) {
+	if d.FallbackProvider == "" {
+		return nil, false
+	}
+	for _, p := range tried {
+		if p.Name() == d.FallbackProvider {
+			return nil, false
+		}
+	}
+	p, ok := d.Registry.Get(d.FallbackProvider)
+	if !ok {
+		return nil, false
+	}
+	hosts, err := d.Store.ProviderHostsModel(ctx, d.FallbackProvider, modelSlug)
+	if err != nil || !hosts {
+		return nil, false
+	}
+	return p, true
 }
 
 // createMessage calls the provider, collapsing concurrent identical cacheable

@@ -1,7 +1,6 @@
 package messages
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 
@@ -22,9 +21,7 @@ func writeResponsesStream(w http.ResponseWriter, req responsesRequest, resp prov
 	send := func(event string, v map[string]any) {
 		v["sequence_number"] = seq
 		seq++
-		b, _ := json.Marshal(v)
-		fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
-		f.Flush()
+		sseEvent(w, f, event, v)
 	}
 
 	send("response.created", map[string]any{"type": "response.created", "response": inProgress})
@@ -41,10 +38,10 @@ func writeResponsesStream(w http.ResponseWriter, req responsesRequest, resp prov
 			"type": "response.content_part.added", "item_id": "msg_gw", "output_index": idx, "content_index": 0,
 			"part": map[string]any{"type": "output_text", "text": "", "annotations": []any{}},
 		})
-		for _, w := range wordChunks(resp.Content) {
+		for _, word := range wordChunks(resp.Content) {
 			send("response.output_text.delta", map[string]any{
 				"type": "response.output_text.delta", "item_id": "msg_gw", "output_index": idx, "content_index": 0,
-				"delta": w,
+				"delta": word,
 			})
 		}
 		send("response.output_text.done", map[string]any{
@@ -65,14 +62,8 @@ func writeResponsesStream(w http.ResponseWriter, req responsesRequest, resp prov
 
 	// One function_call item per tool call, with an arguments delta/done pair.
 	for i, tc := range resp.ToolCalls {
-		args := tc.Arguments
-		if args == "" {
-			args = "{}"
-		}
-		callID := tc.ID
-		if callID == "" {
-			callID = fmt.Sprintf("call_gw_%d", i)
-		}
+		args := toolArgs(tc.Arguments)
+		callID := toolCallID(tc.ID, i)
 		itemID := fmt.Sprintf("fc_gw_%d", i)
 		fcItem := map[string]any{
 			"type": "function_call", "id": itemID, "call_id": callID, "name": tc.Name, "arguments": "",

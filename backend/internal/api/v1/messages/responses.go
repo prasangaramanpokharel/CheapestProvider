@@ -209,17 +209,9 @@ func responsesOutput(resp provider.ChatResponse) []any {
 		})
 	}
 	for i, tc := range resp.ToolCalls {
-		args := tc.Arguments
-		if args == "" {
-			args = "{}"
-		}
-		callID := tc.ID
-		if callID == "" {
-			callID = fmt.Sprintf("call_gw_%d", i)
-		}
 		out = append(out, map[string]any{
 			"type": "function_call", "id": fmt.Sprintf("fc_gw_%d", i), "status": "completed",
-			"call_id": callID, "name": tc.Name, "arguments": args,
+			"call_id": toolCallID(tc.ID, i), "name": tc.Name, "arguments": toolArgs(tc.Arguments),
 		})
 	}
 	return out
