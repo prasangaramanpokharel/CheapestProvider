@@ -11,6 +11,10 @@ import (
 
 const apiKeyCols = `id, user_id, name, key_prefix, type, expires_at, last_used_at, revoked_at, created_at, updated_at, spend_limit_usd`
 
+// lastUsedResolution is how stale an api_keys.last_used_at may be before it is
+// rewritten. It bounds the write rate per key regardless of request volume.
+const lastUsedResolution = time.Minute
+
 // CreateAPIKey inserts a new API key (secret already hashed by the caller).
 func (s *Store) CreateAPIKey(ctx context.Context, userID string, name *string, keyType, prefix, hash string, spendLimit *float64, expiresAt *time.Time) (models.APIKey, error) {
 	var k models.APIKey
@@ -139,7 +143,11 @@ func (s *Store) AuthenticateAPIKey(ctx context.Context, keyHash string) (models.
 		return models.User{}, models.APIKey{}, err
 	}
 
-	// Best-effort last-used timestamp; ignore failure.
-	_, _ = s.pool.Exec(ctx, `UPDATE api_keys SET last_used_at = now() WHERE id = $1`, k.ID)
+	// Best-effort last-used timestamp, throttled: this runs on every authenticated
+	// data-plane request, and a per-request write on a hot key row costs a round
+	// trip plus WAL/index churn for a field that only needs minute granularity.
+	if k.LastUsedAt == nil || time.Since(*k.LastUsedAt) > lastUsedResolution {
+		_, _ = s.pool.Exec(ctx, `UPDATE api_keys SET last_used_at = now() WHERE id = $1`, k.ID)
+	}
 	return u, k, nil
 }

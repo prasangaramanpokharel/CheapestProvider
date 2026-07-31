@@ -173,13 +173,9 @@ func oaiToolCalls(calls []provider.ToolCall) []any {
 	}
 	out := make([]any, 0, len(calls))
 	for i, tc := range calls {
-		args := tc.Arguments
-		if args == "" {
-			args = "{}"
-		}
 		out = append(out, map[string]any{
-			"id": tc.ID, "type": "function", "index": i,
-			"function": map[string]any{"name": tc.Name, "arguments": args},
+			"id": toolCallID(tc.ID, i), "type": "function", "index": i,
+			"function": map[string]any{"name": tc.Name, "arguments": toolArgs(tc.Arguments)},
 		})
 	}
 	return out
@@ -258,17 +254,14 @@ func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatRe
 		if usage != nil {
 			payload["usage"] = usage
 		}
-		b, _ := json.Marshal(payload)
-		fmt.Fprintf(w, "data: %s\n\n", b)
-		f.Flush()
+		sseData(w, f, payload)
 	}
 	chunk(map[string]any{"role": "assistant", "content": ""}, nil, nil)
+	for _, word := range wordChunks(resp.Content) {
+		chunk(map[string]any{"content": word}, nil, nil)
+	}
 	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
 		chunk(map[string]any{"tool_calls": tc}, nil, nil)
-	} else {
-		for _, w := range wordChunks(resp.Content) {
-			chunk(map[string]any{"content": w}, nil, nil)
-		}
 	}
 	chunk(map[string]any{}, finishReason(resp.FinishReason), openAIUsage(resp.Usage))
 	fmt.Fprint(w, "data: [DONE]\n\n")
@@ -329,13 +322,13 @@ func parseOpenAIContent(raw json.RawMessage) (string, []openAIContentPart) {
 	if err := json.Unmarshal(raw, &parts); err != nil {
 		return "", nil
 	}
-	var sb string
+	var sb strings.Builder
 	for _, p := range parts {
 		if p.Type == "text" {
-			sb += p.Text
+			sb.WriteString(p.Text)
 		}
 	}
-	return sb, parts
+	return sb.String(), parts
 }
 
 // decodeDataURL decodes a data URL of the form

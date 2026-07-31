@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"net/http"
+	"strings"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/chat"
 	"github.com/prasanga/ai-gateway/internal/api/v1/core"
@@ -106,12 +107,12 @@ func toProviderMessages(in []anthropicMessage) ([]provider.Message, []provider.V
 			out = append(out, provider.Message{Role: m.Role, Content: textFrom(m.Content)})
 			continue
 		}
-		var text string
+		var text strings.Builder
 		var toolCalls []provider.ToolCall
 		for _, b := range blocks {
 			switch b.Type {
 			case "text":
-				text += b.Text
+				text.WriteString(b.Text)
 			case "image":
 				if b.Source != nil && b.Source.Type == "base64" {
 					decoded, err := base64.StdEncoding.DecodeString(b.Source.Data)
@@ -132,8 +133,8 @@ func toProviderMessages(in []anthropicMessage) ([]provider.Message, []provider.V
 				})
 			}
 		}
-		if text != "" || len(toolCalls) > 0 {
-			out = append(out, provider.Message{Role: m.Role, Content: text, ToolCalls: toolCalls})
+		if text.Len() > 0 || len(toolCalls) > 0 {
+			out = append(out, provider.Message{Role: m.Role, Content: text.String(), ToolCalls: toolCalls})
 		}
 	}
 	return out, images
@@ -207,9 +208,9 @@ func textFrom(raw json.RawMessage) string {
 	if err := json.Unmarshal(raw, &parts); err != nil {
 		return ""
 	}
-	var sb string
+	var sb strings.Builder
 	for _, p := range parts {
-		sb += p.Text
+		sb.WriteString(p.Text)
 	}
-	return sb
+	return sb.String()
 }

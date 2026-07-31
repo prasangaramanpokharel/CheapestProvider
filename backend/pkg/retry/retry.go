@@ -3,12 +3,32 @@
 package retry
 
 import (
+	"bytes"
+	"context"
 	"log/slog"
 	"net/http"
 	"time"
 
 	"github.com/hashicorp/go-retryablehttp"
 )
+
+// NewRequest builds a POST whose body the retry layer can replay without
+// buffering it a second time. http.NewRequest hides a plain reader behind a
+// nopCloser that retryablehttp cannot seek, so it re-reads the whole body; a
+// ReadCloser is stored unwrapped and its Seek survives. ContentLength is set
+// explicitly, since http.NewRequest only infers it for its own known types.
+func NewRequest(ctx context.Context, method, url string, body []byte) (*http.Request, error) {
+	r, err := http.NewRequestWithContext(ctx, method, url, seekableBody{bytes.NewReader(body)})
+	if err != nil {
+		return nil, err
+	}
+	r.ContentLength = int64(len(body))
+	return r, nil
+}
+
+type seekableBody struct{ *bytes.Reader }
+
+func (seekableBody) Close() error { return nil }
 
 // Options configures a retrying client. Zero values fall back to sane defaults.
 type Options struct {

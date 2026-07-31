@@ -9,8 +9,8 @@
 package openai
 
 import (
-	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -101,12 +101,26 @@ func (c *Client) Ping(ctx context.Context) error {
 // --- wire types (OpenAI Chat Completions) ---
 
 type chatMessage struct {
-	Role    string `json:"role"`
-	Content string `json:"content"`
+	Role string `json:"role"`
+	// Content is a plain string for text-only turns and a []contentPart array
+	// when images are attached; both are valid OpenAI content shapes.
+	Content any `json:"content"`
 	// Tool-calling fields. ToolCalls is set on assistant turns that requested
 	// tools; ToolCallID links a "tool" role result back to its call.
 	ToolCalls  []wireToolCall `json:"tool_calls,omitempty"`
 	ToolCallID string         `json:"tool_call_id,omitempty"`
+}
+
+// contentPart is one element of a multimodal content array. Type selects which
+// of the two payload fields is populated.
+type contentPart struct {
+	Type     string        `json:"type"`
+	Text     string        `json:"text,omitempty"`
+	ImageURL *contentImage `json:"image_url,omitempty"`
+}
+
+type contentImage struct {
+	URL string `json:"url"`
 }
 
 // wireTool is the OpenAI function-tool declaration. Function is a pointer so
@@ -191,6 +205,36 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		msgs = append(msgs, cm)
 	}
 
+	if len(req.VisionImages) > 0 {
+		idx := -1
+		for i := len(msgs) - 1; i >= 0; i-- {
+			if strings.EqualFold(msgs[i].Role, "user") {
+				idx = i
+				break
+			}
+		}
+		if idx == -1 {
+			msgs = append(msgs, chatMessage{Role: "user", Content: ""})
+			idx = len(msgs) - 1
+		}
+		text, _ := msgs[idx].Content.(string)
+		parts := make([]contentPart, 0, len(req.VisionImages)+1)
+		if text != "" {
+			parts = append(parts, contentPart{Type: "text", Text: text})
+		}
+		for _, img := range req.VisionImages {
+			mediaType := img.MediaType
+			if mediaType == "" {
+				mediaType = "image/jpeg"
+			}
+			parts = append(parts, contentPart{
+				Type:     "image_url",
+				ImageURL: &contentImage{URL: "data:" + mediaType + ";base64," + base64.StdEncoding.EncodeToString(img.Data)},
+			})
+		}
+		msgs[idx].Content = parts
+	}
+
 	tools := make([]wireTool, 0, len(req.Tools))
 	for _, t := range req.Tools {
 		toolType := t.Type
@@ -224,8 +268,7 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		return provider.ChatResponse{}, fmt.Errorf("%s: marshal request: %w", c.name, err)
 	}
 
-	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost,
-		c.baseURL+c.completionsPath, bytes.NewReader(body))
+	httpReq, err := retry.NewRequest(ctx, http.MethodPost, c.baseURL+c.completionsPath, body)
 	if err != nil {
 		return provider.ChatResponse{}, fmt.Errorf("%s: build request: %w", c.name, err)
 	}
