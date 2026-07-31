@@ -85,14 +85,14 @@ type Deps struct {
 	PaymentProviders map[string]payment.Provider // all configured gateways, keyed by slug
 	PublicBaseURL    string
 	FrontendBaseURL  string
-	MarginTTL        time.Duration      // margin cache TTL; 0 = 30s, negative = no cache
-	Cache            ResponseCache      // exact-match response cache; nil disables caching
-	CacheTTL         time.Duration      // response cache TTL; 0 = 5m
-	Queue            JobQueue           // background worker pool; nil = run work inline
-	Neon             *auth.NeonVerifier // Managed Better Auth verifier; nil disables Neon sign-in
-	Emailer          Emailer            // transactional email; nil disables outbound mail
-	QStash           *upstash.Client    // email job queue; nil = send inline
-	QStashVerifier   *upstash.Verifier  // verifies QStash callbacks; nil when queue disabled
+	MarginTTL        time.Duration            // margin cache TTL; 0 = 30s, negative = no cache
+	Cache            ResponseCache            // exact-match response cache; nil disables caching
+	CacheTTL         time.Duration            // response cache TTL; 0 = 5m
+	Queue            JobQueue                 // background worker pool; nil = run work inline
+	Neon             *auth.NeonVerifier       // Managed Better Auth verifier; nil disables Neon sign-in
+	Emailer          Emailer                  // transactional email; nil disables outbound mail
+	QStash           *upstash.Client          // email job queue; nil = send inline
+	QStashVerifier   *upstash.Verifier        // verifies QStash callbacks; nil when queue disabled
 	VisionRegistry   *pipeline.VisionRegistry // vision engine clients; nil = no vision fallback
 
 	marginMu  sync.Mutex

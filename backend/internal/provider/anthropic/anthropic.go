@@ -6,6 +6,7 @@ package anthropic
 
 import (
 	"context"
+	"encoding/base64"
 	"fmt"
 	"strings"
 
@@ -66,6 +67,29 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			msgs = append(msgs, anthropic.NewAssistantMessage(block))
 		} else {
 			msgs = append(msgs, anthropic.NewUserMessage(block))
+		}
+	}
+
+	if len(req.VisionImages) > 0 {
+		blocks := make([]anthropic.ContentBlockParamUnion, 0, len(req.VisionImages))
+		for _, img := range req.VisionImages {
+			mediaType := img.MediaType
+			if mediaType == "" {
+				mediaType = "image/jpeg"
+			}
+			blocks = append(blocks, anthropic.NewImageBlockBase64(mediaType, base64.StdEncoding.EncodeToString(img.Data)))
+		}
+		idx := -1
+		for i := len(msgs) - 1; i >= 0; i-- {
+			if msgs[i].Role == anthropic.MessageParamRoleUser {
+				idx = i
+				break
+			}
+		}
+		if idx == -1 {
+			msgs = append(msgs, anthropic.NewUserMessage(blocks...))
+		} else {
+			msgs[idx].Content = append(msgs[idx].Content, blocks...)
 		}
 	}
 

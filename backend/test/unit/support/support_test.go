@@ -1,9 +1,11 @@
 package support
 
 import (
+	"encoding/json"
 	"net/http"
 	"testing"
 
+	"github.com/prasanga/ai-gateway/internal/models"
 	"github.com/prasanga/ai-gateway/test/helpers"
 )
 

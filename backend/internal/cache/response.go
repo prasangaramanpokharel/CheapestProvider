@@ -93,8 +93,18 @@ func ResponseKey(req provider.ChatRequest) string {
 		b.WriteByte(0)
 	}
 	b.WriteString(req.ToolChoice)
+	// Native-vision requests reach the cache with images still attached and no
+	// system rewrite (the fallback pipeline only rewrites System for text-only
+	// models). Without hashing the bytes, two different images sharing the same
+	// prompt collide and one image's answer is served for the other.
+	for _, img := range req.VisionImages {
+		b.WriteByte(0)
+		b.WriteString(img.MediaType)
+		b.WriteByte(1)
+		b.WriteString(crypto.SHA256Hex(string(img.Data)))
+	}
 	sum := crypto.SHA256Hex(b.String())
-	return "resp:v2:" + sum
+	return "resp:v3:" + sum
 }
 
 // normalizePrompt canonicalizes transport-level whitespace without altering the

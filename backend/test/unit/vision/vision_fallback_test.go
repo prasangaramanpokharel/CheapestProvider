@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"image"
 	"image/png"
@@ -56,7 +57,7 @@ func fakeVisionAPI(t *testing.T) *httptest.Server {
 
 func TestApplyVisionFallback_NoImages(t *testing.T) {
 	reg := pipeline.NewVisionRegistry(map[string]*vision.Client{})
-	err := pipeline.ApplyVisionFallback(t.Context(), &provider.ChatRequest{}, false, "qwen-vl-max", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), &provider.ChatRequest{}, false, "qwen-vl-max", reg)
 	if err != nil {
 		t.Fatalf("expected nil for empty images, got: %v", err)
 	}
@@ -67,7 +68,7 @@ func TestApplyVisionFallback_SupportsImages(t *testing.T) {
 	req := &provider.ChatRequest{
 		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}},
 	}
-	err := pipeline.ApplyVisionFallback(t.Context(), req, true, "qwen-vl-max", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, true, "qwen-vl-max", reg)
 	if err != nil {
 		t.Fatalf("expected nil when model supports images, got: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestApplyVisionFallback_NoFallbackConfigured(t *testing.T) {
 	req := &provider.ChatRequest{
 		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}},
 	}
-	err := pipeline.ApplyVisionFallback(t.Context(), req, false, "", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "", reg)
 	if err == nil {
 		t.Fatal("expected error when no fallback_vision configured")
 	}
@@ -92,7 +93,7 @@ func TestApplyVisionFallback_UnregisteredEngine(t *testing.T) {
 	req := &provider.ChatRequest{
 		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}},
 	}
-	err := pipeline.ApplyVisionFallback(t.Context(), req, false, "nonexistent", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "nonexistent", reg)
 	if err == nil {
 		t.Fatal("expected error for unregistered engine")
 	}
@@ -112,7 +113,7 @@ func TestApplyVisionFallback_Success(t *testing.T) {
 		},
 	}
 
-	err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
 	if err != nil {
 		t.Fatalf("ApplyVisionFallback: %v", err)
 	}
@@ -151,7 +152,7 @@ func TestApplyVisionFallback_MultipleImages(t *testing.T) {
 		},
 	}
 
-	err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
 	if err != nil {
 		t.Fatalf("ApplyVisionFallback: %v", err)
 	}
@@ -177,7 +178,7 @@ func TestApplyVisionFallback_VisionAPIError(t *testing.T) {
 		},
 	}
 
-	err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
 	if err == nil {
 		t.Fatal("expected error when vision API returns 500")
 	}
@@ -309,6 +310,78 @@ func TestVisionFallback_HTTPHandler_NoFallbackError(t *testing.T) {
 			},
 		},
 	})
-	helpers.AssertStatus(t, http.StatusInternalServerError, status, body)
-	helpers.AssertErrorCode(t, body, "vision_error")
+	helpers.AssertStatus(t, http.StatusBadRequest, status, body)
+	helpers.AssertErrorCode(t, body, "vision_unsupported")
+}
+
+func TestApplyVisionFallback_NilRegistry(t *testing.T) {
+	req := &provider.ChatRequest{
+		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}},
+	}
+	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", nil)
+	if !errors.Is(err, pipeline.ErrVisionUnsupported) {
+		t.Fatalf("expected ErrVisionUnsupported for nil registry, got: %v", err)
+	}
+	if len(req.VisionImages) == 0 {
+		t.Fatal("images must not be silently dropped when no registry is configured")
+	}
+}
+
+func TestApplyVisionFallback_TooManyImages(t *testing.T) {
+	reg := pipeline.NewVisionRegistry(map[string]*vision.Client{})
+	imgs := make([]provider.VisionImage, pipeline.MaxVisionImages+1)
+	for i := range imgs {
+		imgs[i] = provider.VisionImage{MediaType: "image/png", Data: validTestPNG()}
+	}
+	_, err := pipeline.ApplyVisionFallback(t.Context(), &provider.ChatRequest{VisionImages: imgs}, false, "qwen-vl-max", reg)
+	if !errors.Is(err, pipeline.ErrTooManyImages) {
+		t.Fatalf("expected ErrTooManyImages, got: %v", err)
+	}
+}
+
+func TestApplyVisionFallback_UnsupportedSentinels(t *testing.T) {
+	reg := pipeline.NewVisionRegistry(map[string]*vision.Client{})
+	img := []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}}
+
+	_, err := pipeline.ApplyVisionFallback(t.Context(), &provider.ChatRequest{VisionImages: img}, false, "", reg)
+	if !errors.Is(err, pipeline.ErrVisionUnsupported) {
+		t.Fatalf("empty fallback_vision should be ErrVisionUnsupported, got: %v", err)
+	}
+
+	_, err = pipeline.ApplyVisionFallback(t.Context(), &provider.ChatRequest{VisionImages: img}, false, "nope", reg)
+	if !errors.Is(err, pipeline.ErrVisionUnsupported) {
+		t.Fatalf("unregistered engine should be ErrVisionUnsupported, got: %v", err)
+	}
+}
+
+func TestApplyVisionFallback_ReturnsCostAndStableOrder(t *testing.T) {
+	fake := fakeVisionAPI(t)
+	t.Cleanup(fake.Close)
+
+	vc := vision.New(fake.URL, "test-key", "qwen-vl-max")
+	reg := pipeline.NewVisionRegistry(map[string]*vision.Client{"qwen-vl-max": vc})
+
+	imgs := make([]provider.VisionImage, 4)
+	for i := range imgs {
+		imgs[i] = provider.VisionImage{MediaType: "image/png", Data: validTestPNG()}
+	}
+	req := &provider.ChatRequest{VisionImages: imgs}
+
+	cost, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", reg)
+	if err != nil {
+		t.Fatalf("ApplyVisionFallback: %v", err)
+	}
+	if cost < 0 {
+		t.Fatalf("cost must never be negative, got %v", cost)
+	}
+	for i := 1; i <= len(imgs); i++ {
+		if !strings.Contains(req.System, fmt.Sprintf("Image %d analysis", i)) {
+			t.Fatalf("missing Image %d in stable order: %s", i, req.System)
+		}
+	}
+	first := strings.Index(req.System, "Image 1 analysis")
+	last := strings.Index(req.System, "Image 4 analysis")
+	if first > last {
+		t.Fatal("results must stay in input order")
+	}
 }

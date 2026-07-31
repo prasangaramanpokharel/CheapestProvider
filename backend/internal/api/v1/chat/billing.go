@@ -13,14 +13,41 @@ import (
 	"github.com/prasanga/ai-gateway/internal/worker/usage"
 )
 
+// billInputs carries the per-call settlement inputs. It exists to keep the
+// billing entrypoint from growing an unreadable positional parameter list.
+type billInputs struct {
+	userID           string
+	req              provider.ChatRequest
+	rt               modelRoute
+	resp             provider.ChatResponse
+	meta             Meta
+	cached           bool
+	latencyMs        int
+	cacheRead        int
+	cacheWrite       int
+	discountEligible bool
+	// visionCost is upstream spend on the vision fallback engine for this
+	// request. It is real money we paid, so it lands in providerCost; it must
+	// never reach meteredCost, which is derived from the text model's token
+	// rates and is what the user is charged on.
+	visionCost float64
+}
+
 // bill charges the wallet and logs usage for a cache hit (no provider latency).
 // The user pays the full metered price while recorded provider cost is zero, so
 // the entire charge is profit; the prompt tokens count as a cache read.
-func bill(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool) (provider.ChatResponse, *Error) {
-	return billLatency(ctx, d, userID, req, rt, resp, meta, cached, 0, resp.Usage.PromptTokens, 0, false)
+func bill(ctx context.Context, d *core.Deps, in billInputs) (provider.ChatResponse, *Error) {
+	in.cached = true
+	in.latencyMs = 0
+	in.cacheRead = in.resp.Usage.PromptTokens
+	in.cacheWrite = 0
+	in.discountEligible = false
+	return billLatency(ctx, d, in)
 }
 
-func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, rt modelRoute, resp provider.ChatResponse, meta Meta, cached bool, latencyMs, cacheRead, cacheWrite int, discountEligible bool) (provider.ChatResponse, *Error) {
+func billLatency(ctx context.Context, d *core.Deps, in billInputs) (provider.ChatResponse, *Error) {
+	userID, req, rt, resp, meta := in.userID, in.req, in.rt, in.resp, in.meta
+	latencyMs, cacheRead, cacheWrite := in.latencyMs, in.cacheRead, in.cacheWrite
 	// Settlement must survive the caller disconnecting. Once the provider has
 	// answered we owe the charge regardless of whether the client is still
 	// waiting, so the margin lookup, wallet debit, and usage log all run on a
@@ -44,9 +71,9 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 	// User always pays full metered rate; providerCost is our real upstream spend.
 	providerCost := meteredCost
 	switch {
-	case cached:
+	case in.cached:
 		providerCost = 0
-	case discountEligible && resp.Usage.CacheReadTokens > 0 && rt.cacheReadSet && rt.cacheReadCost < rt.inputCost:
+	case in.discountEligible && resp.Usage.CacheReadTokens > 0 && rt.cacheReadSet && rt.cacheReadCost < rt.inputCost:
 		// Native prompt-cache hit on a provider that passes cache savings: our
 		// spend drops, user still pays full → margin. Requires an explicit
 		// cache-read rate; a NULL rate means the provider gives no discount. The
@@ -60,6 +87,10 @@ func billLatency(ctx context.Context, d *core.Deps, userID string, req provider.
 			providerCost = 0
 		}
 	}
+
+	// Added after the cached/discount branches: a response-cache hit zeroes the
+	// text spend, but any vision call made on this request was still paid for.
+	providerCost += in.visionCost
 
 	var walletTxnID *string
 	if charged > 0 {
