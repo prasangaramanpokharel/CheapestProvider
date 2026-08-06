@@ -8,12 +8,18 @@ import (
 	"fmt"
 	"image"
 	"image/png"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
+
+	"github.com/alicebob/miniredis/v2"
 
 	v1 "github.com/prasanga/ai-gateway/internal/api/v1"
+	"github.com/prasanga/ai-gateway/internal/cache"
 	"github.com/prasanga/ai-gateway/internal/pipeline"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/pkg/vision"
@@ -159,6 +165,86 @@ func TestApplyVisionFallback_MultipleImages(t *testing.T) {
 
 	if !strings.Contains(req.System, "Image 1") || !strings.Contains(req.System, "Image 2") {
 		t.Fatalf("both images should be referenced in system prompt: %s", req.System)
+	}
+}
+
+// TestApplyVisionFallback_CacheHitSkipsUpstream verifies that analyzing the same
+// image bytes twice only calls the vision engine once: the first run misses and
+// analyzes, the second is served from the content-hash result cache with zero
+// upstream latency and zero cost. This is the mechanism that makes fallback
+// image processing as fast as native vision on repeat.
+func TestApplyVisionFallback_CacheHitSkipsUpstream(t *testing.T) {
+	var calls atomic.Int64
+	fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		resp := map[string]any{
+			"model": "qwen-vl-max",
+			"choices": []map[string]any{
+				{
+					"finish_reason": "stop",
+					"message": map[string]any{
+						"content": `{"ocr":"Hello World","caption":"A test card","objects":["card"],"ui_elements":[],"tables":[]}`,
+					},
+				},
+			},
+			"usage": map[string]any{"prompt_tokens": 100, "completion_tokens": 50, "total_tokens": 150},
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	t.Cleanup(fake.Close)
+
+	mr, err := miniredis.Run()
+	if err != nil {
+		t.Fatalf("miniredis: %v", err)
+	}
+	t.Cleanup(mr.Close)
+	rdb, err := cache.New(t.Context(), "redis://"+mr.Addr())
+	if err != nil {
+		t.Fatalf("cache connect: %v", err)
+	}
+	t.Cleanup(func() { _ = rdb.Close() })
+	rc := cache.NewResponseCache(rdb, slog.Default())
+
+	vc := vision.New(fake.URL, "test-key", "qwen-vl-max")
+	reg := pipeline.NewVisionRegistry(map[string]*vision.Client{"qwen-vl-max": vc})
+	reg.SetCache(rc, time.Hour)
+
+	img := validTestPNG()
+
+	// First run: miss, one upstream vision call.
+	req1 := &provider.ChatRequest{
+		System:       "s",
+		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: img}},
+	}
+	cost1, err := pipeline.ApplyVisionFallback(t.Context(), req1, false, "qwen-vl-max", reg)
+	if err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+	if want := int64(1); calls.Load() != want {
+		t.Fatalf("first run should hit upstream once, got %d calls", calls.Load())
+	}
+	if cost1 <= 0 {
+		t.Fatalf("first run should record vision cost, got %v", cost1)
+	}
+
+	// Second run with identical bytes: pure cache hit, no upstream call, no cost.
+	req2 := &provider.ChatRequest{
+		System:       "s",
+		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: img}},
+	}
+	cost2, err := pipeline.ApplyVisionFallback(t.Context(), req2, false, "qwen-vl-max", reg)
+	if err != nil {
+		t.Fatalf("second apply: %v", err)
+	}
+	if want := int64(1); calls.Load() != want {
+		t.Fatalf("cache hit should not call upstream again, got %d calls", calls.Load())
+	}
+	if cost2 != 0 {
+		t.Fatalf("cache hit should have zero vision cost, got %v", cost2)
+	}
+	if req1.System != req2.System {
+		t.Fatalf("cache hit should produce identical system prompt:\n%q\nvs\n%q", req1.System, req2.System)
 	}
 }
 

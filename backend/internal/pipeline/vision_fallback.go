@@ -10,16 +10,24 @@ import (
 	"golang.org/x/sync/errgroup"
 
 	"github.com/prasanga/ai-gateway/internal/provider"
+	"github.com/prasanga/ai-gateway/pkg/crypto"
 	"github.com/prasanga/ai-gateway/pkg/vision"
 )
 
 const (
-	// MaxVisionImages caps images per request. Each one is a full upstream vision
-	// call we pay for, so an unbounded count is both a latency and a cost risk.
+	// MaxVisionImages caps images per request. Flattening an unbounded number of
+	// images into a system prompt would balloon latency and the main model's
+	// input cost, so requests above this are rejected up front.
 	MaxVisionImages = 8
 	// visionConcurrency bounds simultaneous upstream vision calls per request so a
-	// single caller cannot saturate the vision engine's rate limit.
-	visionConcurrency = 4
+	// single caller cannot saturate the vision engine's rate limit. It is high
+	// enough that the common handful of images collapse into a single parallel
+	// wave, which is the whole point of the fallback path — each wave adds a full
+	// upstream vision latency beyond it.
+	visionConcurrency = 8
+	// visionCachePrefix namespaces vision-analysis cache keys so they can never
+	// collide with response-cache keys in the same Redis instance.
+	visionCachePrefix = "vm:v1:"
 )
 
 // ErrVisionUnsupported means the model cannot see images and no usable fallback
@@ -74,16 +82,42 @@ func ApplyVisionFallback(ctx context.Context, req *provider.ChatRequest, support
 		return 0, fmt.Errorf("fallback_vision %q is not registered: %w", fallbackVision, ErrVisionUnsupported)
 	}
 
-	results := make([]*vision.Response, len(req.VisionImages))
+	analysis := make([]*visionAnalysis, len(req.VisionImages))
+	costs := make([]float64, len(req.VisionImages))
 	g, gctx := errgroup.WithContext(ctx)
 	g.SetLimit(visionConcurrency)
 	for i, img := range req.VisionImages {
+		i, img := i, img
 		g.Go(func() error {
+			key := visionCachePrefix + crypto.SHA256Hex(string(img.Data))
+
+			// Cache hit: skip the upstream vision round-trip entirely. This is
+			// what closes the gap to native-vision latency on the common re-send
+			// path (multi-turn image reuse, retries, identical screenshots).
+			if cache := visionReg.Cache(); cache != nil {
+				if raw, ok := cache.Get(gctx, key); ok {
+					var a visionAnalysis
+					if json.Unmarshal([]byte(raw), &a) == nil {
+						analysis[i] = &a
+						return nil
+					}
+				}
+			}
+
 			resp, err := client.Analyze(gctx, img.Data, "")
 			if err != nil {
 				return fmt.Errorf("vision analyze (image %d): %w", i, err)
 			}
-			results[i] = resp
+			a := &visionAnalysis{
+				OCR: resp.OCR, Caption: resp.Caption, Objects: resp.Objects,
+				UIElements: resp.UIElements, Tables: resp.Tables,
+			}
+			if cache := visionReg.Cache(); cache != nil {
+				if raw, err := json.Marshal(a); err == nil {
+					cache.Set(gctx, key, string(raw), visionReg.CacheTTL())
+				}
+			}
+			analysis[i], costs[i] = a, resp.Usage.EstimatedCostUSD
 			return nil
 		})
 	}
@@ -95,11 +129,11 @@ func ApplyVisionFallback(ctx context.Context, req *provider.ChatRequest, support
 	var sb strings.Builder
 	sb.WriteString(visionFallbackPreamble)
 	sb.WriteString("\n\n")
-	for i, r := range results {
-		cost += r.Usage.EstimatedCostUSD
+	for i, a := range analysis {
+		cost += costs[i]
 		payload, err := json.MarshalIndent(visionAnalysis{
-			OCR: r.OCR, Caption: r.Caption, Objects: r.Objects,
-			UIElements: r.UIElements, Tables: r.Tables,
+			OCR: a.OCR, Caption: a.Caption, Objects: a.Objects,
+			UIElements: a.UIElements, Tables: a.Tables,
 		}, "", "  ")
 		if err != nil {
 			return 0, fmt.Errorf("encode vision analysis (image %d): %w", i, err)

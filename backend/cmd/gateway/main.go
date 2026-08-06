@@ -208,7 +208,10 @@ func main() {
 	}
 
 	// Vision engine registry. Built when VISION_ENGINE_KEY is set; without it,
-	// the vision fallback pipeline is a no-op and models need native vision.
+	// the vision fallback pipeline is a no-op and models need native vision. The
+	// image-analysis result cache rides the same Redis instance as the response
+	// cache, so re-analyzing an already-seen image is instant (a pure cache read)
+	// instead of another upstream vision round-trip.
 	var visionReg *pipeline.VisionRegistry
 	if cfg.VisionEngineKey != "" && cfg.VisionEngineURL != "" {
 		clients := map[string]*vision.Client{
@@ -216,6 +219,9 @@ func main() {
 			"qwen-vl-flash": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen3-vl-flash"),
 		}
 		visionReg = pipeline.NewVisionRegistry(clients)
+		if respCache != nil {
+			visionReg.SetCache(respCache, cfg.CacheTTL)
+		}
 		log.Println("ai-gateway: vision engine enabled")
 	}
 
