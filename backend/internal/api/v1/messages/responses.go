@@ -65,7 +65,7 @@ func (h Handlers) Responses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	resp, cerr := chat.Process(r.Context(), h.Deps, userID, provider.ChatRequest{
+	chatReq := provider.ChatRequest{
 		Model:       req.Model,
 		System:      req.Instructions,
 		Messages:    msgs,
@@ -73,16 +73,17 @@ func (h Handlers) Responses(w http.ResponseWriter, r *http.Request) {
 		Temperature: req.Temperature,
 		Tools:       responsesTools(req.Tools),
 		ToolChoice:  responsesToolChoice(req.ToolChoice),
-	}, metaFrom(r))
+	}
+	if req.Stream {
+		writeResponsesStream(w, r, h.Deps, userID, req, chatReq, metaFrom(r))
+		return
+	}
+	resp, cerr := chat.Process(r.Context(), h.Deps, userID, chatReq, metaFrom(r))
 	if cerr != nil {
 		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
 		return
 	}
 
-	if req.Stream {
-		writeResponsesStream(w, req, resp)
-		return
-	}
 	httpx.WriteJSON(w, http.StatusOK, responsesObject(req, resp, "completed"))
 }
 

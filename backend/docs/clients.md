@@ -76,8 +76,11 @@ Supports non-streaming and SSE streaming (`"stream": true`, terminated with `dat
 
 | Client | Set base URL to | Calls | Auth |
 |---|---|---|---|
-| Claude Code / Anthropic SDK | `http://localhost:8080` | `POST /v1/messages` | `x-api-key` or Bearer |
-| Codex / Cursor / OpenAI SDK | `http://localhost:8080/v1` | `POST /v1/chat/completions` | Bearer or `x-api-key` |
+| Claude Code / Cline / Anthropic SDK | `http://localhost:8080` | `POST /v1/messages` | `x-api-key` or Bearer |
+| Codex / Cursor / Kimi / OpenAI SDK | `http://localhost:8080/v1` | `POST /v1/chat/completions` | Bearer or `x-api-key` |
+| Newer OpenAI SDKs (Responses API) | `http://localhost:8080/v1` | `POST /v1/responses` | Bearer or `x-api-key` |
+| Our own clients | `http://localhost:8080/api/v1` | `POST /api/v1/messages[/stream]` | `x-api-key` |
 
-Both endpoints share the gateway's auth → credit-check → routing → billing → usage-logging
-pipeline, identical to the native `POST /api/v1/messages`.
+All of these share the gateway's auth → credit-check → routing → billing → usage-logging
+pipeline. Streaming and tool calling work on every one, and tool-call IDs are identical
+across shapes, so a tool result can be replayed on any endpoint.

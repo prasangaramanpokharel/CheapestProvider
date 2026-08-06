@@ -18,10 +18,13 @@ type Config struct {
 	DatabaseURLPooled string // -pooler endpoint (app server)
 	RedisURL          string
 	CacheTTL          time.Duration // response cache TTL (0 = 5m default)
-	GPTAPIKey         string
-	OpenAIBaseURL     string // optional override (tests point at a mock)
-	AnthropicAPIKey   string
-	AnthropicBaseURL  string // optional override (tests point at a mock)
+	// StreamingTimeout bounds how long a single streaming request may take
+	// request-context deadline around the upstream stream; 0 disables the timeout.
+	StreamingTimeout time.Duration
+	GPTAPIKey        string
+	OpenAIBaseURL    string // optional override (tests point at a mock)
+	AnthropicAPIKey  string
+	AnthropicBaseURL string // optional override (tests point at a mock)
 	// Open-model pool (all OpenAI-compatible). Each provider registers only when
 	// its API key is set; base URLs default to the provider's public host.
 	OpenProviders []OpenProviderConfig
@@ -113,7 +116,8 @@ func Load() Config {
 		DatabaseURL:        os.Getenv("DATABASE_URL"),
 		DatabaseURLPooled:  os.Getenv("DATABASE_URL_POOLED"),
 		RedisURL:           os.Getenv("REDIS_URL"),
-		CacheTTL:           env.Duration("CACHE_TTL", 5*time.Minute),
+		CacheTTL:           env.Duration("CACHE_TTL", 1*time.Hour),
+		StreamingTimeout:   env.Duration("STREAMING_TIMEOUT_SECONDS", 0),
 		GPTAPIKey:          os.Getenv("GPT_API_KEY"),
 		OpenAIBaseURL:      os.Getenv("OPENAI_BASE_URL"),
 		AnthropicAPIKey:    os.Getenv("ANTHROPIC_API_KEY"),

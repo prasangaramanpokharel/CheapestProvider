@@ -1,28 +1,23 @@
 package messages
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"regexp"
-	"sync"
 
+	"github.com/prasanga/ai-gateway/internal/api/v1/core"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
-var (
-	wordSplitRe   *regexp.Regexp
-	wordSplitOnce sync.Once
-)
-
-// wordChunks splits text into word-sized chunks (each word plus trailing
-// whitespace) so SSE writers can emit multiple content deltas for a natural
-// token-by-token appearance.
-func wordChunks(text string) []string {
-	wordSplitOnce.Do(func() {
-		wordSplitRe = regexp.MustCompile(`\S+\s*`)
-	})
-	return wordSplitRe.FindAllString(text, -1)
+// streamCtx bounds the upstream stream to the configured streaming timeout
+// (0 disables it), returning a context the caller cancels on the way out so a
+// client disconnect or horizon deadline aborts the provider call.
+func streamCtx(r *http.Request, d *core.Deps) (context.Context, context.CancelFunc) {
+	if t := d.Config.StreamingTimeout; t > 0 {
+		return context.WithTimeout(r.Context(), t)
+	}
+	return context.WithCancel(r.Context())
 }
 
 // prepareSSE sets streaming headers and returns the flusher.

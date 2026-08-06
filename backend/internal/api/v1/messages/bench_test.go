@@ -3,7 +3,6 @@ package messages
 import (
 	"encoding/json"
 	"fmt"
-	"strings"
 	"testing"
 )
 
@@ -82,15 +81,5 @@ func BenchmarkToProviderMessages(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		_, _ = toProviderMessages(msgs)
-	}
-}
-
-// wordChunks materializes the full word slice before the first flush; this
-// records its cost on a short reply so the streaming refactor has a baseline.
-func BenchmarkWordChunks(b *testing.B) {
-	text := strings.Repeat("the quick brown fox ", 12)
-	b.ReportAllocs()
-	for b.Loop() {
-		_ = wordChunks(text)
 	}
 }

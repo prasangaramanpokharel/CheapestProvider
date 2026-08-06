@@ -15,6 +15,11 @@ func (f fakeProvider) Name() string { return f.name }
 func (f fakeProvider) CreateMessage(context.Context, provider.ChatRequest) (provider.ChatResponse, error) {
 	return provider.ChatResponse{}, nil
 }
+func (f fakeProvider) CreateStream(_ context.Context, _ provider.ChatRequest) (<-chan provider.StreamEvent, error) {
+	ch := make(chan provider.StreamEvent)
+	close(ch)
+	return ch, nil
+}
 
 func TestRegistryRegisterAndGet(t *testing.T) {
 	reg := registry.New()

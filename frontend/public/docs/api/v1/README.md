@@ -14,7 +14,7 @@ Get a JWT from `POST /auth/register` or `POST /auth/login`. Create an API key at
 ## Error envelope
 Every error returns:
 ```json
-{ "error": { "code": "insufficient_funds", "message": "no credit balance; please top up" } }
+{ "error": { "code": "insufficient_funds", "message": "Your credit balance is too low to complete this request. Please top up your account to continue." } }
 ```
 Common codes: `bad_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404),
 `insufficient_funds` (402), `email_taken`/`conflict` (409), `provider_error` (502),

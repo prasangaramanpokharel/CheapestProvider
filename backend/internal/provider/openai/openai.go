@@ -9,6 +9,8 @@
 package openai
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -40,6 +42,11 @@ type Client struct {
 	baseURL         string
 	completionsPath string
 	httpClient      *http.Client
+	// streamingClient is used only for CreateStream. A whole-request Timeout
+	// would tear down a long-lived stream mid-flight, so streaming deliberately
+	// uses a client with no global deadline; cancellation is driven solely by the
+	// request context.
+	streamingClient *http.Client
 }
 
 // New constructs an OpenAI Client. If baseURL is empty, DefaultBaseURL is used.
@@ -69,6 +76,7 @@ func NewCompatible(name, apiKey, baseURL, completionsPath string) *Client {
 			Timeout:    60 * time.Second,
 			Transport:  httpx.PooledTransport(),
 		}),
+		streamingClient: &http.Client{Transport: httpx.PooledTransport()},
 	}
 }
 
@@ -187,9 +195,9 @@ type chatResponse struct {
 	} `json:"error"`
 }
 
-// CreateMessage translates the normalized request to OpenAI, calls the API, and
-// translates the response back.
-func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (provider.ChatResponse, error) {
+// buildChatRequest translates the normalized request into the OpenAI wire shape,
+// shared by the buffered and streaming paths so they never drift apart.
+func buildChatRequest(req provider.ChatRequest) chatRequest {
 	msgs := make([]chatMessage, 0, len(req.Messages)+1)
 	if req.System != "" {
 		msgs = append(msgs, chatMessage{Role: "system", Content: req.System})
@@ -255,15 +263,20 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		toolChoice = req.ToolChoice
 	}
 
-	body, err := json.Marshal(chatRequest{
+	return chatRequest{
 		Model:               req.Model,
 		Messages:            msgs,
 		MaxCompletionTokens: req.MaxTokens,
 		Temperature:         req.Temperature,
-		Stream:              false,
 		Tools:               tools,
 		ToolChoice:          toolChoice,
-	})
+	}
+}
+
+// CreateMessage translates the normalized request to OpenAI, calls the API, and
+// translates the response back.
+func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (provider.ChatResponse, error) {
+	body, err := json.Marshal(buildChatRequest(req))
 	if err != nil {
 		return provider.ChatResponse{}, fmt.Errorf("%s: marshal request: %w", c.name, err)
 	}
@@ -309,7 +322,6 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			ID: tc.ID, Name: tc.Function.Name, Arguments: tc.Function.Arguments,
 		})
 	}
-
 	// Reasoning models can spend the whole budget thinking, leaving content empty.
 	content := choice.Message.Content
 	if content == "" && len(toolCalls) == 0 {
@@ -330,4 +342,207 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			CacheReadTokens: parsed.Usage.PromptTokensDetails.CachedTokens,
 		},
 	}, nil
+}
+
+// streamChunk is one frame of an OpenAI Chat Completions SSE stream.
+type streamChunk struct {
+	ID      string `json:"id"`
+	Model   string `json:"model"`
+	Choices []struct {
+		Index        int            `json:"index"`
+		Delta        streamDelta    `json:"delta"`
+		FinishReason *string        `json:"finish_reason"`
+		Logprobs     json.RawMessage `json:"logprobs"`
+	} `json:"choices"`
+	// The final frame carries cumulative usage (when the upstream reports it).
+	Usage *chatResponseUsage `json:"usage"`
+}
+
+// streamDelta is the per-frame delta payload.
+type streamDelta struct {
+	Role             string        `json:"role"`
+	Content          string        `json:"content"`
+	ReasoningContent string        `json:"reasoning_content"`
+	ToolCalls        []wireToolCall `json:"tool_calls"`
+}
+
+// chatResponseUsage mirrors the usage object already embedded in chatResponse so
+// the stream's terminal frame can reuse the same shape.
+type chatResponseUsage struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	TotalTokens         int `json:"total_tokens"`
+	PromptTokensDetails struct {
+		CachedTokens int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+}
+
+// CreateStream opens a streaming upstream request and forwards every delta as a
+// StreamEvent on the returned channel. The channel is closed when the stream
+// ends (data: [DONE] or the connection closes); ctx cancellation aborts the call.
+func (c *Client) CreateStream(ctx context.Context, req provider.ChatRequest) (<-chan provider.StreamEvent, error) {
+	wire := buildChatRequest(req)
+	wire.Stream = true
+	body, err := json.Marshal(wire)
+	if err != nil {
+		return nil, fmt.Errorf("%s: marshal request: %w", c.name, err)
+	}
+
+	httpReq, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+c.completionsPath, bytes.NewReader(body))
+	if err != nil {
+		return nil, fmt.Errorf("%s: build request: %w", c.name, err)
+	}
+	httpReq.Header.Set("Content-Type", "application/json")
+	httpReq.Header.Set("Authorization", "Bearer "+c.apiKey)
+	httpReq.Header.Set("Accept", "text/event-stream")
+
+	resp, err := c.streamingClient.Do(httpReq)
+	if err != nil {
+		return nil, fmt.Errorf("%s: request failed: %w", c.name, err)
+	}
+	if resp.StatusCode != http.StatusOK {
+		defer resp.Body.Close()
+		raw, _ := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes))
+		msg := http.StatusText(resp.StatusCode)
+		var perr struct {
+			Error *struct {
+				Message string `json:"message"`
+			} `json:"error"`
+		}
+		if json.Unmarshal(raw, &perr) == nil && perr.Error != nil && perr.Error.Message != "" {
+			msg = perr.Error.Message
+		}
+		return nil, fmt.Errorf("%s: api error (status %d): %s", c.name, resp.StatusCode, msg)
+	}
+
+	ch := make(chan provider.StreamEvent)
+	go c.readStream(ctx, resp, ch)
+	return ch, nil
+}
+
+// readStream parses the SSE body and pushes normalized deltas onto ch, closing
+// it on completion or error. Tool-call arguments arrive as fragments across
+// frames, so they are accumulated frame-to-frame until finish; the completed
+// call is emitted as a single ToolCall with the full arguments.
+func (c *Client) readStream(ctx context.Context, resp *http.Response, ch chan<- provider.StreamEvent) {
+	defer resp.Body.Close()
+	defer close(ch)
+
+	sc := bufio.NewScanner(resp.Body)
+	// Tokens/JSON arguments can arrive as large single frames; give the scanner
+	// headroom well beyond the default 64 KiB token limit.
+	sc.Buffer(make([]byte, 64*1024), maxResponseBytes)
+
+	// toolFrames accumulates per-index tool-call fragments across frames.
+	toolFrames := make(map[int]*toolAccum)
+
+	emit := func(ev provider.StreamEvent) {
+		select {
+		case ch <- ev:
+		case <-ctx.Done():
+		}
+	}
+
+	for {
+		if err := ctx.Err(); err != nil {
+			return
+		}
+		if !sc.Scan() {
+			return
+		}
+		line := strings.TrimSpace(sc.Text())
+		if !strings.HasPrefix(line, "data:") {
+			continue
+		}
+		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
+		if data == "[DONE]" {
+			return
+		}
+		if data == "" {
+			continue
+		}
+
+		var chunk streamChunk
+		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
+			continue // malformed frame: skip rather than abort the stream
+		}
+
+		// Forward text/reasoning deltas live as they arrive.
+		if len(chunk.Choices) > 0 {
+			delta := chunk.Choices[0].Delta
+			if delta.Content != "" {
+				emit(provider.StreamEvent{Text: delta.Content})
+			}
+			if delta.ReasoningContent != "" {
+				emit(provider.StreamEvent{Reasoning: delta.ReasoningContent})
+			}
+
+			// Accumulate tool-call argument fragments.
+			for _, tc := range delta.ToolCalls {
+				acc, ok := toolFrames[tc.Index]
+				if !ok || acc == nil {
+					acc = &toolAccum{ID: tc.ID, Name: tc.Function.Name}
+					toolFrames[tc.Index] = acc
+				}
+				if tc.ID != "" {
+					acc.ID = tc.ID
+				}
+				if tc.Function.Name != "" {
+					acc.Name = tc.Function.Name
+				}
+				acc.Arguments += tc.Function.Arguments
+			}
+		}
+
+		// Terminal frame: finish_reason or cumulative usage.
+		done := false
+		var finishReason string
+		if len(chunk.Choices) > 0 && chunk.Choices[0].FinishReason != nil {
+			finishReason = *chunk.Choices[0].FinishReason
+			done = true
+		}
+		if chunk.Usage != nil {
+			done = true
+		}
+
+		if done {
+			// Flush completed tool calls before the terminal event.
+			for i := 0; i < len(toolFrames); i++ {
+				acc, ok := toolFrames[i]
+				if !ok || (!acc.Emitted && acc.Name == "") {
+					continue
+				}
+				id := acc.ID
+				if id == "" {
+					id = fmt.Sprintf("call_gw_%d", i)
+				}
+				args := acc.Arguments
+				if !json.Valid([]byte(args)) || len(args) == 0 {
+					args = "{}"
+				}
+				emit(provider.StreamEvent{ToolCall: &provider.ToolCall{ID: id, Name: acc.Name, Arguments: args}})
+				acc.Emitted = true
+			}
+			usage := provider.Usage{}
+			if chunk.Usage != nil {
+				usage = provider.Usage{
+					PromptTokens:     chunk.Usage.PromptTokens,
+					CompletionTokens: chunk.Usage.CompletionTokens,
+					TotalTokens:      chunk.Usage.TotalTokens,
+					CacheReadTokens:  chunk.Usage.PromptTokensDetails.CachedTokens,
+				}
+			}
+			// The client always sees the requested model slug, never the upstream name.
+			emit(provider.StreamEvent{Done: true, FinishReason: finishReason, Usage: usage})
+			return
+		}
+	}
+}
+
+// toolAccum accumulates tool-call argument fragments across stream frames.
+type toolAccum struct {
+	ID        string
+	Name      string
+	Arguments string
+	Emitted   bool
 }

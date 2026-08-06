@@ -84,7 +84,7 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		downgrade, derr := d.PlanAllowedChain(ctx, plan)
 		if derr != nil || len(downgrade) == 0 {
 			return provider.ChatResponse{}, fail(http.StatusServiceUnavailable, "no_plan_model",
-				"no model in your plan is currently available")
+				"Your plan has no available model right now. Please try again later or upgrade your plan.")
 		}
 		d.Logger.Info("plan downgrade: requested model not in plan",
 			"requested", req.Model, "served", downgrade[0])
@@ -102,7 +102,8 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	// are model-independent, so they run once before the failover loop.
 	wallet, werr := d.Store.GetWalletByUser(ctx, userID)
 	if errors.Is(werr, store.ErrNotFound) || (werr == nil && wallet.Balance <= 0) {
-		return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds", "no credit balance; please top up")
+		return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds",
+			"Your credit balance is too low to complete this request. Please top up your account to continue.")
 	}
 	if werr != nil {
 		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "wallet lookup failed")
@@ -115,7 +116,7 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 		return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "limit check failed")
 	} else if exceeded != nil {
 		return provider.ChatResponse{}, fail(http.StatusTooManyRequests, "usage_limit_reached",
-			"You've hit your "+exceeded.Window+" usage limit. Please wait for it to reset or upgrade your plan.")
+			"Your "+exceeded.Window+" usage limit has been reached. Please wait for it to reset or upgrade your plan.")
 	}
 
 	// Try each candidate in turn; a provider-side failure fails over to the next
@@ -137,6 +138,117 @@ func Process(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 			"failed_model", slug, "next_model", chain[i+1], "error", aerr.Message)
 	}
 	return provider.ChatResponse{}, lastErr
+}
+
+// Stream carries a live provider event channel plus a settle callback the
+// caller runs once the stream is fully drained (or aborted) so billing and
+// usage logging happen exactly once, using the final usage if known.
+type Stream struct {
+	// Events yields one normalized delta per upstream frame and is closed when
+	// the stream ends. Drain it to EOF; cancelling the context aborts upstream.
+	Events <-chan provider.StreamEvent
+	// Settle bills and logs the request. Pass the fully-assembled response:
+	// content and finish_reason (as drained from Events) plus the final usage
+	// (or the zero Usage if the stream never produced a terminal event). The
+	// caller owns the accumulation — content is not part of billing's inputs,
+	// but it is how the stream cache persists the completed response. Safe to
+	// call at most once; typically run immediately after the event loop ends.
+	// Returns a non-nil Error only on a settlement-time failure (rare, since
+	// billing was pre-flighted and headers are already committed).
+	Settle func(ctx context.Context, resp provider.ChatResponse) *Error
+}
+
+// ProcessStream runs the same plan resolution, model routing, wallet check, and
+// spend-limit gate as Process, but instead of buffering a full response it
+// returns a live channel of stream deltas. The response cache is always skipped
+// and no headers have been written yet, so routing/billing failures come back as
+// a normal Error before the caller starts streaming.
+//
+// Failover on a streaming path is limited: once headers are committed and the
+// first event is written, the provider cannot be swapped. A pre-first-event
+// failure of an earlier chain model fails over to the next candidate the same
+// way Process does; a failure once the channel is opened is terminal.
+func ProcessStream(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (*Stream, *Error) {
+	plan, perr := d.EffectivePlan(ctx, userID)
+	if perr != nil {
+		return nil, fail(http.StatusInternalServerError, "internal_error", "plan lookup failed")
+	}
+
+	allowed, _ := d.Store.PlanModelSlugs(ctx, plan.ID)
+	allowSet := make(map[string]bool, len(allowed))
+	for _, s := range allowed {
+		allowSet[s] = true
+	}
+
+	var chain []string
+	switch {
+	case strings.EqualFold(req.Model, "auto"):
+		slugs, aerr := d.ResolveAutoChainForPlan(ctx, plan)
+		if aerr != nil {
+			return nil, fail(http.StatusInternalServerError, "internal_error", "auto routing failed")
+		}
+		chain = slugs
+		if len(allowSet) > 0 {
+			if chain = intersectSlugs(chain, allowed); len(chain) == 0 {
+				chain, _ = d.PlanAllowedChain(ctx, plan)
+			}
+		}
+		if len(chain) == 0 {
+			return nil, fail(http.StatusServiceUnavailable, "no_auto_model",
+				"no auto model available; configure an open provider key")
+		}
+	case len(allowSet) > 0 && allowSet[req.Model]:
+		rest, _ := d.PlanAllowedChain(ctx, plan)
+		chain = append([]string{req.Model}, without(rest, req.Model)...)
+	case len(allowSet) > 0:
+		downgrade, derr := d.PlanAllowedChain(ctx, plan)
+		if derr != nil || len(downgrade) == 0 {
+			return nil, fail(http.StatusServiceUnavailable, "no_plan_model",
+				"Your plan has no available model right now. Please try again later or upgrade your plan.")
+		}
+		chain = downgrade
+	default:
+		var downgraded bool
+		chain, downgraded = d.ExplicitChainForPlan(ctx, plan, req.Model)
+		if downgraded {
+			d.Logger.Info("free plan: premium model downgraded to open pool",
+				"requested", req.Model, "served", chain[0])
+		}
+	}
+
+	wallet, werr := d.Store.GetWalletByUser(ctx, userID)
+	if errors.Is(werr, store.ErrNotFound) || (werr == nil && wallet.Balance <= 0) {
+		return nil, fail(http.StatusPaymentRequired, "insufficient_funds",
+			"Your credit balance is too low to complete this request. Please top up your account to continue.")
+	}
+	if werr != nil {
+		return nil, fail(http.StatusInternalServerError, "internal_error", "wallet lookup failed")
+	}
+
+	if exceeded, lerr := d.CheckSpendLimitForPlan(ctx, userID, plan); lerr != nil {
+		return nil, fail(http.StatusInternalServerError, "internal_error", "limit check failed")
+	} else if exceeded != nil {
+		return nil, fail(http.StatusTooManyRequests, "usage_limit_reached",
+			"Your "+exceeded.Window+" usage limit has been reached. Please wait for it to reset or upgrade your plan.")
+	}
+
+	// Try each candidate in turn until one opens a stream. Once the channel is
+	// open we have committed to that provider for the whole response.
+	var lastErr *Error
+	for i, slug := range chain {
+		req.Model = slug
+		s, aerr := streamAttempt(ctx, d, userID, req, meta)
+		if aerr == nil {
+			return s, nil
+		}
+		lastErr = aerr
+		if aerr.Code != "provider_error" || i == len(chain)-1 {
+			return nil, aerr
+		}
+		d.Logger.Warn("auto stream failover: model failed to open, trying next",
+			"failed_model", slug, "next_model", chain[i+1], "error", aerr.Message)
+	}
+	return nil, lastErr
 }
 
 // intersectSlugs keeps chain entries present in allowed, preserving chain order.

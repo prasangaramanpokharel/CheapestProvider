@@ -101,7 +101,8 @@ func billLatency(ctx context.Context, d *core.Deps, in billInputs) (provider.Cha
 		if derr != nil {
 			logUsage(d, sctx, "error", userID, nil, rt, resp, providerCost, 0, latencyMs, cacheRead, cacheWrite, meta)
 			if errors.Is(derr, store.ErrInsufficientFunds) {
-				return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds", "insufficient credits")
+				return provider.ChatResponse{}, fail(http.StatusPaymentRequired, "insufficient_funds",
+					"Your credit balance is too low to complete this request. Please top up your account to continue.")
 			}
 			return provider.ChatResponse{}, fail(http.StatusInternalServerError, "internal_error", "billing failed")
 		}

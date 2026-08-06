@@ -35,6 +35,19 @@ func (p *recordingProvider) CreateMessage(_ context.Context, req provider.ChatRe
 	}, nil
 }
 
+func (p *recordingProvider) CreateStream(ctx context.Context, req provider.ChatRequest) (<-chan provider.StreamEvent, error) {
+	p.called = append(p.called, req.Model)
+	if p.fail[req.Model] {
+		return nil, context.DeadlineExceeded
+	}
+	ch := make(chan provider.StreamEvent, 1)
+	ch <- provider.StreamEvent{Text: "ok"}
+	ch <- provider.StreamEvent{Done: true, FinishReason: "stop",
+		Usage: provider.Usage{PromptTokens: 10, CompletionTokens: 10, TotalTokens: 20}}
+	close(ch)
+	return ch, nil
+}
+
 func newDowngradeDeps(t *testing.T, st *helpers.MemStore, prov provider.Provider) *core.Deps {
 	t.Helper()
 	reg := registry.New()

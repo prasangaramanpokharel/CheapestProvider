@@ -10,11 +10,14 @@ func (s *Store) PlanModelIDs(ctx context.Context, planID string) ([]string, erro
 }
 
 // PlanModelSlugs returns the model slugs allowed for a plan. Empty = unrestricted.
+// A disabled model (model or provider) drops out of the allowlist so routing
+// downgrades to the next available model rather than surfacing a hard 403.
 func (s *Store) PlanModelSlugs(ctx context.Context, planID string) ([]string, error) {
 	return s.planModels(ctx,
 		`SELECT m.slug FROM plan_models pm
 		   JOIN models m ON m.id = pm.model_id
-		  WHERE pm.plan_id = $1`, planID)
+		   JOIN providers p ON p.id = m.provider_id
+		  WHERE pm.plan_id = $1 AND m.enabled AND p.enabled`, planID)
 }
 
 // PlanModelRoutes returns a plan's allowed models as routable candidates,

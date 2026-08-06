@@ -28,6 +28,19 @@ func (p *cancelOnReturnProvider) CreateMessage(_ context.Context, _ provider.Cha
 	return p.resp, nil
 }
 
+// CreateStream is required for Provider-interface compliance. This test exercises
+// the non-streaming settlement path, so it cancels and emits a trivial stream.
+func (p *cancelOnReturnProvider) CreateStream(ctx context.Context, _ provider.ChatRequest) (<-chan provider.StreamEvent, error) {
+	p.cancel()
+	ch := make(chan provider.StreamEvent)
+	go func() {
+		defer close(ch)
+		ch <- provider.StreamEvent{Text: p.resp.Content}
+		ch <- provider.StreamEvent{Done: true, FinishReason: p.resp.FinishReason, Usage: p.resp.Usage}
+	}()
+	return ch, nil
+}
+
 // TestSettlementSurvivesClientCancellation locks in the revenue-leak fix: once
 // the provider has answered, the wallet debit and usage log must still commit
 // even though the request context was cancelled (detached settlement context).

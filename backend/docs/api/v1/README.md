@@ -14,7 +14,7 @@ Get a JWT from `POST /auth/register` or `POST /auth/login`. Create an API key at
 ## Error envelope
 Every error returns:
 ```json
-{ "error": { "code": "insufficient_funds", "message": "no credit balance; please top up" } }
+{ "error": { "code": "insufficient_funds", "message": "Your credit balance is too low to complete this request. Please top up your account to continue." } }
 ```
 Common codes: `bad_request` (400), `unauthorized` (401), `forbidden` (403), `not_found` (404),
 `insufficient_funds` (402), `email_taken`/`conflict` (409), `provider_error` (502),
@@ -35,7 +35,11 @@ Common codes: `bad_request` (400), `unauthorized` (401), `forbidden` (403), `not
 
 Postman collection with every endpoint: [`docs/postman/collection.json`](../../postman/collection.json).
 
+System map (folder layout, request flow, skills index): [`docs/README.md`](../../README.md).
+
 ## Money model
 1 credit = 1 USD (configurable). Usage is charged `provider_cost × margin_multiplier`;
 the spread is platform revenue. Credits are bought via [payments](payments.md) and can be
-granted by [admins](admin.md). No plans/subscriptions — pure credit.
+granted by [admins](admin.md). Plans do not sell credit — they gate which models a caller
+may reach and cap rolling spend. No `plan_models` rows means unrestricted; a request for a
+model outside the plan is transparently downgraded rather than rejected.

@@ -187,7 +187,52 @@ func (p *MockProvider) CreateMessage(ctx context.Context, _ provider.ChatRequest
 	return p.Resp, nil
 }
 
-// Calls returns how many times CreateMessage was invoked.
+// CreateStream emits the configured Resp as a streamed completion: text deltas,
+// then a Done event carrying the final usage and finish reason.
+func (p *MockProvider) CreateStream(ctx context.Context, _ provider.ChatRequest) (<-chan provider.StreamEvent, error) {
+	p.mu.Lock()
+	p.calls++
+	p.mu.Unlock()
+
+	if p.Delay > 0 {
+		select {
+		case <-time.After(p.Delay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if p.Err != nil {
+		return nil, p.Err
+	}
+	ch := make(chan provider.StreamEvent)
+	go func() {
+		defer close(ch)
+		text := p.Resp.Content
+		// Emit word-sized text deltas so stream assertions see multiple frames.
+		for _, w := range strings.Fields(text) {
+			select {
+			case ch <- provider.StreamEvent{Text: w + " "}:
+			case <-ctx.Done():
+				return
+			}
+		}
+		for _, tc := range p.Resp.ToolCalls {
+			cp := tc
+			select {
+			case ch <- provider.StreamEvent{ToolCall: &cp}:
+			case <-ctx.Done():
+				return
+			}
+		}
+		select {
+		case ch <- provider.StreamEvent{Done: true, FinishReason: p.Resp.FinishReason, Usage: p.Resp.Usage}:
+		case <-ctx.Done():
+		}
+	}()
+	return ch, nil
+}
+
+// Calls returns how many times CreateMessage/CreateStream was invoked.
 func (p *MockProvider) Calls() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()

@@ -132,6 +132,146 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	})
 }
 
+// streamAttempt is the streaming analogue of attempt: it resolves routing,
+// applies vision fallback, and either replays a cached completion as a stream
+// or opens a provider stream for one concrete model (req.Model already set).
+// No headers have been written, so all routing errors return normally. Billing
+// is deferred to the returned Stream.Settle callback, which the caller invokes
+// after draining the stream with the final usage.
+func streamAttempt(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (*Stream, *Error) {
+	rt, cerr := resolveModel(ctx, d, req.Model)
+	if cerr != nil {
+		return nil, cerr
+	}
+
+	visionCost, verr := pipeline.ApplyVisionFallback(ctx, &req, rt.supportsImages, rt.fallbackVision, d.VisionRegistry)
+	if verr != nil {
+		return nil, visionError(d, verr)
+	}
+
+	// Streaming requests now share the same exact-match response cache as
+	// non-streaming ones. A stream that matches a previous completion is replayed
+	// from cache as an honest SSE sequence (content deltas + terminal done), with
+	// the user billed at full price and zero upstream cost → 100% margin. The
+	// cache key is distinct from any non-stream key only by request content, so a
+	// prior non-stream response also serves a later stream request and vice-versa.
+	if d.Cache != nil {
+		cacheKey := cache.ResponseKey(req)
+		if raw, ok := d.Cache.Get(ctx, cacheKey); ok {
+			var cached provider.ChatResponse
+			if json.Unmarshal([]byte(raw), &cached) == nil {
+				d.Logger.Debug("stream cache hit, replaying cached completion",
+					"model", req.Model, "tokens", cached.Usage.CompletionTokens)
+				ev := make(chan provider.StreamEvent, 4)
+				go func() {
+					defer close(ev)
+					if t := cached.Content; t != "" {
+						ev <- provider.StreamEvent{Text: t}
+					}
+					for _, tc := range cached.ToolCalls {
+						tc := tc
+						// Keyed same as the non-stream Write: a tool-call stream is a real
+						// completion, so it must be replayed faithfully.
+						ev <- provider.StreamEvent{ToolCall: &tc}
+					}
+					ev <- provider.StreamEvent{
+						Done: true, FinishReason: cached.FinishReason, Usage: cached.Usage,
+					}
+				}()
+				return &Stream{
+					Events: ev,
+					Settle: func(ctx context.Context, resp provider.ChatResponse) *Error {
+						// Cached: user pays full metered price, our record shows zero
+						// upstream spend. Cache hits are never stored under a new key.
+						_, billErr := bill(ctx, d, billInputs{
+							userID: userID, req: req, rt: rt, resp: resp, meta: meta,
+							visionCost: visionCost,
+						})
+						return billErr
+					},
+				}, nil
+			}
+		}
+	}
+
+	providers := providerChain(d, rt.providerSlug)
+	if len(providers) == 0 {
+		return nil, fail(http.StatusBadGateway, "provider_unavailable", "no provider available")
+	}
+
+	// Streams cannot fail over mid-stream, so try the native provider first, then
+	// the lazily-resolved fallback aggregator — but only until the channel is
+	// open. Once it is, we are committed.
+	var (
+		stream   <-chan provider.StreamEvent
+		err      error
+		start    = time.Now()
+		servedBy string
+	)
+	for i := 0; i < len(providers); i++ {
+		prov := providers[i]
+		wire := req
+		if rt.upstreamModel != "" && prov.Name() == rt.providerSlug {
+			wire.Model = rt.upstreamModel
+		}
+		stream, err = prov.CreateStream(ctx, wire)
+		if err == nil && stream != nil {
+			servedBy = prov.Name()
+			break
+		}
+		if i == len(providers)-1 {
+			if fb, ok := fallbackProvider(ctx, d, providers, req.Model); ok {
+				providers = append(providers, fb)
+			}
+		}
+		if i < len(providers)-1 {
+			d.Logger.Warn("provider fallback: native stream failed to open, retrying on fallback",
+				"model", req.Model, "failed_provider", prov.Name(),
+				"next_provider", providers[i+1].Name(), "error", err)
+		}
+	}
+	if err != nil || stream == nil {
+		d.Logger.Error("provider stream failed to open", "model", req.Model, "error", err)
+		logUsage(d, ctx, "error", userID, nil, rt, provider.ChatResponse{}, 0, 0, 0, 0, 0, meta)
+		return nil, fail(http.StatusBadGateway, "provider_error",
+			fmt.Sprintf("%s is temporarily unavailable", req.Model))
+	}
+
+	s := &Stream{
+		Events: stream,
+		Settle: func(sctx context.Context, resp provider.ChatResponse) *Error {
+			latencyMs := int(time.Since(start).Milliseconds())
+			// Cache the completed stream so a subsequent request with the same
+			// payload (streaming or not) serves from cache at full margin. We only
+			// persist genuinely finished streams: a response that truncated
+			// mid-stream (no terminal Done) is never cached, and storing a partial
+			// answer would poison future exact-match hits.
+			if d.Cache != nil && resp.FinishReason != "" {
+				if raw, mErr := json.Marshal(resp); mErr == nil {
+					d.Cache.Set(sctx, cache.ResponseKey(req), string(raw), d.ResponseCacheTTL())
+				}
+			}
+			// Provider cache-read discount only from a native (non-fallback) upstream.
+			discountEligible := servedBy != "" && servedBy != d.FallbackProvider
+			cacheRead := 0
+			if discountEligible {
+				cacheRead = resp.Usage.CacheReadTokens
+			}
+			cacheWrite := 0
+			if d.Cache != nil && resp.FinishReason != "" {
+				cacheWrite = resp.Usage.PromptTokens
+			}
+			_, billErr := billLatency(ctx, d, billInputs{
+				userID: userID, req: req, rt: rt, resp: resp, meta: meta,
+				latencyMs: latencyMs, cacheRead: cacheRead, cacheWrite: cacheWrite,
+				discountEligible: discountEligible, visionCost: visionCost,
+			})
+			return billErr
+		},
+	}
+	return s, nil
+}
+
 // visionError maps a vision fallback failure to a client-facing status. Config
 // and input problems are the caller's to see; an upstream engine failure is not,
 // so its detail is logged and the client gets a generic 502.

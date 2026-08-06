@@ -7,6 +7,7 @@ package anthropic
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -44,13 +45,13 @@ func (c *Client) Ping(ctx context.Context) error {
 	return nil
 }
 
-// CreateMessage translates the normalized request to the Anthropic Messages API,
-// calls Claude, and translates the response back.
+// buildParams translates the normalized request into the Anthropic Messages API
+// wire shape, shared by the buffered and streaming paths so they never drift.
 //
 // Note: sampling params (temperature/top_p/top_k) are intentionally not sent —
 // current Claude models (Opus 4.7/4.8, Fable 5) reject them with a 400. Steer
 // behavior via the prompt instead.
-func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (provider.ChatResponse, error) {
+func (c *Client) buildParams(req provider.ChatRequest) anthropic.MessageNewParams {
 	model := req.Model
 	if model == "" {
 		model = string(DefaultModel)
@@ -106,8 +107,13 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			CacheControl: anthropic.NewCacheControlEphemeralParam(),
 		}}
 	}
+	return params
+}
 
-	resp, err := c.client.Messages.New(ctx, params)
+// CreateMessage translates the normalized request to the Anthropic Messages API,
+// calls Claude, and translates the response back.
+func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (provider.ChatResponse, error) {
+	resp, err := c.client.Messages.New(ctx, c.buildParams(req))
 	if err != nil {
 		return provider.ChatResponse{}, fmt.Errorf("anthropic: %w", err)
 	}
@@ -133,4 +139,142 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 			CacheReadTokens: int(resp.Usage.CacheReadInputTokens),
 		},
 	}, nil
+}
+
+// CreateStream opens a streaming upstream request and forwards every delta as a
+// StreamEvent on the returned channel. The channel is closed when the stream
+// stops; ctx cancellation aborts the call. Arguments to tool_use blocks arrive
+// as partial-JSON fragments and are accumulated until the block stops, at which
+// point the completed ToolCall is emitted.
+func (c *Client) CreateStream(ctx context.Context, req provider.ChatRequest) (<-chan provider.StreamEvent, error) {
+	stream := c.client.Messages.NewStreaming(ctx, c.buildParams(req))
+	if stream.Err() != nil {
+		return nil, fmt.Errorf("anthropic: %w", stream.Err())
+	}
+
+	ch := make(chan provider.StreamEvent)
+	go func() {
+		defer stream.Close()
+		defer close(ch)
+
+		emit := func(ev provider.StreamEvent) {
+			select {
+			case ch <- ev:
+			case <-ctx.Done():
+			}
+		}
+
+		// Track the per-block state across events so text and tool-call arguments
+		// can be accumulated and flushed on completion.
+		var (
+			buf            strings.Builder // current text block (index 0 when present)
+			promptTokens   int
+			completionToks int
+			cacheReadToks  int
+			stopReason     string
+			// toolBlocks tracks open tool_use blocks by index: args accumulate as
+			// input_json_delta fragments arrive until the block's content_block_stop.
+			toolBlocks = map[int64]*streamToolAccum{}
+		)
+
+		for stream.Next() {
+			switch ev := stream.Current().AsAny().(type) {
+			case anthropic.MessageStartEvent:
+				// Input tokens (including any cache read/creation) are known at start.
+				m := ev.Message
+				cacheReadToks = int(m.Usage.CacheReadInputTokens)
+				promptTokens = int(m.Usage.InputTokens + m.Usage.CacheReadInputTokens + m.Usage.CacheCreationInputTokens)
+
+			case anthropic.ContentBlockDeltaEvent:
+				switch d := ev.Delta.AsAny().(type) {
+				case anthropic.TextDelta:
+					buf.WriteString(d.Text)
+					emit(provider.StreamEvent{Text: d.Text})
+				case anthropic.InputJSONDelta:
+					acc := toolBlocks[ev.Index]
+					if acc == nil {
+						acc = &streamToolAccum{}
+						toolBlocks[ev.Index] = acc
+					}
+					acc.Args += d.PartialJSON
+				}
+
+			case anthropic.ContentBlockStartEvent:
+				// A tool_use block announces its id/name; text blocks are announcement
+				// only (content is forwarded via ContentBlockDeltaEvent).
+				if t, ok := ev.ContentBlock.AsAny().(anthropic.ToolUseBlock); ok {
+					acc := toolBlocks[ev.Index]
+					if acc == nil {
+						acc = &streamToolAccum{}
+						toolBlocks[ev.Index] = acc
+					}
+					acc.ID = t.ID
+					acc.Name = t.Name
+				}
+
+			case anthropic.ContentBlockStopEvent:
+				// Flush any completed tool-use block at this index.
+				if acc, ok := toolBlocks[ev.Index]; ok && acc.Name != "" {
+					args := acc.Args
+					if !json.Valid([]byte(args)) || len(args) == 0 {
+						args = "{}"
+					}
+					emit(provider.StreamEvent{ToolCall: &provider.ToolCall{
+						ID: acc.ID, Name: acc.Name, Arguments: args,
+					}})
+					delete(toolBlocks, ev.Index)
+				}
+
+			case anthropic.MessageDeltaEvent:
+				// The delta carries the running output count and the stop reason when
+				// generation ended. MessageDeltaUsage.OutputTokens is cumulative over
+				// the whole completion, so it supersedes any per-delta sum before it.
+				if u := ev.Usage; u.OutputTokens > 0 {
+					completionToks = int(u.OutputTokens)
+				}
+				if ev.Delta.StopReason != "" {
+					stopReason = string(ev.Delta.StopReason)
+				}
+
+			case anthropic.MessageStopEvent:
+				// Terminal: emit whatever tool calls were not flushed by a stop event,
+				// then the Done event carrying final usage for billing.
+				for _, acc := range toolBlocks {
+					if acc.Name == "" {
+						continue
+					}
+					args := acc.Args
+					if !json.Valid([]byte(args)) || len(args) == 0 {
+						args = "{}"
+					}
+					emit(provider.StreamEvent{ToolCall: &provider.ToolCall{
+						ID: acc.ID, Name: acc.Name, Arguments: args,
+					}})
+				}
+				emit(provider.StreamEvent{
+					Done:         true,
+					FinishReason: stopReason,
+					Usage: provider.Usage{
+						PromptTokens:     promptTokens,
+						CompletionTokens: completionToks,
+						TotalTokens:      promptTokens + completionToks,
+						CacheReadTokens:  cacheReadToks,
+					},
+				})
+				return
+			}
+		}
+		// The loop exits without MessageStop (e.g. a stall or transport error after
+		// partial content). Nothing more is emitted; the closed channel signals EOF.
+	}()
+
+	return ch, nil
+}
+
+// streamToolAccum accumulates a tool_use block's identity and arguments across
+// streaming frames.
+type streamToolAccum struct {
+	ID   string
+	Name string
+	Args string
 }

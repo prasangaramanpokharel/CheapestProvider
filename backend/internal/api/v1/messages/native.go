@@ -11,8 +11,14 @@ import (
 
 // Create handles POST /api/v1/messages (Anthropic Messages format).
 func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
-	resp, _, ok := h.processNative(w, r)
+	chatReq, ok := h.processNative(w, r)
 	if !ok {
+		return
+	}
+	userID := middleware.UserID(r.Context())
+	resp, cerr := chat.Process(r.Context(), h.Deps, userID, chatReq, metaFrom(r))
+	if cerr != nil {
+		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, messageResponse{
@@ -28,29 +34,29 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 
 // CreateStream handles POST /api/v1/messages/stream (always SSE).
 func (h Handlers) CreateStream(w http.ResponseWriter, r *http.Request) {
-	resp, req, ok := h.processNative(w, r)
+	chatReq, ok := h.processNative(w, r)
 	if !ok {
 		return
 	}
-	writeAnthropicStream(w, req.Model, resp)
+	userID := middleware.UserID(r.Context())
+	writeAnthropicStream(w, r, h.Deps, userID, chatReq, metaFrom(r))
 }
 
-// processNative decodes + runs the pipeline, writing errors in the native envelope.
-func (h Handlers) processNative(w http.ResponseWriter, r *http.Request) (provider.ChatResponse, createMessageRequest, bool) {
-	userID := middleware.UserID(r.Context())
-
-	var req createMessageRequest
+// processNative decodes the request and returns the normalized chat request,
+// writing native-envelope errors on the wire and reporting ok=false on failure.
+func (h Handlers) processNative(w http.ResponseWriter, r *http.Request) (provider.ChatRequest, bool) {
+	req := createMessageRequest{}
 	if err := httpx.Decode(r, &req); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
-		return provider.ChatResponse{}, req, false
+		return provider.ChatRequest{}, false
 	}
 	if req.Model == "" || len(req.Messages) == 0 {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "model and messages are required")
-		return provider.ChatResponse{}, req, false
+		return provider.ChatRequest{}, false
 	}
 
 	msgs, images := toProviderMessages(req.Messages)
-	resp, cerr := chat.Process(r.Context(), h.Deps, userID, provider.ChatRequest{
+	return provider.ChatRequest{
 		Model:        req.Model,
 		System:       textFrom(req.System),
 		Messages:     msgs,
@@ -59,10 +65,5 @@ func (h Handlers) processNative(w http.ResponseWriter, r *http.Request) (provide
 		Tools:        toProviderTools(req.Tools),
 		ToolChoice:   toolChoiceString(req.ToolChoice),
 		VisionImages: images,
-	}, metaFrom(r))
-	if cerr != nil {
-		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
-		return provider.ChatResponse{}, req, false
-	}
-	return resp, req, true
+	}, true
 }

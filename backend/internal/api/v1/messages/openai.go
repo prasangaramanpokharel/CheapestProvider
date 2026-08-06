@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/chat"
+	"github.com/prasanga/ai-gateway/internal/api/v1/core"
 	"github.com/prasanga/ai-gateway/internal/middleware"
 	"github.com/prasanga/ai-gateway/internal/provider"
 	"github.com/prasanga/ai-gateway/pkg/httpx"
@@ -118,19 +119,19 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
-	resp, cerr := chat.Process(r.Context(), h.Deps, userID, provider.ChatRequest{
+	chatReq := provider.ChatRequest{
 		Model: req.Model, System: system, Messages: msgs,
 		MaxTokens: req.MaxTokens, Temperature: req.Temperature,
 		Tools: tools, ToolChoice: openAIToolChoice(req.ToolChoice),
 		VisionImages: images,
-	}, metaFrom(r))
-	if cerr != nil {
-		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
+	}
+	if req.Stream {
+		writeOpenAIStream(w, r, h.Deps, userID, chatReq, metaFrom(r))
 		return
 	}
-
-	if req.Stream {
-		writeOpenAIStream(w, req.Model, resp)
+	resp, cerr := chat.Process(r.Context(), h.Deps, userID, chatReq, metaFrom(r))
+	if cerr != nil {
+		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, openAIResponse(req.Model, resp))
@@ -233,22 +234,28 @@ func nilIfEmpty(s string) any {
 	return s
 }
 
-// writeOpenAIStream emits the response as OpenAI SSE chunks + [DONE].
-func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatResponse) {
-	f, ok := prepareSSE(w)
-	if !ok {
+// writeOpenAIStream replays the live provider stream as OpenAI chat.completion
+// chunks, finishing with a usage chunk and the [DONE] sentinel.
+func writeOpenAIStream(w http.ResponseWriter, r *http.Request, d *core.Deps, userID string, req provider.ChatRequest, meta chat.Meta) {
+	sctx, cancel := streamCtx(r, d)
+	defer cancel()
+
+	st, cerr := chat.ProcessStream(sctx, d, userID, req, meta)
+	if cerr != nil {
+		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
 		return
 	}
-	id := resp.ID
-	if id == "" {
-		id = "chatcmpl-gw"
+	f, ok := prepareSSE(w)
+	if !ok {
+		st.Settle(sctx, provider.ChatResponse{Model: req.Model})
+		return
 	}
-	model = servedModel(model, resp)
+	id := "chatcmpl-gw"
 	created := time.Now().Unix()
 	chunk := func(delta map[string]any, finish any, usage map[string]any) {
 		payload := map[string]any{
 			"id": id, "object": "chat.completion.chunk", "created": created,
-			"model": model, "system_fingerprint": "fp_gateway",
+			"model": req.Model, "system_fingerprint": "fp_gateway",
 			"choices": []any{map[string]any{"index": 0, "delta": delta, "logprobs": nil, "finish_reason": finish}},
 		}
 		if usage != nil {
@@ -256,16 +263,47 @@ func writeOpenAIStream(w http.ResponseWriter, model string, resp provider.ChatRe
 		}
 		sseData(w, f, payload)
 	}
+
 	chunk(map[string]any{"role": "assistant", "content": ""}, nil, nil)
-	for _, word := range wordChunks(resp.Content) {
-		chunk(map[string]any{"content": word}, nil, nil)
+	var sb strings.Builder
+	var toolCalls []provider.ToolCall
+	var finalUsage provider.Usage
+	var fReason string
+	seenDone := false // set when the upstream stream reports a terminal event
+	for ev := range st.Events {
+		if ev.Text != "" {
+			sb.WriteString(ev.Text)
+			chunk(map[string]any{"content": ev.Text}, nil, nil)
+		}
+		if ev.ToolCall != nil {
+			toolCalls = append(toolCalls, *ev.ToolCall)
+			chunk(map[string]any{"tool_calls": oaiToolCalls([]provider.ToolCall{*ev.ToolCall})}, nil, nil)
+		}
+		if ev.Done {
+			seenDone = true
+			finalUsage = ev.Usage
+			fReason = finishReason(ev.FinishReason)
+		}
 	}
-	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
-		chunk(map[string]any{"tool_calls": tc}, nil, nil)
+	// The upstream stream closed without a terminal Done event. Don't signal a
+	// clean "stop": surface "length" so the client knows the response was
+	// truncated mid-stream instead of trusting a half-complete turn.
+	if !seenDone {
+		d.Logger.Warn("openai stream ended without a terminal Done event",
+			"model", req.Model)
+		fReason = "length"
 	}
-	chunk(map[string]any{}, finishReason(resp.FinishReason), openAIUsage(resp.Usage))
+	chunk(map[string]any{}, fReason, openAIUsage(finalUsage))
 	fmt.Fprint(w, "data: [DONE]\n\n")
 	f.Flush()
+
+	settleResp := provider.ChatResponse{
+		Model: req.Model, Content: sb.String(), ToolCalls: toolCalls, Usage: finalUsage,
+	}
+	if seenDone {
+		settleResp.FinishReason = fReason
+	}
+	st.Settle(sctx, settleResp)
 }
 
 // Models handles GET /v1/models. Codex's model-manager has a strict proprietary

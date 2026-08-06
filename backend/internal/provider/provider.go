@@ -91,12 +91,29 @@ type ChatResponse struct {
 	ToolCalls []ToolCall
 }
 
+// StreamEvent is one delta from a streaming completion, normalized across
+// providers. Text and Reasoning carry partial content; ToolCall a completed
+// tool call (arguments already assembled); the terminal event sets Done plus
+// the final FinishReason and Usage for billing.
+type StreamEvent struct {
+	Text         string
+	Reasoning    string
+	ToolCall     *ToolCall
+	Done         bool
+	FinishReason string
+	Usage        Usage
+}
+
 // Provider is implemented by every AI backend (OpenAI, Anthropic, ...).
 type Provider interface {
 	// Name returns the provider's stable slug, e.g. "openai".
 	Name() string
 	// CreateMessage performs a non-streaming completion.
 	CreateMessage(ctx context.Context, req ChatRequest) (ChatResponse, error)
+	// CreateStream performs a streaming completion. The returned channel yields
+	// one StreamEvent per upstream delta and is closed when the stream ends.
+	// The caller must drain it to EOF; cancelling ctx aborts the upstream call.
+	CreateStream(ctx context.Context, req ChatRequest) (<-chan StreamEvent, error)
 }
 
 // Pinger is an optional capability: a cheap reachability/auth check used by the

@@ -344,6 +344,10 @@ Only if step 0 proved the provider is **not** OpenAI-compatible. Create
 type Provider interface {
 	Name() string                                                        // stable slug
 	CreateMessage(ctx context.Context, req ChatRequest) (ChatResponse, error)
+	// CreateStream opens a live SSE stream. It is REQUIRED: every handler
+	// (Claude Code /v1/messages, Cursor /v1/chat/completions, Codex
+	// /v1/responses, /api/v1/messages) routes stream=true requests through it.
+	CreateStream(ctx context.Context, req ChatRequest) (<-chan StreamEvent, error)
 }
 
 // Optional but recommended — enables real health status.
@@ -355,11 +359,40 @@ type Pinger interface {
 Requirements:
 
 - Translate `provider.ChatRequest` → the vendor wire format and back.
-- Populate `Usage` fully: `PromptTokens`, `CompletionTokens`, `TotalTokens`, and
-  `CacheReadTokens` when the vendor reports cached tokens (billing depends on it).
+- `CreateStream` is **mandatory**, not optional. Implement it by looping over the
+  vendor's SSE frames and emitting one `StreamEvent{Text: ...}` per text delta,
+  accumulating partial `Reasoning` and tool `Argument` fragments across frames
+  (match the shape in `internal/provider/openai/openai.go` and the Anthropic
+  adapter in `internal/provider/anthropic/anthropic.go`). Terminate with a single
+  `StreamEvent{Done: true, FinishReason: ..., Usage: ...}` after the vendor's
+  terminal frame, then close the channel. Honor `ctx` cancellation — abort the
+  stream when it fires. A provider registered without `CreateStream` will **fail
+  to compile** against this interface, which is the intended compile-time guard.
+- Populate `Usage` fully — both in `CreateMessage` **and** in the terminal
+  `Done` event of `CreateStream`: `PromptTokens`, `CompletionTokens`,
+  `TotalTokens`, and `CacheReadTokens` when the vendor reports cached tokens
+  (billing depends on it). The streamed final usage is what bills the user, so a
+  missing field here **undercounts revenue**.
 - Cap the response body with `io.LimitReader` — never buffer unbounded.
 - Use `pkg/retry.NewClient` for retries plus `httpx.PooledTransport`.
-- Wrap errors as `fmt.Errorf("<slug>: doing x: %w", err)`.
+- Build the request with **`pkg/retry.NewRequest`**, not `http.NewRequestWithContext`.
+
+  ```go
+  httpReq, err := retry.NewRequest(ctx, http.MethodPost, c.baseURL+c.completionsPath, body)
+  ```
+
+  `http.NewRequestWithContext` hides a plain reader behind a wrapper the retry layer
+  cannot seek, so it re-reads the whole body into a second buffer. On a 512 KB request
+  (a normal Claude Code turn: big system prompt plus tool schemas) that is 136µs and
+  1 MB per call versus 354ns and 608 B. `NewRequest` also sets `ContentLength`
+  explicitly, which `http.NewRequest` only infers for its own known types — get it
+  wrong and the request silently switches to chunked transfer encoding.
+- Preserve tool-call identity. Copy `ID`, `Name`, and `Arguments` verbatim into
+  `provider.ToolCall`; do not synthesize or rewrite them here. Normalization is the
+  response encoder's job (`toolCallID`/`toolArgs` in `internal/api/v1/messages/sse.go`)
+  so one fix covers all four wire formats.
+- Wrap errors as `fmt.Errorf("<slug>: doing x: %w", err)`. Never surface raw upstream
+  error text to the caller — agent CLIs render it as a tool failure.
 
 Register it in `cmd/gateway/main.go` next to the others:
 
@@ -404,6 +437,9 @@ their plan's cheapest allowed model (never a 403), so they always get an answer.
 - [ ] Real inference returns 200 and serves the **requested** model
 - [ ] `usage_logs` shows correct provider and `profit > 0`
 - [ ] Latency benchmarked; unreliable models disabled
+- [ ] `CreateStream` implemented (native providers) with **full** final `Usage` in the `Done` event
+- [ ] All four wire formats verified **streaming and not**: SSE deltas live, `[DONE]` terminal, billing settles once (steps 6, 7, 11)
+- [ ] Tool calls verified on all four wire formats, streaming and not (step 11)
 - [ ] `go build ./... && go vet ./... && make test` all clean
 
 ---
@@ -421,6 +457,34 @@ their plan's cheapest allowed model (never a 403), so they always get an answer.
 | `413 request too large` | Provider's TPM limit below the request size | Don't seed it for coding clients, or raise the tier |
 | `429` on free models | Shared free-tier rate limit | Set `is_open=false` so auto traffic can't stampede it |
 | Model always fails over | Model is rate-limited or retired upstream | Disable it in the catalog (`models.enabled = false`) |
+| Agent reports "tool use failed" | Upstream returned a blank tool `id` or non-JSON `arguments` | The encoder normalizes both; if you wrote an adapter, confirm it copies `ID`/`Arguments` verbatim (step 7) |
+| `400` when the agent declares no tools | `tool_choice` sent without `tools` | The adapter must drop `tool_choice` when the tool list is empty |
+| Streaming terminals/deadlocks, or billing shows 0 output tokens | `CreateStream` missing, or the `Done` event omits the full final `Usage` | Implement `CreateStream` and pass **all** of `PromptTokens`/`CompletionTokens`/`TotalTokens`/`CacheReadTokens` in the terminal event; drain the channel to EOF, then settle exactly once (see `chat.ProcessStream`) |
+
+---
+
+## 11. Verify tool compatibility
+
+A provider is only "done" when every agent CLI can call tools through it. Boot the
+live harness (no real DB, no real provider) and exercise all four wire formats:
+
+```bash
+GW_LIVE=1 go test ./test/live -run TestServeLive -timeout 120m   # 127.0.0.1:8099
+```
+
+Force the two cases agents cannot recover from on their own:
+
+```bash
+GW_LIVE=1 GW_TOOLS=1 GW_TOOL_ID= GW_TOOL_ARGS=          go test ./test/live -run TestServeLive  # blank id, empty args
+GW_LIVE=1 GW_TOOLS=1 GW_TOOL_ID=call_abc GW_TOOL_ARGS='{' go test ./test/live -run TestServeLive  # malformed args
+```
+
+For each of `/v1/messages`, `/v1/chat/completions`, `/v1/responses`, and
+`/api/v1/messages`, streaming and not, assert: HTTP 200 with a **non-empty** body, a
+present tool-call `id`, and `arguments` that parse as JSON. A blank `id` breaks
+`tool_result` correlation on the next turn, and invalid `arguments` surface to the user
+as a tool failure. Also check all four `tool_choice` values (`auto`, `any`/`required`,
+a named tool, `none`) plus `tool_choice` with no `tools`.
 
 ---
 
@@ -431,4 +495,6 @@ their plan's cheapest allowed model (never a 403), so they always get an answer.
 - `internal/provider/registry/registry.go` — slug → adapter lookup
 - `internal/api/v1/core/health.go` — `SyncProviderHealth`
 - `internal/api/v1/chat/` — routing (`chat.go`), model resolution (`route.go`), billing (`billing.go`)
-- [business/costs.md](../business/costs.md) · [business/profit.md](../business/profit.md) — pricing and margin model
+- `internal/api/v1/messages/sse.go` — `toolCallID`/`toolArgs`, the shared tool normalizers
+- [business/costs.md](../../business/costs.md) · [business/profit.md](../../business/profit.md) — pricing and margin model
+- [../../README.md](../../README.md) — system map: folder layout, request flow, skills index

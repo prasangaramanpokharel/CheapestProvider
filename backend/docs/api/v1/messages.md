@@ -30,9 +30,27 @@ model chosen. If no eligible provider is configured, the call returns `503 no_au
 ```
 
 ## Request lifecycle
-authenticate key → resolve provider from the model (registry/router) → **verify credit** →
-call provider → compute cost → **debit wallet** (`provider_cost × margin`) → log usage → respond.
-Credits are charged **only after a successful response**.
+authenticate key → resolve the caller's plan → build the model chain → **verify credit** →
+enforce rolling spend limits → call provider (failing over on `provider_error`) →
+compute cost → **debit wallet** (`provider_cost × margin`) → log usage → respond.
+Credits are charged **only after a successful response**. Full trace:
+[../../README.md](../../README.md).
+
+## Wire formats
+The same pipeline is exposed in four request/response shapes, so any agent CLI works by
+changing only its base URL and key. See [../../clients.md](../../clients.md).
+
+| Endpoint | Client |
+|---|---|
+| `POST /api/v1/messages`, `POST /api/v1/messages/stream` | native (Anthropic-shaped) |
+| `POST /v1/messages` | Claude Code, Cline, Anthropic SDK |
+| `POST /v1/chat/completions` | Codex, Cursor, Kimi, OpenAI SDK |
+| `POST /v1/responses` | newer OpenAI SDKs |
+| `GET /v1/models`, `GET /v1/models/{id}` | catalog discovery |
+
+Streaming is SSE on every shape (`"stream": true`; OpenAI-style shapes terminate with
+`data: [DONE]`). Tool calling is supported on all of them; tool-call IDs are identical
+across shapes, so a tool result can be replayed on any endpoint.
 
 ## Errors
 - `401 unauthorized` — missing/invalid/disabled API key.
@@ -40,8 +58,12 @@ Credits are charged **only after a successful response**.
 - `402 insufficient_funds` — no credit balance (checked before the provider call) or the exact
   charge exceeds the balance.
 - `403 model_disabled` — the model exists but is disabled.
+- `429 usage_limit_reached` — the plan's 5-hour or 7-day rolling spend cap is exhausted.
 - `502 provider_error` / `provider_unavailable` — upstream failed (no charge applied).
 - `503 no_auto_model` — `model:"auto"` but no eligible provider is configured for the caller's tier.
+- `503 no_plan_model` — every model in the caller's plan is currently unroutable.
 
-## Stubbed (501)
-`POST /api/v1/messages/stream` (SSE streaming) — registered, still `501`.
+## Not implemented
+`POST /v1/messages/count_tokens` — not mounted (404). These parameters are accepted with
+a `200` but not forwarded upstream: `stop_sequences`, `top_k`, `top_p`, `thinking`,
+`response_format`, `parallel_tool_calls`, `reasoning_effort`.

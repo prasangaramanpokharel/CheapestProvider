@@ -104,10 +104,10 @@ type Deps struct {
 	poolExp time.Time
 }
 
-// ResponseCacheTTL returns the configured response-cache TTL, defaulting to 5m.
+// ResponseCacheTTL returns the configured response-cache TTL, defaulting to 1h.
 func (d *Deps) ResponseCacheTTL() time.Duration {
 	if d.CacheTTL <= 0 {
-		return 5 * time.Minute
+		return time.Hour
 	}
 	return d.CacheTTL
 }
@@ -166,7 +166,8 @@ func WriteStoreError(w http.ResponseWriter, err error) {
 	case errors.Is(err, store.ErrDuplicate):
 		response.Fail(w, apperr.Conflict("resource already exists"))
 	case errors.Is(err, store.ErrInsufficientFunds):
-		response.Fail(w, apperr.New(http.StatusPaymentRequired, "insufficient_funds", "insufficient credits"))
+		response.Fail(w, apperr.New(http.StatusPaymentRequired, "insufficient_funds",
+			"Your credit balance is too low to complete this request. Please top up your account to continue."))
 	default:
 		response.Fail(w, apperr.Internal("internal server error"))
 	}
