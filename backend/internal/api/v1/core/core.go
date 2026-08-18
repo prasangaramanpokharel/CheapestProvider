@@ -99,6 +99,8 @@ type Deps struct {
 	margin    float64
 	marginExp time.Time
 
+	RouteCache *RouteCache // in-memory model routing cache
+
 	poolMu  sync.Mutex
 	pool    []string
 	poolExp time.Time

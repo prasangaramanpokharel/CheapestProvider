@@ -24,6 +24,7 @@ import (
 	"github.com/prasanga/ai-gateway/internal/config"
 	"github.com/prasanga/ai-gateway/internal/database"
 	"github.com/prasanga/ai-gateway/internal/migrate"
+	"github.com/prasanga/ai-gateway/internal/observability"
 	"github.com/prasanga/ai-gateway/internal/payment"
 	"github.com/prasanga/ai-gateway/internal/payment/khalti"
 	"github.com/prasanga/ai-gateway/internal/payment/oxapay"
@@ -100,6 +101,15 @@ func main() {
 		runMigrate(ctx, cfg, os.Args[2:])
 		return
 	}
+
+	// Initialize OpenTelemetry tracing
+	shutdownTracer := observability.InitTracer("ai-gateway", cfg.Env)
+	defer func() {
+		if err := shutdownTracer(context.Background()); err != nil {
+			log.Printf("failed to shutdown tracer: %v", err)
+		}
+	}()
+	log.Println("ai-gateway: tracing initialized")
 
 	v := version.Get()
 	logger.Info("ai-gateway: starting", "version", v.Version, "commit", v.Commit)

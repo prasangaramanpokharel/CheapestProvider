@@ -27,7 +27,12 @@ var providerFlight singleflight.Group
 // (all upstreams exhausted) returns an Error with code "provider_error" so the
 // caller can decide whether to fail over to the next model.
 func attempt(ctx context.Context, d *core.Deps, userID string, req provider.ChatRequest, meta Meta) (provider.ChatResponse, *Error) {
-	rt, cerr := resolveModel(ctx, d, req.Model)
+	ctx, span := startSpan(ctx, "chat.attempt")
+	defer span.End()
+
+	ctx2, span2 := startSpan(ctx, "chat.resolveModel")
+	rt, cerr := resolveModel(ctx2, d, req.Model)
+	span2.End()
 	if cerr != nil {
 		return provider.ChatResponse{}, cerr
 	}
@@ -51,8 +56,10 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 	cacheable := d.Cache != nil && !req.Stream
 	var cacheKey string
 	if cacheable {
+		ctx3, span3 := startSpan(ctx, "cache.check")
 		cacheKey = cache.ResponseKey(req)
-		if raw, ok := d.Cache.Get(ctx, cacheKey); ok {
+		if raw, ok := d.Cache.Get(ctx3, cacheKey); ok {
+			span3.End()
 			var cached provider.ChatResponse
 			if json.Unmarshal([]byte(raw), &cached) == nil {
 				return bill(ctx, d, billInputs{
@@ -61,6 +68,7 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 				})
 			}
 		}
+		span3.End()
 	}
 
 	// Native provider first, then the fallback aggregator on the same model.
@@ -77,7 +85,9 @@ func attempt(ctx context.Context, d *core.Deps, userID string, req provider.Chat
 			wire.Model = rt.upstreamModel
 		}
 		start := time.Now()
-		resp, err = createMessage(ctx, prov, wire, cacheable, cacheKey)
+		ctx4, span4 := startSpan(ctx, "provider.createMessage")
+		resp, err = createMessage(ctx4, prov, wire, cacheable, cacheKey)
+		span4.End()
 		latencyMs = int(time.Since(start).Milliseconds())
 		if err == nil {
 			servedBy = prov.Name()
@@ -366,7 +376,8 @@ type modelRoute struct {
 // rather than forwarded blindly to the default provider, which would otherwise
 // hang or return an opaque upstream error.
 func resolveModel(ctx context.Context, d *core.Deps, model string) (modelRoute, *Error) {
-	route, err := d.Store.GetModelBySlug(ctx, model)
+	// Use cached route if available
+	route, err := d.GetModelBySlugCached(ctx, model)
 	if err == nil {
 		if !route.Enabled {
 			return modelRoute{}, fail(http.StatusForbidden, "model_disabled",

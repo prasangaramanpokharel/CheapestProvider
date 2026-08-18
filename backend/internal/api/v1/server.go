@@ -58,6 +58,9 @@ func (s *Server) NewRouter() http.Handler {
 		VisionRegistry: s.VisionRegistry,
 	}
 
+	// Initialize route cache (5 minute TTL)
+	routeCache := core.NewRouteCache(5 * time.Minute)
+
 	mux := http.NewServeMux()
 	jwt := middleware.RequireJWT(s.Tokens)
 	apiKey := middleware.RequireAPIKey(s.Store)
@@ -73,6 +76,9 @@ func (s *Server) NewRouter() http.Handler {
 		})
 		keyed = func(next http.Handler) http.Handler { return apiKey(byKey(next)) }
 	}
+
+	// Attach route cache to deps
+	d.RouteCache = routeCache
 
 	// The four registration planes each module mounts its routes on.
 	rt := core.Router{
@@ -92,7 +98,11 @@ func (s *Server) NewRouter() http.Handler {
 	}
 
 	return middleware.CORS(s.Config.CORSAllowedOrigins)(
-		middleware.RequestID(middleware.Logger(middleware.Recover(mux))),
+		middleware.RequestID(
+			middleware.Tracing(
+				middleware.Logger(middleware.Recover(mux)),
+			),
+		),
 	)
 }
 
