@@ -45,7 +45,7 @@ import { adminListPlans, createPlan, updatePlan, deletePlan, getPlanModels, setP
 import { listModels } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
 
-type AdminModel = { id: string; provider_slug: string; slug: string; display_name: string }
+type AdminModel = { id: string; provider_slug: string; slug: string; display_name: string; enabled: boolean; provider_enabled: boolean }
 
 const emptyForm: PlanInput = {
   name: "",
@@ -78,7 +78,7 @@ export function AdminPlansPage() {
     modelsPlan ? authKey(token || null, "admin:models:all") : null,
     () => listModels(token, 500, 0),
   )
-  const models = (modelRes?.data ?? []) as AdminModel[]
+  const models = ((modelRes?.data ?? []) as AdminModel[]).filter(m => m.enabled && m.provider_enabled)
   const byProvider = models.reduce<Record<string, AdminModel[]>>((acc, m) => {
     (acc[m.provider_slug] ??= []).push(m)
     return acc
