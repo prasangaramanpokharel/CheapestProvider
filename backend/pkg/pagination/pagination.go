@@ -6,7 +6,7 @@ package pagination
 // or ask for too much.
 const (
 	DefaultLimit = 20
-	MaxLimit     = 200
+	MaxLimit     = 1000
 )
 
 // Pagination is a clamped limit/offset pair. Construct it with New so bounds are
@@ -22,8 +22,10 @@ func New(limit, offset, def int) Pagination {
 	if def <= 0 || def > MaxLimit {
 		def = DefaultLimit
 	}
-	if limit <= 0 || limit > MaxLimit {
+	if limit <= 0 {
 		limit = def
+	} else if limit > MaxLimit {
+		limit = MaxLimit
 	}
 	if offset < 0 {
 		offset = 0

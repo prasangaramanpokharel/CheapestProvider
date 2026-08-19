@@ -50,7 +50,7 @@ func TestWalletRequiresAuth(t *testing.T) {
 func TestWalletTransactionsPagination(t *testing.T) {
 	e := helpers.NewTestEnv(t)
 	_, access := helpers.RegisterUser(t, e, "walletp@test.local", "password123")
-	// Invalid/oversized limit falls back to 50; negative offset clamps to 0.
+	// Oversized limit clamps to MaxLimit (1000); negative offset clamps to 0.
 	url := e.URL("/api/v1/wallet/transactions") + "?limit=99999&offset=-5"
 	status, body := helpers.Do(t, http.MethodGet, url, helpers.Bearer(access), nil)
 	helpers.AssertStatus(t, http.StatusOK, status, body)
@@ -58,7 +58,7 @@ func TestWalletTransactionsPagination(t *testing.T) {
 		Limit, Offset int
 	}
 	helpers.Decode(t, body, &out)
-	if out.Limit != 50 || out.Offset != 0 {
+	if out.Limit != 1000 || out.Offset != 0 {
 		t.Fatalf("pagination clamp failed: %+v", out)
 	}
 }
