@@ -78,6 +78,7 @@ export function AdminPlansPage() {
   const [savingModels, setSavingModels] = useState(false)
   const [modelSearch, setModelSearch] = useState("")
   const [onlyActive, setOnlyActive] = useState(false)
+  const [providerFilter, setProviderFilter] = useState("all")
 
   const { data: modelRes, isLoading: loadingModels } = useSWR(
     modelsPlan ? authKey(token, "admin:models:all") : null,
@@ -86,8 +87,17 @@ export function AdminPlansPage() {
   )
   const allModels = (modelRes?.data ?? []) as AdminModel[]
 
+  const availableProviders = useMemo(() => {
+    const set = new Set<string>()
+    for (const m of allModels) {
+      if (m.provider_slug) set.add(m.provider_slug)
+    }
+    return Array.from(set).sort()
+  }, [allModels])
+
   const filteredModels = useMemo(() => {
     return allModels.filter((m) => {
+      if (providerFilter !== "all" && m.provider_slug !== providerFilter) return false
       if (onlyActive && (!m.enabled || !m.provider_enabled)) return false
       if (!modelSearch.trim()) return true
       const q = modelSearch.trim().toLowerCase()
@@ -97,7 +107,7 @@ export function AdminPlansPage() {
         m.provider_slug.toLowerCase().includes(q)
       )
     })
-  }, [allModels, modelSearch, onlyActive])
+  }, [allModels, modelSearch, onlyActive, providerFilter])
 
   const byProvider = useMemo(() => {
     return filteredModels.reduce<Record<string, AdminModel[]>>((acc, m) => {
@@ -163,6 +173,7 @@ export function AdminPlansPage() {
     setSelected(new Set())
     setModelSearch("")
     setOnlyActive(false)
+    setProviderFilter("all")
     try {
       const ids = await getPlanModels(token, p.id)
       setSelected(new Set(ids))
@@ -385,31 +396,31 @@ export function AdminPlansPage() {
       </Dialog>
 
       <Dialog open={!!modelsPlan} onOpenChange={(o) => { if (!o) setModelsPlan(null) }}>
-        <DialogContent className="max-w-2xl max-h-[85vh] overflow-hidden flex flex-col p-0">
-          <DialogHeader className="p-6 pb-4 border-b">
-            <div className="flex items-center justify-between gap-2">
+        <DialogContent className="max-w-5xl w-[95vw] max-h-[90vh] overflow-hidden flex flex-col p-0">
+          <DialogHeader className="p-6 pb-3 border-b bg-card">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
               <div>
-                <DialogTitle className="capitalize text-lg font-semibold">
-                  {modelsPlan?.name} Models
+                <DialogTitle className="capitalize text-xl font-bold tracking-tight">
+                  {modelsPlan?.name} Models Assignment
                 </DialogTitle>
                 <DialogDescription className="text-xs text-muted-foreground mt-1">
-                  Pick the models this plan may access. If no models are selected, all models are allowed by default.
+                  Pick the models allowed for this plan. When no models are selected, all models across all providers are allowed by default.
                 </DialogDescription>
               </div>
-              <Badge variant={selected.size === 0 ? "outline" : "default"} className="text-xs shrink-0">
-                {selected.size === 0 ? "All Allowed (Default)" : `${selected.size} selected`}
+              <Badge variant={selected.size === 0 ? "outline" : "default"} className="text-xs shrink-0 self-start sm:self-center px-3 py-1">
+                {selected.size === 0 ? "All Allowed (Default)" : `${selected.size} models selected`}
               </Badge>
             </div>
 
             {/* Search & Active filter */}
             <div className="pt-3 space-y-3">
-              <div className="flex items-center gap-3">
+              <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="relative flex-1">
                   <Input
-                    placeholder="Search models or providers…"
+                    placeholder="Search model name, slug, or provider…"
                     value={modelSearch}
                     onChange={(e) => setModelSearch(e.target.value)}
-                    className="h-8 text-xs pr-8"
+                    className="h-9 text-xs pr-8"
                   />
                   {modelSearch && (
                     <button
@@ -421,20 +432,60 @@ export function AdminPlansPage() {
                     </button>
                   )}
                 </div>
-                <div className="flex items-center gap-2 border rounded-md px-2.5 py-1 text-xs shrink-0 bg-muted/20">
+                <div className="flex items-center gap-2 border rounded-md px-3 py-1.5 text-xs shrink-0 bg-muted/20">
                   <Switch
                     id="active-only-toggle"
                     size="sm"
                     checked={onlyActive}
                     onCheckedChange={(c) => setOnlyActive(Boolean(c))}
                   />
-                  <label htmlFor="active-only-toggle" className="text-xs cursor-pointer select-none">
+                  <label htmlFor="active-only-toggle" className="text-xs font-medium cursor-pointer select-none">
                     Active only
                   </label>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              {/* Provider filter tabs/pills */}
+              {availableProviders.length > 1 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs no-scrollbar">
+                  <button
+                    type="button"
+                    onClick={() => setProviderFilter("all")}
+                    className={`px-2.5 py-1 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer ${
+                      providerFilter === "all"
+                        ? "bg-primary text-primary-foreground border-primary"
+                        : "bg-muted/30 hover:bg-muted/60 text-muted-foreground"
+                    }`}
+                  >
+                    All Providers ({allModels.length})
+                  </button>
+                  {availableProviders.map((p) => {
+                    const countInProvider = allModels.filter((m) => m.provider_slug === p).length
+                    const selectedCount = allModels.filter((m) => m.provider_slug === p && selected.has(m.id)).length
+                    const isSelected = providerFilter === p
+
+                    return (
+                      <button
+                        key={p}
+                        type="button"
+                        onClick={() => setProviderFilter(p)}
+                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer capitalize ${
+                          isSelected
+                            ? "bg-primary text-primary-foreground border-primary"
+                            : "bg-muted/30 hover:bg-muted/60 text-muted-foreground"
+                        }`}
+                      >
+                        <span>{p}</span>
+                        <span className={`text-[10px] px-1 rounded-full ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"}`}>
+                          {selectedCount > 0 ? `${selectedCount}/${countInProvider}` : countInProvider}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              )}
+
+              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
@@ -467,16 +518,18 @@ export function AdminPlansPage() {
 
           <div className="flex-1 overflow-y-auto p-6 py-4 space-y-4">
             {loadingModels && (
-              <div className="space-y-3">
-                <Skeleton className="h-6 w-32" />
-                <Skeleton className="h-16 w-full" />
-                <Skeleton className="h-6 w-32" />
-                <Skeleton className="h-16 w-full" />
+              <div className="space-y-4">
+                <Skeleton className="h-8 w-48" />
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                  {[1, 2, 3, 4, 5, 6].map((i) => (
+                    <Skeleton key={i} className="h-20 w-full" />
+                  ))}
+                </div>
               </div>
             )}
 
             {!loadingModels && Object.keys(byProvider).length === 0 && (
-              <div className="text-center py-10 text-muted-foreground text-sm">
+              <div className="text-center py-16 text-muted-foreground text-sm">
                 No models found matching &quot;{modelSearch}&quot;{onlyActive ? " with active status" : ""}.
               </div>
             )}
@@ -485,25 +538,31 @@ export function AdminPlansPage() {
               Object.entries(byProvider).map(([slug, list]) => {
                 const selectedInProvider = list.filter((m) => selected.has(m.id)).length
                 const allSelected = list.length > 0 && selectedInProvider === list.length
+                const isProviderActive = list.some((m) => m.provider_enabled)
 
                 return (
-                  <div key={slug} className="rounded-lg border bg-card p-3.5 space-y-3">
-                    <div className="flex items-center justify-between pb-2 border-b">
+                  <div key={slug} className="rounded-xl border bg-card p-4 space-y-3.5 shadow-sm">
+                    <div className="flex items-center justify-between pb-2.5 border-b">
                       <label className="flex items-center gap-2.5 cursor-pointer select-none">
                         <Checkbox
                           checked={allSelected}
                           onCheckedChange={(v) => toggleProvider(list, v === true)}
                         />
-                        <span className="text-sm font-semibold capitalize tracking-tight">{slug}</span>
+                        <span className="text-base font-bold capitalize tracking-tight">{slug}</span>
                       </label>
-                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <span>
+                      <div className="flex items-center gap-2 text-xs">
+                        {!isProviderActive && (
+                          <Badge variant="secondary" className="text-[10px] text-amber-600 dark:text-amber-400">
+                            Provider Inactive
+                          </Badge>
+                        )}
+                        <Badge variant="outline" className="text-xs font-normal">
                           {selectedInProvider}/{list.length} selected
-                        </span>
+                        </Badge>
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
                       {list.map((m) => {
                         const isChecked = selected.has(m.id)
                         const isInactive = !m.enabled || !m.provider_enabled
@@ -511,10 +570,10 @@ export function AdminPlansPage() {
                         return (
                           <label
                             key={m.id}
-                            className={`flex items-start gap-2.5 p-2 rounded-md border cursor-pointer transition-colors text-xs select-none ${
+                            className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all text-xs select-none ${
                               isChecked
-                                ? "bg-primary/5 border-primary/30"
-                                : "bg-muted/20 hover:bg-muted/40 border-border/60"
+                                ? "bg-primary/10 border-primary/40 shadow-xs ring-1 ring-primary/20"
+                                : "bg-muted/20 hover:bg-muted/50 border-border/70"
                             }`}
                           >
                             <Checkbox
@@ -522,15 +581,15 @@ export function AdminPlansPage() {
                               onCheckedChange={(v) => toggleModel(m.id, v === true)}
                               className="mt-0.5"
                             />
-                            <div className="flex-1 min-w-0 space-y-0.5">
-                              <div className="font-medium text-foreground truncate">
+                            <div className="flex-1 min-w-0 space-y-1">
+                              <div className="font-semibold text-foreground truncate text-[13px]">
                                 {m.display_name || m.slug}
                               </div>
                               <div className="text-[11px] text-muted-foreground font-mono truncate">
                                 {m.slug}
                               </div>
-                              {isInactive && (
-                                <div className="flex items-center gap-1 pt-1 flex-wrap">
+                              {isInactive ? (
+                                <div className="flex items-center gap-1.5 pt-1 flex-wrap">
                                   {!m.enabled && (
                                     <Badge variant="destructive" className="text-[9px] px-1.5 py-0 h-4 font-normal">
                                       Model Disabled
@@ -541,6 +600,12 @@ export function AdminPlansPage() {
                                       Provider Inactive
                                     </Badge>
                                   )}
+                                </div>
+                              ) : (
+                                <div className="pt-0.5">
+                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 font-normal text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
+                                    Active
+                                  </Badge>
                                 </div>
                               )}
                             </div>

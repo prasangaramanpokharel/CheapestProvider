@@ -36,10 +36,12 @@ func isUniqueViolation(err error) bool {
 
 // clampPage defends list queries against a caller passing a non-positive or
 // oversized limit (the HTTP layer already clamps, but the store is exported).
-// Returns a limit in [1, 200] and a non-negative offset.
+// Returns a limit in [1, 1000] (defaulting to 20) and a non-negative offset.
 func clampPage(limit, offset int) (int, int) {
-	if limit <= 0 || limit > 200 {
+	if limit <= 0 {
 		limit = 20
+	} else if limit > 1000 {
+		limit = 1000
 	}
 	if offset < 0 {
 		offset = 0
