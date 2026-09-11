@@ -596,6 +596,10 @@
     "cancelledTitle": "Đã hủy thanh toán",
     "failedTitle": "Thanh toán thất bại",
     "failedDesc": "Không có tín dụng nào bị tính phí. Bạn có thể thử lại từ trang Thanh toán.",
+    "expiredTitle": "Hóa đơn thanh toán đã hết hạn",
+    "expiredDesc": "Hóa đơn thanh toán này đã hết hạn. Không có tín dụng nào bị trừ. Bạn có thể tạo thanh toán mới từ trang Thanh toán.",
+    "checkAgain": "Kiểm tra lại trạng thái",
+    "openHostedInvoice": "Mở cổng thanh toán",
     "notFoundTitle": "Không tìm thấy thanh toán",
     "notFoundDesc": "Chúng tôi không thể tải thanh toán này. Kiểm tra trang Thanh toán để biết trạng thái của nó.",
     "backToBilling": "Quay lại Thanh toán"

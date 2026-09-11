@@ -614,6 +614,10 @@
     "cancelledTitle": "Payment cancelled",
     "failedTitle": "Payment failed",
     "failedDesc": "No credits were charged. You can try again from the Billing page.",
+    "expiredTitle": "Payment expired",
+    "expiredDesc": "This payment invoice has expired. No credits were charged. You can create a new payment from the Billing page.",
+    "checkAgain": "Check status again",
+    "openHostedInvoice": "Open payment gateway",
     "notFoundTitle": "Payment not found",
     "notFoundDesc": "We couldn't load this payment. Check the Billing page for its status.",
     "backToBilling": "Back to Billing"

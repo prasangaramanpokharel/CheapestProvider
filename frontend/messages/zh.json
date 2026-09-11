@@ -596,6 +596,10 @@
     "cancelledTitle": "支付已取消",
     "failedTitle": "支付失败",
     "failedDesc": "未扣除任何积分。您可以在账单页面重试。",
+    "expiredTitle": "支付已过期",
+    "expiredDesc": "此支付账单已过期。未扣除任何积分。您可以从账单页面重新发起支付。",
+    "checkAgain": "重新检查状态",
+    "openHostedInvoice": "打开支付网关",
     "notFoundTitle": "未找到支付",
     "notFoundDesc": "我们无法加载此支付。请在账单页面查看其状态。",
     "backToBilling": "返回账单"

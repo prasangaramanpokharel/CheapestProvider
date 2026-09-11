@@ -596,6 +596,10 @@
     "cancelledTitle": "Pagamento cancelado",
     "failedTitle": "Pagamento falhou",
     "failedDesc": "Nenhum crédito foi cobrado. Você pode tentar novamente na página de Faturamento.",
+    "expiredTitle": "Pagamento expirado",
+    "expiredDesc": "Esta fatura de pagamento expirou. Nenhum crédito foi cobrado. Você pode criar um novo pagamento na página de Faturamento.",
+    "checkAgain": "Verificar status novamente",
+    "openHostedInvoice": "Abrir gateway de pagamento",
     "notFoundTitle": "Pagamento não encontrado",
     "notFoundDesc": "Não foi possível carregar este pagamento. Verifique o status na página de Faturamento.",
     "backToBilling": "Voltar ao faturamento"
