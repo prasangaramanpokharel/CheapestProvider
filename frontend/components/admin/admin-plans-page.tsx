@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { useState } from "react"
+import { useState, useMemo } from "react"
 import useSWR from "swr"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/alert-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Switch } from "@/components/ui/switch"
 import { Skeleton } from "@/components/ui/skeleton"
 import { formatMoney } from "@/lib/utils"
 import { toast } from "sonner"
@@ -75,16 +76,35 @@ export function AdminPlansPage() {
   const [modelsPlan, setModelsPlan] = useState<Plan | null>(null)
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [savingModels, setSavingModels] = useState(false)
-  const { data: modelRes } = useSWR(
+  const [modelSearch, setModelSearch] = useState("")
+  const [onlyActive, setOnlyActive] = useState(false)
+
+  const { data: modelRes, isLoading: loadingModels } = useSWR(
     modelsPlan ? authKey(token, "admin:models:all") : null,
     () => listModels(token!, 500, 0),
     { dedupingInterval: 60_000, revalidateOnFocus: false },
   )
-  const models = ((modelRes?.data ?? []) as AdminModel[]).filter(m => m.enabled && m.provider_enabled)
-  const byProvider = models.reduce<Record<string, AdminModel[]>>((acc, m) => {
-    (acc[m.provider_slug] ??= []).push(m)
-    return acc
-  }, {})
+  const allModels = (modelRes?.data ?? []) as AdminModel[]
+
+  const filteredModels = useMemo(() => {
+    return allModels.filter((m) => {
+      if (onlyActive && (!m.enabled || !m.provider_enabled)) return false
+      if (!modelSearch.trim()) return true
+      const q = modelSearch.trim().toLowerCase()
+      return (
+        m.slug.toLowerCase().includes(q) ||
+        (m.display_name && m.display_name.toLowerCase().includes(q)) ||
+        m.provider_slug.toLowerCase().includes(q)
+      )
+    })
+  }, [allModels, modelSearch, onlyActive])
+
+  const byProvider = useMemo(() => {
+    return filteredModels.reduce<Record<string, AdminModel[]>>((acc, m) => {
+      (acc[m.provider_slug] ??= []).push(m)
+      return acc
+    }, {})
+  }, [filteredModels])
 
   function openCreate() {
     setEditing(null)
@@ -141,6 +161,8 @@ export function AdminPlansPage() {
     if (!token) return
     setModelsPlan(p)
     setSelected(new Set())
+    setModelSearch("")
+    setOnlyActive(false)
     try {
       const ids = await getPlanModels(token, p.id)
       setSelected(new Set(ids))
@@ -167,6 +189,20 @@ export function AdminPlansPage() {
       }
       return next
     })
+  }
+
+  function selectAllFiltered() {
+    setSelected((prev) => {
+      const next = new Set(prev)
+      for (const m of filteredModels) {
+        next.add(m.id)
+      }
+      return next
+    })
+  }
+
+  function deselectAll() {
+    setSelected(new Set())
   }
 
   async function handleSaveModels() {
@@ -349,38 +385,180 @@ export function AdminPlansPage() {
       </Dialog>
 
       <Dialog open={!!modelsPlan} onOpenChange={(o) => { if (!o) setModelsPlan(null) }}>
-        <DialogContent className="max-h-[85vh] overflow-hidden flex flex-col">
-          <DialogHeader>
-            <DialogTitle className="capitalize">{modelsPlan?.name} models</DialogTitle>
-            <DialogDescription>
-              Pick the models this plan may use. None selected = all models allowed.
-            </DialogDescription>
-          </DialogHeader>
-          <div className="flex-1 overflow-y-auto space-y-4 py-2">
-            {Object.entries(byProvider).map(([slug, list]) => {
-              const all = list.every((m) => selected.has(m.id))
-              return (
-                <div key={slug} className="space-y-2">
-                  <label className="flex items-center gap-2 cursor-pointer">
-                    <Checkbox checked={all} onCheckedChange={(v) => toggleProvider(list, v === true)} />
-                    <span className="text-sm font-semibold capitalize">{slug}</span>
-                  </label>
-                  <div className="pl-6 space-y-1.5">
-                    {list.map((m) => (
-                      <label key={m.id} className="flex items-center gap-2 cursor-pointer">
-                        <Checkbox checked={selected.has(m.id)} onCheckedChange={(v) => toggleModel(m.id, v === true)} />
-                        <span className="text-sm">{m.display_name || m.slug}</span>
-                      </label>
-                    ))}
-                  </div>
+        <DialogContent className="max-w-2xl max-h-[85vh] overflow-hidden flex flex-col p-0">
+          <DialogHeader className="p-6 pb-4 border-b">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <DialogTitle className="capitalize text-lg font-semibold">
+                  {modelsPlan?.name} Models
+                </DialogTitle>
+                <DialogDescription className="text-xs text-muted-foreground mt-1">
+                  Pick the models this plan may access. If no models are selected, all models are allowed by default.
+                </DialogDescription>
+              </div>
+              <Badge variant={selected.size === 0 ? "outline" : "default"} className="text-xs shrink-0">
+                {selected.size === 0 ? "All Allowed (Default)" : `${selected.size} selected`}
+              </Badge>
+            </div>
+
+            {/* Search & Active filter */}
+            <div className="pt-3 space-y-3">
+              <div className="flex items-center gap-3">
+                <div className="relative flex-1">
+                  <Input
+                    placeholder="Search models or providers…"
+                    value={modelSearch}
+                    onChange={(e) => setModelSearch(e.target.value)}
+                    className="h-8 text-xs pr-8"
+                  />
+                  {modelSearch && (
+                    <button
+                      type="button"
+                      onClick={() => setModelSearch("")}
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      ✕
+                    </button>
+                  )}
                 </div>
-              )
-            })}
+                <div className="flex items-center gap-2 border rounded-md px-2.5 py-1 text-xs shrink-0 bg-muted/20">
+                  <Switch
+                    id="active-only-toggle"
+                    size="sm"
+                    checked={onlyActive}
+                    onCheckedChange={(c) => setOnlyActive(Boolean(c))}
+                  />
+                  <label htmlFor="active-only-toggle" className="text-xs cursor-pointer select-none">
+                    Active only
+                  </label>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between text-xs text-muted-foreground">
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    className="h-7 text-xs"
+                    onClick={selectAllFiltered}
+                    disabled={filteredModels.length === 0}
+                  >
+                    Select All {filteredModels.length < allModels.length ? "Filtered" : ""} ({filteredModels.length})
+                  </Button>
+                  {selected.size > 0 && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      className="h-7 text-xs text-muted-foreground hover:text-foreground"
+                      onClick={deselectAll}
+                    >
+                      Clear All ({selected.size})
+                    </Button>
+                  )}
+                </div>
+                <span>
+                  Showing {filteredModels.length} of {allModels.length} models
+                </span>
+              </div>
+            </div>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto p-6 py-4 space-y-4">
+            {loadingModels && (
+              <div className="space-y-3">
+                <Skeleton className="h-6 w-32" />
+                <Skeleton className="h-16 w-full" />
+                <Skeleton className="h-6 w-32" />
+                <Skeleton className="h-16 w-full" />
+              </div>
+            )}
+
+            {!loadingModels && Object.keys(byProvider).length === 0 && (
+              <div className="text-center py-10 text-muted-foreground text-sm">
+                No models found matching &quot;{modelSearch}&quot;{onlyActive ? " with active status" : ""}.
+              </div>
+            )}
+
+            {!loadingModels &&
+              Object.entries(byProvider).map(([slug, list]) => {
+                const selectedInProvider = list.filter((m) => selected.has(m.id)).length
+                const allSelected = list.length > 0 && selectedInProvider === list.length
+
+                return (
+                  <div key={slug} className="rounded-lg border bg-card p-3.5 space-y-3">
+                    <div className="flex items-center justify-between pb-2 border-b">
+                      <label className="flex items-center gap-2.5 cursor-pointer select-none">
+                        <Checkbox
+                          checked={allSelected}
+                          onCheckedChange={(v) => toggleProvider(list, v === true)}
+                        />
+                        <span className="text-sm font-semibold capitalize tracking-tight">{slug}</span>
+                      </label>
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <span>
+                          {selectedInProvider}/{list.length} selected
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      {list.map((m) => {
+                        const isChecked = selected.has(m.id)
+                        const isInactive = !m.enabled || !m.provider_enabled
+
+                        return (
+                          <label
+                            key={m.id}
+                            className={`flex items-start gap-2.5 p-2 rounded-md border cursor-pointer transition-colors text-xs select-none ${
+                              isChecked
+                                ? "bg-primary/5 border-primary/30"
+                                : "bg-muted/20 hover:bg-muted/40 border-border/60"
+                            }`}
+                          >
+                            <Checkbox
+                              checked={isChecked}
+                              onCheckedChange={(v) => toggleModel(m.id, v === true)}
+                              className="mt-0.5"
+                            />
+                            <div className="flex-1 min-w-0 space-y-0.5">
+                              <div className="font-medium text-foreground truncate">
+                                {m.display_name || m.slug}
+                              </div>
+                              <div className="text-[11px] text-muted-foreground font-mono truncate">
+                                {m.slug}
+                              </div>
+                              {isInactive && (
+                                <div className="flex items-center gap-1 pt-1 flex-wrap">
+                                  {!m.enabled && (
+                                    <Badge variant="destructive" className="text-[9px] px-1.5 py-0 h-4 font-normal">
+                                      Model Disabled
+                                    </Badge>
+                                  )}
+                                  {!m.provider_enabled && (
+                                    <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-4 font-normal text-amber-600 dark:text-amber-400">
+                                      Provider Inactive
+                                    </Badge>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          </label>
+                        )
+                      })}
+                    </div>
+                  </div>
+                )
+              })}
           </div>
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setModelsPlan(null)}>Cancel</Button>
+
+          <DialogFooter className="p-4 border-t bg-muted/10">
+            <Button variant="outline" onClick={() => setModelsPlan(null)}>
+              Cancel
+            </Button>
             <Button onClick={handleSaveModels} disabled={savingModels}>
-              {savingModels ? "Saving…" : "Save"}
+              {savingModels ? "Saving…" : "Save Assignments"}
             </Button>
           </DialogFooter>
         </DialogContent>
