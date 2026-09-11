@@ -8,13 +8,17 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { DocumentValidationIcon } from "@hugeicons/core-free-icons"
 import { getAuditLog } from "@/services/admin/audit"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 
 export function AdminAuditPage() {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:audit", 100),
-    () => getAuditLog(token, 100),
+    authKey(token, "admin:audit", 100),
+    () => getAuditLog(token!, 100),
+    {
+      dedupingInterval: 10_000,
+    },
   )
   const entries = res?.data ?? []
 

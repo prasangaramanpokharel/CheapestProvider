@@ -3,8 +3,6 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
-import useSWR from "swr"
-import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -35,8 +33,10 @@ import {
   Add01Icon,
   Message01Icon,
 } from "@hugeicons/core-free-icons"
-import { createTicket, listTickets } from "@/services/support/tickets"
+import { createTicket } from "@/services/support/tickets"
 import { ApiError } from "@/services/http"
+import { getToken } from "@/services/token"
+import { useTickets } from "@/hooks/use-tickets"
 
 export function SupportPage() {
   const router = useRouter()
@@ -47,21 +47,16 @@ export function SupportPage() {
   const [creating, setCreating] = useState(false)
   const [open, setOpen] = useState(false)
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
-
-  const { data: res, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "support:tickets"),
-    () => listTickets(token),
-  )
-  const tickets = res?.data ?? []
+  const { tickets, isLoading: loading, refresh } = useTickets()
 
   async function handleCreate() {
+    const token = getToken()
     if (!token || !subject || !message) return
     setCreating(true)
     try {
       await createTicket(token, subject, message)
       toast.success(t("ticketCreated"))
-      await mutate()
+      await refresh()
       setOpen(false)
       setSubject("")
       setMessage("")

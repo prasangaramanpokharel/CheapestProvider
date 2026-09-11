@@ -1,9 +1,9 @@
 "use client"
 
+import Link from "next/link"
 import { useTranslations } from "next-intl"
-import useSWR from "swr"
-import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Button } from "@/components/ui/button"
 import {
   Tooltip,
   TooltipContent,
@@ -19,22 +19,15 @@ import {
   ChartBarLineIcon,
   Database01Icon,
   InformationCircleIcon,
+  Layers01Icon,
 } from "@hugeicons/core-free-icons"
-import { getUsageLimits, getUsageSummary } from "@/services/usage/usage"
+import type { UsageWindow } from "@/services/types"
+import { useUsageSummary, useUsageLimits } from "@/hooks/use-usage"
 
 export function UsagePage() {
   const t = useTranslations("usage")
-
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
-
-  const { data, isLoading: loadingSummary } = useSWR(
-    authKey(token || null, "usage:summary"),
-    () => getUsageSummary(token),
-  )
-  const { data: limits, isLoading: loadingLimits } = useSWR(
-    authKey(token || null, "usage:limits"),
-    () => getUsageLimits(token),
-  )
+  const { summary: data, isLoading: loadingSummary } = useUsageSummary()
+  const { limits, isLoading: loadingLimits } = useUsageLimits()
   const loading = loadingSummary || loadingLimits
 
   if (loading) {
@@ -149,16 +142,22 @@ export function UsagePage() {
           </CardContent>
         </Card>
       )}
-      {limits && limits.windows.some((wnd) => wnd.limit_usd > 0) && (
+      {limits && limits.windows?.some((wnd: UsageWindow) => wnd.limit_usd > 0) && (
         <Card>
-          <CardHeader>
-            <CardTitle className="text-lg">{t("limitsTitle")}</CardTitle>
-            <p className="text-sm text-muted-foreground">
-              {t("limitsSubtitle", { plan: limits.plan })}
-            </p>
+          <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <CardTitle className="text-lg">{t("limitsTitle")}</CardTitle>
+              <p className="text-sm text-muted-foreground">
+                {t("limitsSubtitle", { plan: limits.plan })}
+              </p>
+            </div>
+            <Button variant="outline" size="sm" render={<Link href="/plans" />}>
+              <HugeiconsIcon icon={Layers01Icon} strokeWidth={2} className="mr-1.5 size-4" />
+              Adjust Limits
+            </Button>
           </CardHeader>
           <CardContent className="space-y-5">
-            {limits.windows.map((wnd) => {
+            {limits.windows?.map((wnd: UsageWindow) => {
               const unlimited = wnd.limit_usd <= 0
               const pct = unlimited
                 ? 0

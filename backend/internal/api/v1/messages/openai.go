@@ -70,11 +70,11 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	userID := middleware.UserID(r.Context())
 	var req openAIChatRequest
 	if err := httpx.DecodeLenient(r, &req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
+		writeOpenAIError(w, http.StatusBadRequest, "bad_request", "invalid JSON body")
 		return
 	}
 	if req.Model == "" || len(req.Messages) == 0 {
-		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "model and messages are required")
+		writeOpenAIError(w, http.StatusBadRequest, "bad_request", "model and messages are required")
 		return
 	}
 
@@ -131,10 +131,39 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 	}
 	resp, cerr := chat.Process(r.Context(), h.Deps, userID, chatReq, metaFrom(r))
 	if cerr != nil {
-		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
+		writeOpenAIError(w, cerr.Status, cerr.Code, cerr.Message)
 		return
 	}
 	httpx.WriteJSON(w, http.StatusOK, openAIResponse(req.Model, resp))
+}
+
+// openAIErrorType maps gateway error codes to OpenAI error types.
+func openAIErrorType(code string) string {
+	switch code {
+	case "insufficient_funds":
+		return "insufficient_quota"
+	case "usage_limit_reached", "rate_limited":
+		return "rate_limit_error"
+	case "bad_request", "invalid_request", "model_not_found":
+		return "invalid_request_error"
+	case "unauthorized", "invalid_api_key":
+		return "invalid_request_error"
+	default:
+		return "server_error"
+	}
+}
+
+// writeOpenAIError emits the OpenAI error envelope:
+// {"error":{"message","type","param":null,"code"}}.
+func writeOpenAIError(w http.ResponseWriter, status int, code, msg string) {
+	httpx.WriteJSON(w, status, map[string]any{
+		"error": map[string]any{
+			"message": msg,
+			"type":    openAIErrorType(code),
+			"param":   nil,
+			"code":    code,
+		},
+	})
 }
 
 func finishReason(finish string) string {
@@ -187,7 +216,7 @@ func openAIUsage(u provider.Usage) map[string]any {
 		"prompt_tokens":             u.PromptTokens,
 		"completion_tokens":         u.CompletionTokens,
 		"total_tokens":              u.TotalTokens,
-		"prompt_tokens_details":     map[string]int{"cached_tokens": 0},
+		"prompt_tokens_details":     map[string]int{"cached_tokens": u.CacheReadTokens},
 		"completion_tokens_details": map[string]int{"reasoning_tokens": 0},
 	}
 }
@@ -242,7 +271,7 @@ func writeOpenAIStream(w http.ResponseWriter, r *http.Request, d *core.Deps, use
 
 	st, cerr := chat.ProcessStream(sctx, d, userID, req, meta)
 	if cerr != nil {
-		httpx.WriteError(w, cerr.Status, cerr.Code, cerr.Message)
+		writeOpenAIError(w, cerr.Status, cerr.Code, cerr.Message)
 		return
 	}
 	f, ok := prepareSSE(w)
@@ -271,6 +300,9 @@ func writeOpenAIStream(w http.ResponseWriter, r *http.Request, d *core.Deps, use
 	var fReason string
 	seenDone := false // set when the upstream stream reports a terminal event
 	for ev := range st.Events {
+		if ev.Reasoning != "" {
+			chunk(map[string]any{"reasoning_content": ev.Reasoning}, nil, nil)
+		}
 		if ev.Text != "" {
 			sb.WriteString(ev.Text)
 			chunk(map[string]any{"content": ev.Text}, nil, nil)

@@ -141,6 +141,7 @@ func writeAnthropicStream(w http.ResponseWriter, r *http.Request, d *core.Deps, 
 	// reads) so billing logs real token counts instead of just output tokens.
 	// textContent accumulates the streamed text so the stream cache can persist
 	// the full completion on a clean terminal event.
+	thinkingIdx, thinkingOpen := 0, false
 	textIdx, textOpen := 0, false
 	toolIdx := 1
 	var outTok int
@@ -151,7 +152,26 @@ func writeAnthropicStream(w http.ResponseWriter, r *http.Request, d *core.Deps, 
 	seenDone := false // set when the upstream stream reports a terminal event
 
 	for ev := range st.Events {
+		if ev.Reasoning != "" {
+			if !thinkingOpen {
+				send("content_block_start", map[string]any{
+					"type": "content_block_start", "index": thinkingIdx,
+					"content_block": map[string]any{"type": "thinking", "thinking": ""},
+				})
+				thinkingOpen = true
+			}
+			send("content_block_delta", map[string]any{
+				"type": "content_block_delta", "index": thinkingIdx,
+				"delta": map[string]any{"type": "thinking_delta", "thinking": ev.Reasoning},
+			})
+		}
 		if ev.Text != "" {
+			if thinkingOpen {
+				send("content_block_stop", map[string]any{"type": "content_block_stop", "index": thinkingIdx})
+				thinkingOpen = false
+				textIdx = thinkingIdx + 1
+				toolIdx = textIdx + 1
+			}
 			if !textOpen {
 				send("content_block_start", map[string]any{
 					"type": "content_block_start", "index": textIdx,
@@ -166,6 +186,12 @@ func writeAnthropicStream(w http.ResponseWriter, r *http.Request, d *core.Deps, 
 			})
 		}
 		if ev.ToolCall != nil {
+			if thinkingOpen {
+				send("content_block_stop", map[string]any{"type": "content_block_stop", "index": thinkingIdx})
+				thinkingOpen = false
+				textIdx = thinkingIdx + 1
+				toolIdx = textIdx + 1
+			}
 			tc := ev.ToolCall
 			idx := toolIdx
 			toolCalls = append(toolCalls, *tc)
@@ -186,6 +212,9 @@ func writeAnthropicStream(w http.ResponseWriter, r *http.Request, d *core.Deps, 
 			outTok = ev.Usage.CompletionTokens
 			fReason = stopReason(ev.FinishReason)
 		}
+	}
+	if thinkingOpen {
+		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": thinkingIdx})
 	}
 	if textOpen {
 		send("content_block_stop", map[string]any{"type": "content_block_stop", "index": textIdx})

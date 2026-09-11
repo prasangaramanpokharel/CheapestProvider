@@ -21,9 +21,11 @@ import { Label } from "@/components/ui/label"
 import { formatMoney } from "@/lib/utils"
 import { toast } from "sonner"
 import type { Plan } from "@/services/types"
-import { enrollPlan, getCurrentPlan, listPlans } from "@/services/plans/plans"
+import { enrollPlan } from "@/services/plans/plans"
 import { createPayment, type PaymentMethod } from "@/services/payments/payments"
 import { ApiError } from "@/services/http"
+import { getToken } from "@/services/token"
+import { usePlans, useCurrentPlan } from "@/hooks/use-plans"
 import { PlanCard } from "./plan-card"
 
 export function PlansPage() {
@@ -33,30 +35,15 @@ export function PlansPage() {
   const [checkoutPlan, setCheckoutPlan] = useState<Plan | null>(null)
   const [method, setMethod] = useState<PaymentMethod>("oxapay")
 
-  const token = React.useMemo(
-    () => (typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""),
-    []
-  )
-
-  const { data: plansRes, isLoading: loadingPlans, mutate: mutatePlans } = useSWR(
-    authKey(token || null, "plans"),
-    () => listPlans(token),
-  )
-  const {
-    data: current,
-    isLoading: loadingCurrent,
-    mutate: mutateCurrent,
-  } = useSWR(
-    // A 404 here just means the user is on the implicit free tier.
-    authKey(token || null, "plans:current"),
-    () => getCurrentPlan(token).catch(() => null),
-  )
-  const plans = plansRes?.data ?? []
+  const { plans, isLoading: loadingPlans, refresh: refreshPlans } = usePlans()
+  const { current, isLoading: loadingCurrent, refresh: refreshCurrent } = useCurrentPlan()
   const loading = loadingPlans || loadingCurrent
 
   // A free plan enrolls instantly; a paid plan opens the payment-method dialog so
   // the user picks OxaPay or Khalti before being redirected to the gateway.
   const handleEnroll = React.useCallback(async (plan: Plan) => {
+    const token = getToken()
+    if (!token) return
     if (plan.price > 0) {
       setMethod("oxapay")
       setCheckoutPlan(plan)
@@ -66,19 +53,20 @@ export function PlansPage() {
     try {
       await enrollPlan(token, plan.id)
       toast.success(t("enrolled", { plan: plan.name }))
-      await Promise.all([mutatePlans(), mutateCurrent()])
+      await Promise.all([refreshPlans(), refreshCurrent()])
     } catch (err) {
       const msg = err instanceof ApiError ? err.message : t("enrollError")
       toast.error(msg)
     } finally {
       setEnrolling("")
     }
-  }, [token, t, mutatePlans, mutateCurrent])
+  }, [t, refreshPlans, refreshCurrent])
 
   // Buy the selected plan: create a payment carrying the plan id + chosen method,
   // then redirect to the gateway. Settlement credits the wallet and enrolls the plan.
   const handleCheckout = React.useCallback(async () => {
-    if (!checkoutPlan) return
+    const token = getToken()
+    if (!token || !checkoutPlan) return
     setEnrolling(checkoutPlan.id)
     try {
       const payment = await createPayment(token, checkoutPlan.price, method, undefined, checkoutPlan.id)
@@ -93,7 +81,7 @@ export function PlansPage() {
     } finally {
       setEnrolling("")
     }
-  }, [checkoutPlan, method, token, t])
+  }, [checkoutPlan, method, t])
 
   if (loading) {
     return (

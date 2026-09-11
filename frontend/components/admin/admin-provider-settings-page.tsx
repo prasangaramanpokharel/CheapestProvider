@@ -15,10 +15,11 @@ import { useTranslations } from "next-intl"
 
 export function AdminProviderSettingsPage() {
   const t = useTranslations("admin")
-  const token = React.useMemo(() => getToken() || "", [])
+  const token = getToken()
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:provider-settings"),
-    () => adminListProviderSettings(token),
+    authKey(token, "admin:provider-settings"),
+    () => adminListProviderSettings(token!),
+    { dedupingInterval: 10_000 },
   )
   const settings = res?.data ?? []
 

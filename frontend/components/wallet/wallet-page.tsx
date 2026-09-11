@@ -2,8 +2,6 @@
 
 import * as React from "react"
 import { useTranslations } from "next-intl"
-import useSWR from "swr"
-import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import {
   Table,
@@ -28,20 +26,19 @@ import {
   ArrowDown02Icon,
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
-import { getWallet, getTransactions } from "@/services/wallet/wallet"
 import { cn, formatBalance, formatCost, formatUsd, humanize } from "@/lib/utils"
+import { useWallet, useTransactions } from "@/hooks/use-wallet"
 
-const typeMeta: Record<
+const typeConfig: Record<
   string,
   {
     labelKey: string
     variant: "default" | "secondary" | "outline" | "destructive"
   }
 > = {
-  deposit: { labelKey: "typeDeposit", variant: "default" },
+  topup: { labelKey: "typeTopup", variant: "default" },
   usage: { labelKey: "typeUsage", variant: "secondary" },
   refund: { labelKey: "typeRefund", variant: "outline" },
-  promotion: { labelKey: "typePromotion", variant: "default" },
   adjustment: { labelKey: "typeAdjustment", variant: "outline" },
   admin_credit: { labelKey: "typeAdminCredit", variant: "default" },
   admin_debit: { labelKey: "typeAdminDebit", variant: "destructive" },
@@ -52,23 +49,8 @@ const typeMeta: Record<
 
 export function WalletPage() {
   const t = useTranslations("wallet")
-  const token = React.useMemo(
-    () =>
-      typeof window !== "undefined"
-        ? localStorage.getItem("access_token") || ""
-        : "",
-    []
-  )
-
-  const { data: wallet, isLoading: loadingWallet } = useSWR(
-    authKey(token || null, "wallet"),
-    () => getWallet(token),
-  )
-  const { data: txns, isLoading: loadingTxns } = useSWR(
-    authKey(token || null, "wallet:txns"),
-    () => getTransactions(token, 20),
-  )
-  const transactions = txns?.data ?? []
+  const { wallet, isLoading: loadingWallet } = useWallet()
+  const { transactions, isLoading: loadingTxns } = useTransactions(20)
   const loading = loadingWallet || loadingTxns
 
   if (loading) {
@@ -194,7 +176,7 @@ export function WalletPage() {
               </TableHeader>
               <TableBody>
                 {transactions.map((tx) => {
-                  const info = typeMeta[tx.transaction_type]
+                  const info = typeConfig[tx.transaction_type]
                   const label = info ? t(info.labelKey) : humanize(tx.transaction_type)
                   const variant = info?.variant ?? ("outline" as const)
                   return (

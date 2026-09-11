@@ -52,6 +52,8 @@ import {
   formatTime,
 } from "@/lib/utils"
 
+import { getToken } from "@/services/token"
+
 export function AdminUserDetailPage() {
   const params = useParams<{ id: string }>()
   const router = useRouter()
@@ -62,16 +64,17 @@ export function AdminUserDetailPage() {
   const [amount, setAmount] = useState("")
   const [granting, setGranting] = useState(false)
 
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: detail, isLoading: detailLoading, mutate: mutateDetail } = useSWR(
-    authKey(token || null, "admin:user:" + id),
-    () => getUser(token, id),
+    authKey(token, "admin:user", id),
+    () => getUser(token!, id),
+    { dedupingInterval: 5_000 },
   )
   const { data: txRes, isLoading: txnsLoading, mutate: mutateTxns } = useSWR(
-    authKey(token || null, "admin:user:" + id, "txns"),
-    () => getUserTransactions(token, id, 20),
+    authKey(token, "admin:user", id, "txns"),
+    () => getUserTransactions(token!, id, 20),
+    { dedupingInterval: 5_000, keepPreviousData: true },
   )
   const txns = txRes?.data ?? []
   const loading = detailLoading || txnsLoading
@@ -82,7 +85,7 @@ export function AdminUserDetailPage() {
 
   async function handleGrant() {
     const num = Number(amount)
-    if (!num) {
+    if (!token || !num) {
       toast.error(t("enterAmount"))
       return
     }
@@ -100,6 +103,7 @@ export function AdminUserDetailPage() {
   }
 
   async function toggleAdmin(isAdmin: boolean) {
+    if (!token) return
     try {
       if (isAdmin) await revokeRole(token, id, "admin")
       else await assignRole(token, id, "admin")
@@ -111,6 +115,7 @@ export function AdminUserDetailPage() {
   }
 
   async function toggleStatus(active: boolean) {
+    if (!token) return
     try {
       await updateUser(token, id, active ? "suspended" : "active")
       toast.success(active ? t("userSuspended") : t("userActivated"))

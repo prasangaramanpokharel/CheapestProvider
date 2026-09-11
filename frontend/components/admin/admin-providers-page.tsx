@@ -15,6 +15,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { CpuIcon, RefreshIcon, CloudLightningIcon } from "@hugeicons/core-free-icons"
 import { listProviders, updateProvider, syncProviders } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
+import { getToken } from "@/services/token"
 
 // healthVariant maps a provider health status to a badge tone. "unknown" is
 // neutral (no health check has run yet), not an error.
@@ -23,7 +24,7 @@ function healthVariant(status: string): "default" | "secondary" | "destructive" 
     case "healthy":
       return "default"
     case "degraded":
-    case "down":
+      return "secondary"
     case "unhealthy":
       return "destructive"
     default:
@@ -36,14 +37,18 @@ type Provider = { id: string; slug: string; display_name: string; enabled: boole
 export function AdminProvidersPage() {
   const [offset, setOffset] = useState(0)
   const [syncing, setSyncing] = useState(false)
+  const token = getToken()
 
   const PAGE_SIZE = 50
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
 
   const { data: res, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "admin:providers", offset),
-    () => listProviders(token, PAGE_SIZE, offset),
-    { onError: () => toast.error("Failed to load providers") },
+    authKey(token, "admin:providers", offset),
+    () => listProviders(token!, PAGE_SIZE, offset),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 10_000,
+      onError: () => toast.error("Failed to load providers"),
+    },
   )
   const providers = (res?.data || []) as Provider[]
   const total = res?.total ?? 0

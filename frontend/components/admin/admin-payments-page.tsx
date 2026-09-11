@@ -12,16 +12,21 @@ import { CreditCardIcon } from "@hugeicons/core-free-icons"
 import { adminListPayments } from "@/services/admin/payments"
 import { formatMoney } from "@/lib/utils"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 
 export function AdminPaymentsPage() {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const [offset, setOffset] = useState(0)
   const PAGE_SIZE = 50
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:payments", offset),
-    () => adminListPayments(token, offset, PAGE_SIZE),
+    authKey(token, "admin:payments", offset),
+    () => adminListPayments(token!, offset, PAGE_SIZE),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 5_000,
+    },
   )
   const total = res?.total ?? 0
   const payments = res?.data ?? []

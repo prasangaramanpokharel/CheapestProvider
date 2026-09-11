@@ -271,6 +271,26 @@ export interface Paginated<T> {
 }
 
 
+// Model represents an AI model in the gateway catalog.
+export interface Model {
+  id: string
+  slug: string
+  provider_slug: string
+  display_name: string
+  upstream_model_id?: string | null
+  enabled: boolean
+  provider_enabled?: boolean
+  input_cost: number
+  output_cost: number
+  cache_read_cost?: number
+  context_window?: number | null
+  supports_stream?: boolean
+  supports_tools?: boolean
+  supports_images?: boolean
+  supports_reasoning?: boolean
+  fallback_vision?: string | null
+}
+
 // AdminUserDetail is the enriched per-user admin drill-down.
 export interface AdminUserDetail {
   user: User & { balance?: number; referral_code?: string }

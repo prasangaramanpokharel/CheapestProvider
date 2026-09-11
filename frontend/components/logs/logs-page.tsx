@@ -1,8 +1,6 @@
 "use client"
 
 import { useState } from "react"
-import useSWR from "swr"
-import { authKey } from "@/hooks/swr-keys"
 import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -37,8 +35,8 @@ import {
   RefreshIcon,
 } from "@hugeicons/core-free-icons"
 import type { UsageLog } from "@/services/types"
-import { getLogs, refreshLogs } from "@/services/logs/logs"
 import { cn, formatCost, formatTokens, formatLatency, formatTime } from "@/lib/utils"
+import { useLogs } from "@/hooks/use-logs"
 
 const PAGE_SIZE = 25
 
@@ -50,13 +48,39 @@ const STATUS_STYLE: Record<string, string> = {
   cancelled: "bg-muted text-muted-foreground border-border",
 }
 
-function statusCode(status: string): number {
-  switch (status) {
+function statusBadge(code: number) {
+  if (code >= 200 && code < 300) return <Badge variant="secondary">{code}</Badge>
+  if (code >= 400 && code < 500) return <Badge variant="outline">{code}</Badge>
+  return <Badge variant="destructive">{code}</Badge>
+}
+
+function parseStatusCode(status: string): number {
+  const n = parseInt(status, 10)
+  if (!isNaN(n) && n > 0) return n
+  switch (status.toLowerCase()) {
     case "success":
+    case "ok":
       return 200
-    case "error":
+    case "bad_request":
+      return 400
+    case "unauthorized":
+      return 401
+    case "forbidden":
+      return 403
+    case "not_found":
+      return 404
+    case "rate_limited":
+    case "rate_limit_exceeded":
+      return 429
+    case "internal_error":
+    case "server_error":
       return 500
+    case "bad_gateway":
+      return 502
+    case "service_unavailable":
+      return 503
     case "timeout":
+    case "gateway_timeout":
       return 504
     case "cancelled":
       return 499
@@ -71,19 +95,12 @@ export function LogsPageView() {
   const [offset, setOffset] = useState(0)
   const [expanded, setExpanded] = useState<string | null>(null)
 
-  const token =
-    typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
-
-  const { data: page, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "logs", status, search, PAGE_SIZE, offset),
-    () =>
-      getLogs(token, {
-        status: status === "all" ? undefined : status,
-        search: search || undefined,
-        limit: PAGE_SIZE,
-        offset,
-      }),
-  )
+  const { page, isLoading: loading, refresh } = useLogs({
+    status: status === "all" ? undefined : status,
+    search: search || undefined,
+    limit: PAGE_SIZE,
+    offset,
+  })
 
   const rows = page?.data ?? []
   const total = page?.total ?? 0
@@ -99,7 +116,7 @@ export function LogsPageView() {
             Every request through the gateway — tokens, cost and latency.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={async () => { refreshLogs(); await mutate() }}>
+        <Button variant="outline" size="sm" onClick={() => refresh()}>
           <HugeiconsIcon icon={RefreshIcon} strokeWidth={2} className="size-4" />
           Refresh
         </Button>
@@ -275,7 +292,7 @@ function LogRow({
         </TableCell>
         <TableCell className="text-right">
           <Badge variant="outline" className={cn("font-mono text-[10px]", style)}>
-            {statusCode(row.request_status)}
+            {parseStatusCode(row.request_status)}
           </Badge>
         </TableCell>
         <TableCell className="text-right">

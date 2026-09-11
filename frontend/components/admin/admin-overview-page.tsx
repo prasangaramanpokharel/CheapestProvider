@@ -18,13 +18,15 @@ import {
   Settings01Icon,
 } from "@hugeicons/core-free-icons"
 import { getHealth, getUsage } from "@/services/admin/users"
+import { getToken } from "@/services/token"
 
 export function AdminOverviewPage() {
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: healthData, isLoading: healthLoading } = useSWR<{ database?: { ok: boolean }; providers?: unknown[] }>(
-    authKey(token || null, "admin:health"),
-    () => getHealth(token),
+    authKey(token, "admin:health"),
+    () => getHealth(token!),
+    { dedupingInterval: 10_000 },
   )
   const { data: usageData, isLoading: usageLoading } = useSWR<{
     total_users?: number
@@ -38,8 +40,9 @@ export function AdminOverviewPage() {
       cache_read_tokens?: number
     }
   }>(
-    authKey(token || null, "admin:usage"),
-    () => getUsage(token),
+    authKey(token, "admin:usage"),
+    () => getUsage(token!),
+    { dedupingInterval: 10_000 },
   )
 
   const loading = healthLoading || usageLoading

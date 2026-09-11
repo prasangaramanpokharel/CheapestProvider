@@ -4,8 +4,6 @@ import * as React from "react"
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 import { useTranslations } from "next-intl"
-import useSWR from "swr"
-import { authKey } from "@/hooks/swr-keys"
 import { useMe } from "@/hooks/use-me"
 import { AspectRatio } from "@/components/ui/aspect-ratio"
 import { PlanBadge } from "@/components/plan-badge"
@@ -37,23 +35,19 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { CheckmarkBadge01Icon } from "@hugeicons/core-free-icons"
 import { toast } from "sonner"
 import { updateProfile, deleteAccount } from "@/services/auth/auth"
-import { getReferralOverview } from "@/services/referrals/referrals"
 import { ApiError } from "@/services/http"
+import { getToken } from "@/services/token"
+import { useReferralOverview } from "@/hooks/use-referrals"
 
 export function ProfilePage() {
   const t = useTranslations("profile")
   const router = useRouter()
-  const { user, isLoading: loadingUser, refresh } = useMe()
+  const { user, isLoading: loadingUser, refresh, optimisticUpdateUser } = useMe()
   const [saving, setSaving] = useState(false)
   const [name, setName] = useState("")
   const [justSaved, setJustSaved] = useState(false)
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
-
-  const { data: referral, isLoading: loadingReferral } = useSWR(
-    authKey(token || null, "referrals"),
-    () => getReferralOverview(token).catch(() => null),
-  )
+  const { referral, isLoading: loadingReferral } = useReferralOverview()
   const referralCode = referral?.code ?? ""
   const loading = loadingUser || loadingReferral
 
@@ -64,21 +58,25 @@ export function ProfilePage() {
   }, [user])
 
   async function handleSave() {
+    const token = getToken()
     if (!token) return
     setSaving(true)
     try {
+      optimisticUpdateUser({ name })
       await updateProfile(token, name)
       await refresh()
       setJustSaved(true)
       toast.success(t("profileUpdated"))
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
+      await refresh()
     } finally {
       setSaving(false)
     }
   }
 
   async function handleDelete() {
+    const token = getToken()
     if (!token) return
     try {
       await deleteAccount(token)

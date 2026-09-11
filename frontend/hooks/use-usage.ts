@@ -1,0 +1,47 @@
+"use client"
+
+import useSWR from "swr"
+import { getToken } from "@/services/token"
+import { getUsageSummary, getUsageLimits } from "@/services/usage/usage"
+import type { UsageSummary, UsageLimits } from "@/services/types"
+import { authKey } from "./swr-keys"
+
+// Current user usage summary (tokens, cost, requests).
+export function useUsageSummary() {
+  const token = getToken()
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    authKey(token, "usage:summary"),
+    () => getUsageSummary(token!),
+    {
+      dedupingInterval: 5_000,
+    },
+  )
+
+  return {
+    summary: (data ?? null) as UsageSummary | null,
+    error,
+    isLoading,
+    isValidating,
+    refresh: mutate,
+  }
+}
+
+// User rolling limits and throughput caps.
+export function useUsageLimits() {
+  const token = getToken()
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    authKey(token, "usage:limits"),
+    () => getUsageLimits(token!),
+    {
+      dedupingInterval: 10_000,
+    },
+  )
+
+  return {
+    limits: (data ?? null) as UsageLimits | null,
+    error,
+    isLoading,
+    isValidating,
+    refresh: mutate,
+  }
+}

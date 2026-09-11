@@ -12,17 +12,18 @@ import { toast } from "sonner"
 import { listSettings, updateSettings } from "@/services/admin/settings"
 import { ApiError } from "@/services/http"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 
 export function AdminSettingsPage() {
   const t = useTranslations("admin.settingsPage")
   const [settings, setSettings] = useState<Array<{ key: string; value: string; description: string }>>([])
   const [saving, setSaving] = useState(false)
-
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:settings"),
-    () => listSettings(token),
+    authKey(token, "admin:settings"),
+    () => listSettings(token!),
+    { dedupingInterval: 10_000 },
   )
 
   React.useEffect(() => {

@@ -9,15 +9,17 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { ShieldIcon } from "@hugeicons/core-free-icons"
 import { adminListRoles } from "@/services/admin/records"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { useTranslations } from "next-intl"
 
 export function AdminRolesPage() {
   const t = useTranslations("admin")
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:roles"),
-    () => adminListRoles(token),
+    authKey(token, "admin:roles"),
+    () => adminListRoles(token!),
+    { dedupingInterval: 10_000 },
   )
   const roles = res?.data ?? []
 

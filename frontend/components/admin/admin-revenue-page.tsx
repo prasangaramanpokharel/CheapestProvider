@@ -18,15 +18,16 @@ import {
   InformationCircleIcon,
 } from "@hugeicons/core-free-icons"
 import { getRevenue } from "@/services/admin/revenue"
+import { getToken } from "@/services/token"
 
 export function AdminRevenuePage() {
   const t = useTranslations("admin.revenuePage")
-
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:revenue"),
-    () => getRevenue(token),
+    authKey(token, "admin:revenue"),
+    () => getRevenue(token!),
+    { dedupingInterval: 10_000 },
   )
 
   const rev = data?.revenue

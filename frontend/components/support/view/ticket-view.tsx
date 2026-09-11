@@ -3,13 +3,11 @@
 import { useState } from "react"
 import Link from "next/link"
 import { useTranslations } from "next-intl"
-import useSWR from "swr"
-
-import { authKey } from "@/hooks/swr-keys"
 import { getToken } from "@/services/token"
-import { getTicket, replyToTicket } from "@/services/support/tickets"
+import { replyToTicket } from "@/services/support/tickets"
 import { ApiError } from "@/services/http"
 import type { Ticket } from "@/services/types"
+import { useTicket } from "@/hooks/use-tickets"
 
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -36,10 +34,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
   const [reply, setReply] = useState("")
   const [sending, setSending] = useState(false)
 
-  const { data: ticket, isLoading, mutate } = useSWR(
-    authKey(token || null, "ticket", ticketId),
-    () => getTicket(token, ticketId),
-  )
+  const { ticket, isLoading, refresh } = useTicket(ticketId)
 
   // Resolved/closed tickets are read-only; reopening happens by filing a new one.
   const locked = ticket?.status === "resolved" || ticket?.status === "closed"
@@ -50,7 +45,7 @@ export function TicketView({ ticketId }: { ticketId: string }) {
     try {
       await replyToTicket(token, ticketId, reply.trim())
       setReply("")
-      await mutate()
+      await refresh()
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
     } finally {

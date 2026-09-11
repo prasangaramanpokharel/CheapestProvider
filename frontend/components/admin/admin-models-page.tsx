@@ -44,6 +44,7 @@ import {
 import { listModels, updateModel, updateModelPricing, createModel, listProviders } from "@/services/admin/catalog"
 import { ApiError } from "@/services/http"
 import { formatCost } from "@/lib/utils"
+import { getToken } from "@/services/token"
 
 interface Model {
   id: string
@@ -55,12 +56,13 @@ interface Model {
   provider_enabled?: boolean
   input_cost?: number
   output_cost?: number
+  cache_read_cost?: number
+  context_window?: number | null
   supports_stream?: boolean
   supports_tools?: boolean
   supports_images?: boolean
   supports_reasoning?: boolean
   fallback_vision?: string | null
-  context_window?: number | null
 }
 
 interface Provider {
@@ -111,11 +113,15 @@ export function AdminModelsPage() {
   const [creating, setCreating] = useState(false)
 
   const PAGE_SIZE = 50
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "admin:models", offset),
-    () => listModels(token, PAGE_SIZE, offset),
+    authKey(token, "admin:models", offset),
+    () => listModels(token!, PAGE_SIZE, offset),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 10_000,
+    },
   )
   const allModels = (res?.data as Model[]) ?? []
   const models = allModels
@@ -141,8 +147,9 @@ export function AdminModelsPage() {
   const total = res?.total ?? 0
 
   const { data: provRes } = useSWR(
-    token ? authKey(token, "admin:providers", "all") : null,
-    () => listProviders(token, 100, 0),
+    authKey(token, "admin:providers", "all"),
+    () => listProviders(token!, 100, 0),
+    { dedupingInterval: 60_000, revalidateOnFocus: false },
   )
   const providers = (provRes?.data as Provider[]) ?? []
 

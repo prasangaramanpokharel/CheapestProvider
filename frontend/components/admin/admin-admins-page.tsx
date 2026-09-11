@@ -9,15 +9,17 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { UserMultipleIcon } from "@hugeicons/core-free-icons"
 import { adminListAdmins } from "@/services/admin/records"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { useTranslations } from "next-intl"
 
 export function AdminAdminsPage() {
   const t = useTranslations("admin")
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, "admin:admins"),
-    () => adminListAdmins(token),
+    authKey(token, "admin:admins"),
+    () => adminListAdmins(token!),
+    { dedupingInterval: 10_000 },
   )
   const members = res?.data ?? []
 

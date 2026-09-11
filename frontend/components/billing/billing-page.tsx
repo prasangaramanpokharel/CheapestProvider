@@ -2,6 +2,7 @@
 
 import { useState } from "react"
 import Image from "next/image"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -25,6 +26,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ExternalLinkIcon,
   Download01Icon,
+  Layers01Icon,
 } from "@hugeicons/core-free-icons"
 import { createPayment, downloadReceipt, type PaymentMethod } from "@/services/payments/payments"
 import { usePayments } from "@/hooks/use-payments"
@@ -96,9 +98,21 @@ export function BillingPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
-        <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h2 className="text-2xl font-bold tracking-tight">{t("title")}</h2>
+          <p className="text-sm text-muted-foreground">{t("subtitle")}</p>
+        </div>
+        <Button variant="outline" size="sm" render={<Link href="/plans" />}>
+          <HugeiconsIcon icon={Layers01Icon} strokeWidth={2} className="mr-1.5 size-4" />
+          {t("viewPlans")}
+        </Button>
+      </div>
+
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 rounded-lg border border-primary/20 bg-primary/5 p-4">
+        <p className="text-sm text-muted-foreground">
+          <strong className="text-foreground">Subscription vs Top-ups:</strong> {t("planVsCreditTip")}
+        </p>
       </div>
 
       <div className="flex flex-col gap-6 lg:flex-row">

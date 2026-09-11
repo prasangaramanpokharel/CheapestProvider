@@ -59,10 +59,11 @@ const emptyForm: PlanInput = {
 }
 
 export function AdminPlansPage() {
-  const token = React.useMemo(() => getToken() || "", [])
+  const token = getToken()
   const { data: res, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "admin:plans"),
-    () => adminListPlans(token),
+    authKey(token, "admin:plans"),
+    () => adminListPlans(token!),
+    { dedupingInterval: 10_000 },
   )
   const plans = res?.data ?? []
 
@@ -75,8 +76,9 @@ export function AdminPlansPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [savingModels, setSavingModels] = useState(false)
   const { data: modelRes } = useSWR(
-    modelsPlan ? authKey(token || null, "admin:models:all") : null,
-    () => listModels(token, 500, 0),
+    modelsPlan ? authKey(token, "admin:models:all") : null,
+    () => listModels(token!, 500, 0),
+    { dedupingInterval: 60_000, revalidateOnFocus: false },
   )
   const models = ((modelRes?.data ?? []) as AdminModel[]).filter(m => m.enabled && m.provider_enabled)
   const byProvider = models.reduce<Record<string, AdminModel[]>>((acc, m) => {
@@ -136,6 +138,7 @@ export function AdminPlansPage() {
   }
 
   async function openModels(p: Plan) {
+    if (!token) return
     setModelsPlan(p)
     setSelected(new Set())
     try {

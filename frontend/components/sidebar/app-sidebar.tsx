@@ -44,6 +44,7 @@ import {
   Layers01Icon,
 } from "@hugeicons/core-free-icons"
 import { LanguageMenuSection } from "@/components/i18n/language-menu-section"
+import { preloadRoute } from "@/hooks/use-preloads"
 
 interface NavItem {
   title: string
@@ -100,7 +101,16 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
       <SidebarHeader>
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton size="lg" render={<Link href="/" />}>
+            <SidebarMenuButton
+              size="lg"
+              render={
+                <Link
+                  href="/"
+                  onMouseEnter={() => preloadRoute("/")}
+                  onFocus={() => preloadRoute("/")}
+                />
+              }
+            >
               <div className="flex aspect-square size-8 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10">
                 <Image
                   src="/images/sidebar/1.png"
@@ -128,7 +138,13 @@ export function AppSidebar({ ...props }: React.ComponentProps<typeof Sidebar>) {
                   <SidebarMenuItem key={item.title}>
                     <SidebarMenuButton
                       isActive={pathname === item.url}
-                      render={<Link href={item.url} />}
+                      render={
+                        <Link
+                          href={item.url}
+                          onMouseEnter={() => preloadRoute(item.url)}
+                          onFocus={() => preloadRoute(item.url)}
+                        />
+                      }
                       tooltip={t(`nav.${item.title}`)}
                     >
                       <HugeiconsIcon

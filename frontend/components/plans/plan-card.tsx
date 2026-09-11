@@ -40,6 +40,12 @@ function PlanCardBase({ plan, active, enrolling, onEnroll }: PlanCardProps) {
           <span className="text-3xl font-bold">${plan.price.toFixed(2)}</span>
           <span className="text-sm text-muted-foreground"> / {t("perDays", { days: plan.duration_days })}</span>
         </div>
+        {plan.price > 0 && (
+          <div className="rounded-md bg-primary/10 border border-primary/20 px-3 py-1.5 text-xs font-medium text-primary flex items-center justify-between">
+            <span>Includes spendable credits</span>
+            <span className="font-mono font-bold">${(plan.price * (1 + plan.bonus_percent / 100)).toFixed(2)}</span>
+          </div>
+        )}
         {plan.description && (
           <p className="text-sm text-muted-foreground">{plan.description}</p>
         )}

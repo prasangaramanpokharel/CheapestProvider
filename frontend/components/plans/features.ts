@@ -33,6 +33,8 @@ export function planFeatures(plan: Plan): Feature[] {
     paid
       ? { key: "creditPaid", included: true, vars: { credit, bonus: plan.bonus_percent } }
       : { key: "creditFree", included: true },
+    { key: "limit5h", included: true, vars: { limit: plan.limit_5h_usd.toFixed(2) } },
+    { key: "limit7d", included: true, vars: { limit: plan.limit_7d_usd.toFixed(2) } },
     { key: "premiumModels", included: paid },
     { key: "namedModel", included: paid },
     { key: "priority", included: paid },

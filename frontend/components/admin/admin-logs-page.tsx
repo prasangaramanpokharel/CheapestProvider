@@ -12,6 +12,7 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { CodeIcon, ArrowDown01Icon, ArrowRight01Icon } from "@hugeicons/core-free-icons"
 import { adminListLogs, adminListErrors } from "@/services/admin/records"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { useTranslations } from "next-intl"
 
 function statusVariant(s: string): "default" | "secondary" | "destructive" | "outline" {
@@ -24,7 +25,7 @@ function statusVariant(s: string): "default" | "secondary" | "destructive" | "ou
 // drives the Errors view (failed requests only, no status filter).
 export function AdminLogsPage({ errorsOnly = false }: { errorsOnly?: boolean }) {
   const t = useTranslations("admin")
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
   const [search, setSearch] = useState("")
   const [status, setStatus] = useState("")
   const [offset, setOffset] = useState(0)
@@ -32,10 +33,14 @@ export function AdminLogsPage({ errorsOnly = false }: { errorsOnly?: boolean }) 
 
   const key = errorsOnly ? "admin:errors" : "admin:logs"
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, `${key}:${search}:${status}:${offset}`),
+    authKey(token, key, search, status, offset),
     () => errorsOnly
-      ? adminListErrors(token, { search, offset })
-      : adminListLogs(token, { search, status, offset }),
+      ? adminListErrors(token!, { search, offset })
+      : adminListLogs(token!, { search, status, offset }),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 5_000,
+    },
   )
   const logs = res?.data ?? []
   const total = res?.total ?? 0

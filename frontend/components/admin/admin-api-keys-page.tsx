@@ -12,17 +12,22 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { KeyframeIcon } from "@hugeicons/core-free-icons"
 import { adminListApiKeys } from "@/services/admin/records"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { useTranslations } from "next-intl"
 
 export function AdminApiKeysPage() {
   const t = useTranslations("admin")
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
   const [search, setSearch] = useState("")
   const [offset, setOffset] = useState(0)
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, `admin:apikeys:${search}:${offset}`),
-    () => adminListApiKeys(token, { search, offset }),
+    authKey(token, "admin:apikeys", search, offset),
+    () => adminListApiKeys(token!, { search, offset }),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 5_000,
+    },
   )
   const keys = res?.data ?? []
   const total = res?.total ?? 0

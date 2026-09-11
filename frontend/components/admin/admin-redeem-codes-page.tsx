@@ -3,9 +3,8 @@
 import * as React from "react"
 import { useState } from "react"
 import { useTranslations } from "next-intl"
-import useSWR from "swr"
-import { authKey } from "@/hooks/swr-keys"
 import { useAdminRedeemCodes } from "@/hooks/use-redeem-codes"
+import { usePlans } from "@/hooks/use-plans"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { TablePagination } from "@/components/admin/table-pagination"
 import { Button } from "@/components/ui/button"
@@ -74,12 +73,9 @@ export function AdminRedeemCodesPage() {
   const [count, setCount] = useState(1)
   const [expiresAt, setExpiresAt] = useState("")
 
-  const token = React.useMemo(() => getToken() || "", [])
-  const { data: plansRes } = useSWR(
-    authKey(token || null, "plans"),
-    () => listPlans(token),
-  )
-  const plans = (plansRes?.data ?? []).filter((p) => p.status === "active")
+  const token = getToken()
+  const { plans: rawPlans } = usePlans()
+  const plans = rawPlans.filter((p) => p.status === "active")
 
   async function handleGenerate() {
     if (!token || (credit <= 0 && !planId)) return
@@ -102,6 +98,7 @@ export function AdminRedeemCodesPage() {
   }
 
   async function handleToggle(c: RedeemCode) {
+    if (!token) return
     try {
       await adminSetRedeemCodeStatus(token, c.id, c.status === "disabled" ? "active" : "disabled")
       await refresh()
@@ -111,6 +108,7 @@ export function AdminRedeemCodesPage() {
   }
 
   async function handleDelete(c: RedeemCode) {
+    if (!token) return
     try {
       await adminDeleteRedeemCode(token, c.id)
       toast.success(t("deleted"))

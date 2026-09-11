@@ -11,16 +11,21 @@ import { HugeiconsIcon } from "@hugeicons/react"
 import { ConnectIcon } from "@hugeicons/core-free-icons"
 import { adminListWebhooks } from "@/services/admin/records"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { useTranslations } from "next-intl"
 
 export function AdminWebhooksPage() {
   const t = useTranslations("admin")
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
   const [offset, setOffset] = useState(0)
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, `admin:webhooks:${offset}`),
-    () => adminListWebhooks(token, { offset }),
+    authKey(token, "admin:webhooks", offset),
+    () => adminListWebhooks(token!, { offset }),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 5_000,
+    },
   )
   const events = res?.data ?? []
   const total = res?.total ?? 0

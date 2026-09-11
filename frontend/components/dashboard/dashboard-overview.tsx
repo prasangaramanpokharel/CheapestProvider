@@ -1,6 +1,7 @@
 "use client"
 
 import * as React from "react"
+import Link from "next/link"
 import { useTranslations } from "next-intl"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +12,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Progress, ProgressValue } from "@/components/ui/progress"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   Wallet02Icon,
@@ -20,9 +22,12 @@ import {
   InformationCircleIcon,
   Clock01Icon,
   RefreshIcon,
+  Layers01Icon,
 } from "@hugeicons/core-free-icons"
-import type { DashboardData } from "@/services/types"
+import type { DashboardData, UsageWindow } from "@/services/types"
 import { useDashboard } from "@/hooks/use-dashboard"
+import { useUsageLimits } from "@/hooks/use-usage"
+import { useCurrentPlan } from "@/hooks/use-plans"
 import { formatBalance, formatCost, formatTokens, formatLatency, formatTime, formatUsd } from "@/lib/utils"
 
 interface DashboardOverviewProps {
@@ -35,12 +40,14 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
   const t = useTranslations("dashboard")
   const tc = useTranslations("common")
   const { data: fetched, isLoading: selfLoading, refresh } = useDashboard()
+  const { limits, refresh: refreshLimits } = useUsageLimits()
+  const { current: currentPlan, refresh: refreshPlan } = useCurrentPlan()
   const [refreshing, setRefreshing] = React.useState(false)
 
   async function handleRefresh() {
     setRefreshing(true)
     try {
-      await refresh()
+      await Promise.all([refresh(), refreshLimits(), refreshPlan()])
     } finally {
       setRefreshing(false)
     }
@@ -48,6 +55,11 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
 
   const data = dataProp ?? fetched ?? undefined
   const loading = loadingProp ?? (dataProp === undefined && selfLoading)
+
+  const planName = currentPlan?.plan?.name || limits?.plan || "free"
+  const isFree = planName === "free"
+  const expiryDate = currentPlan?.expiry_date ? new Date(currentPlan.expiry_date) : null
+  const daysLeft = expiryDate ? Math.max(0, Math.ceil((expiryDate.getTime() - Date.now()) / (1000 * 60 * 60 * 24))) : null
 
   if (loading) {
     return (
@@ -78,6 +90,68 @@ export function DashboardOverview({ data: dataProp, loading: loadingProp }: Dash
           {tc("refresh")}
         </Button>
       </div>
+
+      {/* Plan & Throughput Limits Section */}
+      <Card className="border-primary/20 bg-linear-to-b from-card to-primary/[0.02]">
+        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pb-3">
+          <div>
+            <div className="flex items-center gap-2">
+              <CardTitle className="text-base font-semibold">{t("planAndLimits")}</CardTitle>
+              <Badge variant={isFree ? "secondary" : "default"} className="capitalize">
+                {planName}
+              </Badge>
+            </div>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              {isFree ? t("freeTierHint") : t("paidPlanHint")}
+              {daysLeft !== null && ` · ${t("expiresIn", { days: daysLeft })}`}
+            </p>
+          </div>
+          <Button variant={isFree ? "default" : "outline"} size="sm" render={<Link href="/plans" />}>
+            <HugeiconsIcon icon={Layers01Icon} strokeWidth={2} className="mr-1.5 size-4" />
+            {isFree ? t("upgradePlan") : t("managePlan")}
+          </Button>
+        </CardHeader>
+        <CardContent className="pt-0">
+          <div className="grid gap-4 sm:grid-cols-2">
+            {limits?.windows?.map((wnd: UsageWindow) => {
+              const unlimited = wnd.limit_usd <= 0
+              const pct = unlimited ? 0 : Math.min(100, Math.round((wnd.spent_usd / wnd.limit_usd) * 100))
+              const isWarning = pct >= 80
+              const is5h = wnd.window === "5h"
+              return (
+                <div key={wnd.window} className="rounded-lg border p-3.5 space-y-2 bg-background/50">
+                  <div className="flex items-center justify-between text-xs">
+                    <span className="flex items-center gap-1 font-medium text-foreground">
+                      {is5h ? t("burstLimit") : t("sustainedLimit")}
+                      <Tooltip>
+                        <TooltipTrigger>
+                          <span className="cursor-help">
+                            <HugeiconsIcon icon={InformationCircleIcon} strokeWidth={2} className="size-3.5 text-muted-foreground/60" />
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>{is5h ? t("burstLimitHint") : t("sustainedLimitHint")}</TooltipContent>
+                      </Tooltip>
+                    </span>
+                    <span className={`font-mono tabular-nums ${isWarning ? "text-amber-500 font-bold" : "text-muted-foreground"}`}>
+                      {unlimited ? "Unlimited" : `$${wnd.spent_usd.toFixed(2)} / $${wnd.limit_usd.toFixed(2)} (${pct}%)`}
+                    </span>
+                  </div>
+                  {!unlimited && (
+                    <Progress value={pct}>
+                      <ProgressValue className={pct >= 90 ? "bg-destructive" : pct >= 75 ? "bg-amber-500" : undefined} />
+                    </Progress>
+                  )}
+                  {is5h && isWarning && !unlimited && (
+                    <p className="text-[11px] text-amber-500 font-medium">
+                      {t("approachingLimit", { percent: pct })}
+                    </p>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+        </CardContent>
+      </Card>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <Card>

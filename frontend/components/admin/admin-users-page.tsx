@@ -42,6 +42,7 @@ import {
 } from "@hugeicons/core-free-icons"
 import { listUsers, createUser } from "@/services/admin/users"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { ApiError } from "@/services/http"
 
 const STATUSES = [
@@ -64,17 +65,22 @@ export function AdminUsersPage() {
   const [error, setError] = useState("")
 
   const PAGE_SIZE = 50
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "admin:users", PAGE_SIZE, offset, search || undefined, status || undefined),
-    () => listUsers(token, PAGE_SIZE, offset, search || undefined, status || undefined),
+    authKey(token, "admin:users", PAGE_SIZE, offset, search || undefined, status || undefined),
+    () => listUsers(token!, PAGE_SIZE, offset, search || undefined, status || undefined),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 5_000,
+    },
   )
   const users = res?.data ?? []
   const total = res?.total ?? 0
   const counts = res?.counts ?? {}
 
   const handleCreate = async () => {
+    if (!token) return
     setCreating(true)
     setError("")
     try {

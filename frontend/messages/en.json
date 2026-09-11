@@ -248,7 +248,20 @@
     "requests": "{count} requests",
     "tokens": "{tokens} tokens",
     "noActivity": "No activity yet",
-    "noActivityHint": "Make your first API request to see data here"
+    "noActivityHint": "Make your first API request to see data here",
+    "planAndLimits": "Plan & Throughput Limits",
+    "activePlan": "Active Plan",
+    "freeTier": "Free Tier",
+    "freeTierHint": "Open model pool with standard burst protection",
+    "paidPlanHint": "High-throughput priority routing with flagship models",
+    "upgradePlan": "Upgrade Plan",
+    "managePlan": "Manage Plan",
+    "expiresIn": "Expires in {days} days",
+    "burstLimit": "5-Hour Burst Limit",
+    "burstLimitHint": "Rolling 5-hour spend cap. Automatically recovers continuously as earlier requests pass the 5-hour mark.",
+    "sustainedLimit": "7-Day Sustained Limit",
+    "sustainedLimitHint": "Rolling 7-day spend cap to ensure sustained platform availability.",
+    "approachingLimit": "Approaching 5h burst limit ({percent}%). Upgrade for higher throughput."
   },
   "usage": {
     "title": "Usage",
@@ -295,6 +308,9 @@
       "failover": "Automatic model failover",
       "creditPaid": "${credit} wallet credit (+{bonus}% bonus)",
       "creditFree": "Pay-as-you-go wallet credit",
+      "limit5h": "${limit} burst limit (5-hour rolling)",
+      "limit7d": "${limit} sustained limit (7-day rolling)",
+      "creditDeposit": "100% of price credited to wallet (${credit})",
       "premiumModels": "Premium models (Claude / GPT) via auto",
       "namedModel": "Pin a specific model by name",
       "priority": "Priority routing & higher limits"
@@ -536,7 +552,9 @@
     "customAmount": "Custom",
     "customAmountDesc": "Enter your own amount",
     "invoice": "Invoice",
-    "minTopUpHint": "Minimum top-up is {amount}."
+    "minTopUpHint": "Minimum top-up is {amount}.",
+    "planVsCreditTip": "Subscribing to a Plan adds credits to your wallet AND raises your 5-hour throughput limits. Use top-up packages below if you only need extra credits on your current plan.",
+    "viewPlans": "View Plans & Limits"
   },
   "referral": {
     "loadError": "Failed to load referrals",

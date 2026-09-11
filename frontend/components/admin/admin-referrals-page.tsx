@@ -12,16 +12,21 @@ import { Share08Icon } from "@hugeicons/core-free-icons"
 import { adminListReferrals } from "@/services/admin/records"
 import { formatMoney } from "@/lib/utils"
 import { authKey } from "@/hooks/swr-keys"
+import { getToken } from "@/services/token"
 import { useTranslations } from "next-intl"
 
 export function AdminReferralsPage() {
   const t = useTranslations("admin")
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
   const [offset, setOffset] = useState(0)
 
   const { data: res, isLoading: loading } = useSWR(
-    authKey(token || null, `admin:referrals:${offset}`),
-    () => adminListReferrals(token, { offset }),
+    authKey(token, "admin:referrals", offset),
+    () => adminListReferrals(token!, { offset }),
+    {
+      keepPreviousData: true,
+      dedupingInterval: 5_000,
+    },
   )
   const refs = res?.data ?? []
   const total = res?.total ?? 0

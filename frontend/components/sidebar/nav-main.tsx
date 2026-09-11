@@ -11,6 +11,7 @@ import {
   SidebarMenuItem,
 } from "@/components/ui/sidebar"
 import { HugeiconsIcon } from "@hugeicons/react"
+import { preloadRoute } from "@/hooks/use-preloads"
 
 export function NavMain({
   items,
@@ -32,7 +33,13 @@ export function NavMain({
             <SidebarMenuItem key={item.title}>
               <SidebarMenuButton
                 isActive={pathname === item.url}
-                render={<Link href={item.url} />}
+                render={
+                  <Link
+                    href={item.url}
+                    onMouseEnter={() => preloadRoute(item.url)}
+                    onFocus={() => preloadRoute(item.url)}
+                  />
+                }
                 tooltip={item.title}
               >
                 {item.icon && (

@@ -32,6 +32,7 @@ import {
 import type { Ticket } from "@/services/types"
 import { listTickets as adminListTickets, getTicket, replyToTicket, updateTicketStatus } from "@/services/admin/tickets"
 import { ApiError } from "@/services/http"
+import { getToken } from "@/services/token"
 
 export function AdminTicketsPage() {
   const [selected, setSelected] = useState<Ticket | null>(null)
@@ -39,11 +40,12 @@ export function AdminTicketsPage() {
   const [replyText, setReplyText] = useState("")
   const [replying, setReplying] = useState(false)
 
-  const token = typeof window !== "undefined" ? localStorage.getItem("access_token") || "" : ""
+  const token = getToken()
 
   const { data: res, isLoading: loading, mutate } = useSWR(
-    authKey(token || null, "admin:tickets"),
-    () => adminListTickets(token),
+    authKey(token, "admin:tickets"),
+    () => adminListTickets(token!),
+    { dedupingInterval: 5_000 },
   )
   const tickets = res?.data ?? []
 
