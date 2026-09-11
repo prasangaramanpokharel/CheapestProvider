@@ -105,16 +105,25 @@ func RequireAPIKey(s APIKeyStore) func(http.Handler) http.Handler {
 }
 
 func bearerToken(r *http.Request) string {
-	h := r.Header.Get("Authorization")
-	if after, ok := strings.CutPrefix(h, "Bearer "); ok {
-		return strings.TrimSpace(after)
+	h := strings.TrimSpace(r.Header.Get("Authorization"))
+	if h == "" {
+		return ""
+	}
+	if len(h) >= 7 && strings.EqualFold(h[:7], "bearer ") {
+		return strings.TrimSpace(h[7:])
+	}
+	if strings.HasPrefix(h, "sk-") {
+		return h
 	}
 	return ""
 }
 
-// apiKeyFromRequest reads the key from x-api-key (Anthropic-style) or a Bearer header.
+// apiKeyFromRequest reads the key from x-api-key, api-key, or Authorization header.
 func apiKeyFromRequest(r *http.Request) string {
 	if k := r.Header.Get("x-api-key"); k != "" {
+		return strings.TrimSpace(k)
+	}
+	if k := r.Header.Get("api-key"); k != "" {
 		return strings.TrimSpace(k)
 	}
 	return bearerToken(r)

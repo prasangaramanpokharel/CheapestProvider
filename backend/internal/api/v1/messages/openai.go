@@ -347,7 +347,8 @@ func (h Handlers) Models(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list models")
 		return
 	}
-	data := make([]any, 0, len(all))
+	data := make([]any, 0, len(all)+1)
+	data = append(data, modelObject("auto", "system", time.Now().Unix()))
 	for _, m := range all {
 		if !m.Enabled {
 			continue
@@ -359,12 +360,16 @@ func (h Handlers) Models(w http.ResponseWriter, r *http.Request) {
 
 // Model handles GET /v1/models/{id}.
 func (h Handlers) Model(w http.ResponseWriter, r *http.Request) {
-	all, err := h.Store.ListModels(r.Context(), 200, 0)
+	id := r.PathValue("id")
+	if id == "auto" {
+		httpx.WriteJSON(w, http.StatusOK, modelObject("auto", "system", time.Now().Unix()))
+		return
+	}
+	all, err := h.Store.ListModels(r.Context(), 500, 0)
 	if err != nil {
 		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "could not list models")
 		return
 	}
-	id := r.PathValue("id")
 	for _, m := range all {
 		if m.Slug == id && m.Enabled {
 			httpx.WriteJSON(w, http.StatusOK, modelObject(m.Slug, m.ProviderSlug, m.CreatedAt.Unix()))
