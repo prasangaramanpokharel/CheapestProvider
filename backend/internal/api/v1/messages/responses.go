@@ -1,9 +1,11 @@
 package messages
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/prasanga/ai-gateway/internal/api/v1/chat"
@@ -36,10 +38,11 @@ type responsesTool struct {
 }
 
 type responsesInputItem struct {
-	Type    string          `json:"type"`    // "message" | "function_call" | "function_call_output"
-	Role    string          `json:"role"`    // user | assistant | system | developer
-	Content json.RawMessage `json:"content"` // string OR array of content parts
-	Output  json.RawMessage `json:"output"`  // function_call_output result (string or parts)
+	Type     string          `json:"type"`    // "message" | "function_call" | "function_call_output" | "input_image" | "image_url"
+	Role     string          `json:"role"`    // user | assistant | system | developer
+	Content  json.RawMessage `json:"content"` // string OR array of content parts
+	Output   json.RawMessage `json:"output"`  // function_call_output result (string or parts)
+	ImageURL json.RawMessage `json:"image_url,omitempty"`
 	// function_call fields (replayed assistant tool call).
 	CallID    string `json:"call_id"`
 	Name      string `json:"name"`
@@ -59,20 +62,21 @@ func (h Handlers) Responses(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	msgs := parseResponsesInput(req.Input)
-	if len(msgs) == 0 {
+	msgs, images := parseResponsesInput(req.Input)
+	if len(msgs) == 0 && len(images) == 0 {
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "input is required")
 		return
 	}
 
 	chatReq := provider.ChatRequest{
-		Model:       req.Model,
-		System:      req.Instructions,
-		Messages:    msgs,
-		MaxTokens:   req.MaxOutput,
-		Temperature: req.Temperature,
-		Tools:       responsesTools(req.Tools),
-		ToolChoice:  responsesToolChoice(req.ToolChoice),
+		Model:        req.Model,
+		System:       req.Instructions,
+		Messages:     msgs,
+		MaxTokens:    req.MaxOutput,
+		Temperature:  req.Temperature,
+		Tools:        responsesTools(req.Tools),
+		ToolChoice:   responsesToolChoice(req.ToolChoice),
+		VisionImages: images,
 	}
 	if req.Stream {
 		writeResponsesStream(w, r, h.Deps, userID, req, chatReq, metaFrom(r))
@@ -88,23 +92,24 @@ func (h Handlers) Responses(w http.ResponseWriter, r *http.Request) {
 }
 
 // parseResponsesInput accepts `input` as a bare string or an array of message
-// items and returns normalized chat turns.
-func parseResponsesInput(raw json.RawMessage) []provider.Message {
+// items and returns normalized chat turns along with any extracted vision images.
+func parseResponsesInput(raw json.RawMessage) ([]provider.Message, []provider.VisionImage) {
 	if len(raw) == 0 {
-		return nil
+		return nil, nil
 	}
 	var str string
 	if err := json.Unmarshal(raw, &str); err == nil {
 		if str == "" {
-			return nil
+			return nil, nil
 		}
-		return []provider.Message{{Role: "user", Content: str}}
+		return []provider.Message{{Role: "user", Content: str}}, nil
 	}
 	var items []responsesInputItem
 	if err := json.Unmarshal(raw, &items); err != nil {
-		return nil
+		return nil, nil
 	}
 	out := make([]provider.Message, 0, len(items))
+	var images []provider.VisionImage
 	for _, it := range items {
 		// A replayed assistant tool call becomes an assistant turn with ToolCalls.
 		// The Responses API emits parallel calls as consecutive function_call items;
@@ -130,6 +135,22 @@ func parseResponsesInput(raw json.RawMessage) []provider.Message {
 			})
 			continue
 		}
+		// Top-level image items.
+		if it.Type == "input_image" || it.Type == "image_url" {
+			u := extractImageURL(it.ImageURL)
+			if u == "" {
+				u = extractImageURL(it.Content)
+			}
+			if u != "" {
+				if decoded, mediaType, err := decodeDataURL(u); err == nil {
+					images = append(images, provider.VisionImage{
+						MediaType: mediaType,
+						Data:      decoded,
+					})
+				}
+			}
+			continue
+		}
 		if it.Type != "" && it.Type != "message" {
 			continue // skip reasoning, etc.
 		}
@@ -137,13 +158,85 @@ func parseResponsesInput(raw json.RawMessage) []provider.Message {
 		if role == "developer" || role == "system" {
 			role = "system"
 		}
-		text := textFrom(it.Content)
+
+		text, imgParts := parseResponsesContent(it.Content)
+		for _, img := range imgParts {
+			images = append(images, img)
+		}
+		if text == "" && len(imgParts) > 0 {
+			text = " "
+		}
 		if text == "" {
 			continue
 		}
 		out = append(out, provider.Message{Role: role, Content: text})
 	}
-	return out
+	return out, images
+}
+
+// parseResponsesContent extracts text and images from Responses API content.
+func parseResponsesContent(raw json.RawMessage) (string, []provider.VisionImage) {
+	if len(raw) == 0 {
+		return "", nil
+	}
+	var str string
+	if err := json.Unmarshal(raw, &str); err == nil {
+		return str, nil
+	}
+	var parts []struct {
+		Type     string          `json:"type"`
+		Text     string          `json:"text,omitempty"`
+		ImageURL json.RawMessage `json:"image_url,omitempty"`
+		Source   *imageSource    `json:"source,omitempty"`
+	}
+	if err := json.Unmarshal(raw, &parts); err != nil {
+		return textFrom(raw), nil
+	}
+	var sb strings.Builder
+	var images []provider.VisionImage
+	for _, p := range parts {
+		switch p.Type {
+		case "text", "input_text", "output_text":
+			sb.WriteString(p.Text)
+		case "input_image", "image_url":
+			u := extractImageURL(p.ImageURL)
+			if u != "" {
+				if decoded, mediaType, err := decodeDataURL(u); err == nil {
+					images = append(images, provider.VisionImage{
+						MediaType: mediaType,
+						Data:      decoded,
+					})
+				}
+			}
+		case "image":
+			if p.Source != nil && p.Source.Type == "base64" {
+				if decoded, err := base64.StdEncoding.DecodeString(p.Source.Data); err == nil {
+					images = append(images, provider.VisionImage{
+						MediaType: p.Source.MediaType,
+						Data:      decoded,
+					})
+				}
+			}
+		}
+	}
+	return sb.String(), images
+}
+
+func extractImageURL(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		return s
+	}
+	var obj struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(raw, &obj); err == nil && obj.URL != "" {
+		return obj.URL
+	}
+	return ""
 }
 
 // responsesTools maps Responses-API tools to provider-neutral tools.

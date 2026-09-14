@@ -16,7 +16,7 @@ func TestParseResponsesInputMergesParallelToolCalls(t *testing.T) {
 		{"type": "function_call_output", "call_id": "c2", "output": "out2"},
 	})
 
-	msgs := parseResponsesInput(raw)
+	msgs, _ := parseResponsesInput(raw)
 
 	if len(msgs) != 3 {
 		t.Fatalf("messages = %d, want 3 (1 assistant + 2 tool)", len(msgs))
@@ -42,7 +42,7 @@ func TestParseResponsesInputSingleToolCall(t *testing.T) {
 		{"type": "function_call_output", "call_id": "c1", "output": "out1"},
 	})
 
-	msgs := parseResponsesInput(raw)
+	msgs, _ := parseResponsesInput(raw)
 
 	if len(msgs) != 2 {
 		t.Fatalf("messages = %d, want 2", len(msgs))
@@ -52,5 +52,32 @@ func TestParseResponsesInputSingleToolCall(t *testing.T) {
 	}
 	if msgs[1].Role != "tool" || msgs[1].ToolCallID != "c1" {
 		t.Fatalf("second = role %q id %q, want tool/c1", msgs[1].Role, msgs[1].ToolCallID)
+	}
+}
+
+func TestParseResponsesInputWithImages(t *testing.T) {
+	raw, _ := json.Marshal([]map[string]any{
+		{
+			"type": "message",
+			"role": "user",
+			"content": []map[string]any{
+				{"type": "input_text", "text": "What is in this image?"},
+				{"type": "input_image", "image_url": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="},
+			},
+		},
+	})
+
+	msgs, images := parseResponsesInput(raw)
+	if len(msgs) != 1 {
+		t.Fatalf("expected 1 message, got %d", len(msgs))
+	}
+	if msgs[0].Content != "What is in this image?" {
+		t.Fatalf("expected text 'What is in this image?', got %q", msgs[0].Content)
+	}
+	if len(images) != 1 {
+		t.Fatalf("expected 1 image, got %d", len(images))
+	}
+	if images[0].MediaType != "image/png" {
+		t.Fatalf("expected media type 'image/png', got %q", images[0].MediaType)
 	}
 }
