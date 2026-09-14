@@ -114,7 +114,6 @@ var stubRoutes = []string{
 	"GET /api/v1/providers/health",
 	"GET /api/v1/providers/{id}",
 	"GET /api/v1/usage",
-	"GET /api/v1/usage/daily",
 	"GET /api/v1/usage/monthly",
 	"POST /api/v1/images",
 	"DELETE /api/v1/images/{id}",

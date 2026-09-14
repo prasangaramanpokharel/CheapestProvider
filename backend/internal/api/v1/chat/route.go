@@ -282,9 +282,15 @@ func streamAttempt(ctx context.Context, d *core.Deps, userID string, req provide
 	return s, nil
 }
 
-// visionError maps a vision fallback failure to a client-facing status. Config
-// and input problems are the caller's to see; an upstream engine failure is not,
-// so its detail is logged and the client gets a generic 502.
+// visionError maps a vision fallback failure to a client-facing status.
+//
+//   - ErrTooManyImages → 400 too_many_images (user sent too many images)
+//   - ErrVisionUnsupported → 400 vision_unsupported (model has no fallback configured;
+//     user should choose a vision-capable model)
+//   - ErrVisionMisconfigured → 502 vision_error (fallback IS configured but the
+//     VISION_ENGINE_KEY/URL is unset or the client slug is not registered; this is
+//     an operator deployment bug, not a user error — log at Error and retry later)
+//   - anything else → 502 vision_error (upstream engine failure)
 func visionError(d *core.Deps, err error) *Error {
 	switch {
 	case errors.Is(err, pipeline.ErrTooManyImages):
@@ -292,11 +298,17 @@ func visionError(d *core.Deps, err error) *Error {
 			fmt.Sprintf("a maximum of %d images per request is supported", pipeline.MaxVisionImages))
 	case errors.Is(err, pipeline.ErrVisionUnsupported):
 		return fail(http.StatusBadRequest, "vision_unsupported",
-			"the selected model cannot process images")
+			"the selected model cannot process images; choose a vision-capable model")
+	case errors.Is(err, pipeline.ErrVisionMisconfigured):
+		d.Logger.Error("vision fallback misconfigured — set VISION_ENGINE_KEY and VISION_ENGINE_URL", "error", err)
+		return fail(http.StatusBadGateway, "vision_error",
+			"image analysis is temporarily unavailable; please try again")
 	}
 	d.Logger.Error("vision fallback failed", "error", err)
 	return fail(http.StatusBadGateway, "vision_error", "image analysis failed")
 }
+
+
 
 // providerChain returns the adapters to try first: the model's native provider,
 // or d.DefaultProvider when the native slug has no registered adapter. The

@@ -7,4 +7,6 @@ func Register(rt core.Router, d *core.Deps) {
 	h := New(d)
 	rt.Authed("GET /api/v1/usage/summary", h.Summary)
 	rt.Authed("GET /api/v1/usage/limits", h.Limits)
+	rt.Authed("GET /api/v1/usage/top-models", h.TopModels)
+	rt.Authed("GET /api/v1/usage/daily", h.Daily)
 }

@@ -37,6 +37,7 @@ import (
 	"github.com/prasanga/ai-gateway/internal/worker/analytics"
 	"github.com/prasanga/ai-gateway/internal/worker/mail"
 	paymentsworker "github.com/prasanga/ai-gateway/internal/worker/payments"
+	plansworker "github.com/prasanga/ai-gateway/internal/worker/plans"
 	"github.com/prasanga/ai-gateway/pkg/auth"
 	"github.com/prasanga/ai-gateway/pkg/logx"
 	"github.com/prasanga/ai-gateway/pkg/upstash"
@@ -187,6 +188,7 @@ func main() {
 	scheduler := queue.NewScheduler(jobQueue)
 	scheduler.Every(10*time.Minute, analytics.RollupJob{Store: st})
 	scheduler.Every(15*time.Minute, paymentsworker.ExpireJob{Store: st})
+	scheduler.Every(1*time.Hour, plansworker.ExpireJob{Store: st})
 	scheduler.Start()
 	log.Println("ai-gateway: background workers started")
 

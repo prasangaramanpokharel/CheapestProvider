@@ -673,6 +673,46 @@ func (m *MemStore) UsageSummary(ctx context.Context, userID string) (models.Usag
 	return u, nil
 }
 
+// DailyUsage aggregates recorded usage for a user per day.
+func (m *MemStore) DailyUsage(ctx context.Context, userID string, days int) ([]models.DailyUsage, error) {
+	if err := m.guard(ctx); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	byDay := make(map[string]*models.DailyUsage)
+	for _, p := range m.usage {
+		if p.UserID != userID {
+			continue
+		}
+		day := time.Now().UTC().Format("2006-01-02")
+		d, ok := byDay[day]
+		if !ok {
+			d = &models.DailyUsage{Date: day}
+			byDay[day] = d
+		}
+		d.Requests++
+		d.PromptTokens += int64(p.PromptTokens)
+		d.CompletionTokens += int64(p.CompletionTokens)
+		d.TotalTokens += int64(p.PromptTokens + p.CompletionTokens)
+		d.CacheReadTokens += int64(p.CacheReadTokens)
+		d.CacheWriteTokens += int64(p.CacheWriteTokens)
+		d.CreditsSpent += p.CreditsCharged
+		d.EstimatedCost += p.EstimatedCost
+		switch p.RequestStatus {
+		case "success":
+			d.SuccessCount++
+		case "error":
+			d.ErrorCount++
+		}
+	}
+	out := make([]models.DailyUsage, 0, len(byDay))
+	for _, d := range byDay {
+		out = append(out, *d)
+	}
+	return out, nil
+}
+
 // --- RBAC ---
 
 func (m *MemStore) HasRole(ctx context.Context, userID, slug string) (bool, error) {

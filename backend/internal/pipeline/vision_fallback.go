@@ -30,10 +30,16 @@ const (
 	visionCachePrefix = "vm:v1:"
 )
 
-// ErrVisionUnsupported means the model cannot see images and no usable fallback
-// engine exists. The request is unanswerable as sent — callers must surface a
-// 4xx, never drop the images and answer anyway.
+// ErrVisionUnsupported means the model cannot see images and no fallback_vision
+// engine is configured on it. This is a user-facing 400: the client sent images
+// to a model that was not set up to handle them.
 var ErrVisionUnsupported = errors.New("model cannot process images and no vision fallback is available")
+
+// ErrVisionMisconfigured means fallback_vision IS configured on the model but
+// the gateway cannot reach it (registry not built, client slug not registered).
+// This is an operator/deployment error — return 502 to the client so they retry
+// rather than being told their model choice was wrong.
+var ErrVisionMisconfigured = errors.New("vision fallback is configured but the engine is not reachable")
 
 // ErrTooManyImages means the request exceeds MaxVisionImages.
 var ErrTooManyImages = errors.New("too many images in request")
@@ -75,11 +81,11 @@ func ApplyVisionFallback(ctx context.Context, req *provider.ChatRequest, support
 		return 0, fmt.Errorf("no fallback_vision configured for this model: %w", ErrVisionUnsupported)
 	}
 	if visionReg == nil {
-		return 0, fmt.Errorf("no vision engine registry configured: %w", ErrVisionUnsupported)
+		return 0, fmt.Errorf("VISION_ENGINE_KEY/URL not set — vision registry is nil: %w", ErrVisionMisconfigured)
 	}
 	client, ok := visionReg.Get(fallbackVision)
 	if !ok {
-		return 0, fmt.Errorf("fallback_vision %q is not registered: %w", fallbackVision, ErrVisionUnsupported)
+		return 0, fmt.Errorf("fallback_vision %q is not registered in the vision registry: %w", fallbackVision, ErrVisionMisconfigured)
 	}
 
 	analysis := make([]*visionAnalysis, len(req.VisionImages))

@@ -60,6 +60,7 @@ type Datastore interface {
 	ProviderHostsModel(ctx context.Context, providerSlug, modelSlug string) (bool, error)
 	InsertUsageLog(ctx context.Context, p store.UsageParams) (string, error)
 	UsageSummary(ctx context.Context, userID string) (models.UsageSummary, error)
+	DailyUsage(ctx context.Context, userID string, days int) ([]models.DailyUsage, error)
 	ListUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) ([]models.UsageLog, error)
 	CountUsageLogs(ctx context.Context, userID string, f store.UsageLogFilter) (int64, error)
 

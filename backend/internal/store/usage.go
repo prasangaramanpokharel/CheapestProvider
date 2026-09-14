@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"time"
+
+	"github.com/prasanga/ai-gateway/internal/models"
 )
 
 // UsageParams describes one usage_logs row. total_tokens is DB-generated.
@@ -82,4 +84,57 @@ func (s *Store) RollupUsageDaily(ctx context.Context, day time.Time) (int64, err
 		return 0, err
 	}
 	return ct.RowsAffected(), nil
+}
+
+// DailyUsage returns per-day aggregate usage for the user over the last N days (UTC).
+func (s *Store) DailyUsage(ctx context.Context, userID string, days int) ([]models.DailyUsage, error) {
+	if days <= 0 {
+		days = 30
+	} else if days > 90 {
+		days = 90
+	}
+
+	rows, err := s.pool.Query(ctx,
+		`SELECT
+		    to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day,
+		    count(*) AS requests,
+		    COALESCE(sum(prompt_tokens), 0) AS prompt_tokens,
+		    COALESCE(sum(completion_tokens), 0) AS completion_tokens,
+		    COALESCE(sum(total_tokens), 0) AS total_tokens,
+		    COALESCE(sum(cache_read_tokens), 0) AS cache_read_tokens,
+		    COALESCE(sum(cache_write_tokens), 0) AS cache_write_tokens,
+		    COALESCE(sum(credits_charged), 0) AS credits_charged,
+		    COALESCE(sum(estimated_cost), 0) AS estimated_cost,
+		    COALESCE(sum(CASE WHEN request_status = 'success' THEN 1 ELSE 0 END), 0) AS success_count,
+		    COALESCE(sum(CASE WHEN request_status = 'error' THEN 1 ELSE 0 END), 0) AS error_count
+		 FROM usage_logs
+		 WHERE user_id = $1 AND created_at >= (CURRENT_DATE - ($2 || ' days')::interval)
+		 GROUP BY 1
+		 ORDER BY 1 ASC`, userID, days)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	out := make([]models.DailyUsage, 0)
+	for rows.Next() {
+		var d models.DailyUsage
+		if err := rows.Scan(
+			&d.Date,
+			&d.Requests,
+			&d.PromptTokens,
+			&d.CompletionTokens,
+			&d.TotalTokens,
+			&d.CacheReadTokens,
+			&d.CacheWriteTokens,
+			&d.CreditsSpent,
+			&d.EstimatedCost,
+			&d.SuccessCount,
+			&d.ErrorCount,
+		); err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
 }

@@ -42,11 +42,20 @@ function Button({
   className,
   variant = "default",
   size = "default",
+  render,
+  nativeButton,
   ...props
 }: ButtonPrimitive.Props & VariantProps<typeof buttonVariants>) {
+  // When a custom render element is supplied the root node is no longer a
+  // native <button> (it becomes a <Link>, <a>, etc.).  Default nativeButton to
+  // false so Base UI skips the semantic warning; an explicit nativeButton prop
+  // on the callsite still takes precedence.
+  const isNative = nativeButton ?? (render === undefined)
   return (
     <ButtonPrimitive
       data-slot="button"
+      render={render}
+      nativeButton={isNative}
       className={cn(buttonVariants({ variant, size, className }))}
       {...props}
     />

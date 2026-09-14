@@ -192,3 +192,19 @@ func (s *Store) WindowSpendUSD(ctx context.Context, userID string, window time.D
 		userID, window.Seconds()).Scan(&spent)
 	return spent, err
 }
+
+// ExpireStaleEnrollments flips active plan enrollments whose expiry_date is in
+// the past to status='expired'. Returns the number of rows updated. Called by
+// the background scheduler so the DB reflects reality and GetActiveEnrollment
+// (which already gates on expiry_date > now()) is in sync with the status column.
+func (s *Store) ExpireStaleEnrollments(ctx context.Context) (int64, error) {
+	ct, err := s.pool.Exec(ctx,
+		`UPDATE plan_enrollments
+		    SET status = 'expired', updated_at = now()
+		  WHERE status = 'active' AND expiry_date < now()`)
+	if err != nil {
+		return 0, err
+	}
+	return ct.RowsAffected(), nil
+}
+

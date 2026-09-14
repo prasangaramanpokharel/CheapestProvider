@@ -2,8 +2,13 @@
 
 import useSWR from "swr"
 import { getToken } from "@/services/token"
-import { getUsageSummary, getUsageLimits } from "@/services/usage/usage"
-import type { UsageSummary, UsageLimits } from "@/services/types"
+import {
+  getUsageSummary,
+  getUsageLimits,
+  getTopModels,
+  getDailyUsage,
+} from "@/services/usage/usage"
+import type { UsageSummary, UsageLimits, ModelUsage, DailyUsage } from "@/services/types"
 import { authKey } from "./swr-keys"
 
 // Current user usage summary (tokens, cost, requests).
@@ -39,6 +44,46 @@ export function useUsageLimits() {
 
   return {
     limits: (data ?? null) as UsageLimits | null,
+    error,
+    isLoading,
+    isValidating,
+    refresh: mutate,
+  }
+}
+
+// Top models by request count and spend.
+export function useTopModels(limit = 5) {
+  const token = getToken()
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    authKey(token, `usage:top-models:${limit}`),
+    () => getTopModels(token!, limit),
+    {
+      dedupingInterval: 10_000,
+    },
+  )
+
+  return {
+    topModels: (data?.data ?? []) as ModelUsage[],
+    error,
+    isLoading,
+    isValidating,
+    refresh: mutate,
+  }
+}
+
+// Per-day usage breakdown over the past N days.
+export function useDailyUsage(days = 30) {
+  const token = getToken()
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    authKey(token, `usage:daily:${days}`),
+    () => getDailyUsage(token!, days),
+    {
+      dedupingInterval: 15_000,
+    },
+  )
+
+  return {
+    dailyUsage: (data?.data ?? []) as DailyUsage[],
     error,
     isLoading,
     isValidating,

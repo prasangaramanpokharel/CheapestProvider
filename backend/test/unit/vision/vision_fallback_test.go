@@ -368,7 +368,7 @@ func TestVisionFallback_HTTPHandler_NoFallbackError(t *testing.T) {
 	})
 
 	e.Store.AddModel("blind-model", "openai", 1000, 2000)
-	e.Store.SetModelVision("blind-model", false, "unregistered-fallback")
+	e.Store.SetModelVision("blind-model", false, "")
 
 	userID, access := helpers.RegisterUser(t, e, "blind@test.local", "password123")
 	key := helpers.CreateAPIKey(t, e, access)
@@ -405,8 +405,8 @@ func TestApplyVisionFallback_NilRegistry(t *testing.T) {
 		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}},
 	}
 	_, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "qwen-vl-max", nil)
-	if !errors.Is(err, pipeline.ErrVisionUnsupported) {
-		t.Fatalf("expected ErrVisionUnsupported for nil registry, got: %v", err)
+	if !errors.Is(err, pipeline.ErrVisionMisconfigured) {
+		t.Fatalf("expected ErrVisionMisconfigured for nil registry, got: %v", err)
 	}
 	if len(req.VisionImages) == 0 {
 		t.Fatal("images must not be silently dropped when no registry is configured")
@@ -435,8 +435,8 @@ func TestApplyVisionFallback_UnsupportedSentinels(t *testing.T) {
 	}
 
 	_, err = pipeline.ApplyVisionFallback(t.Context(), &provider.ChatRequest{VisionImages: img}, false, "nope", reg)
-	if !errors.Is(err, pipeline.ErrVisionUnsupported) {
-		t.Fatalf("unregistered engine should be ErrVisionUnsupported, got: %v", err)
+	if !errors.Is(err, pipeline.ErrVisionMisconfigured) {
+		t.Fatalf("unregistered engine should be ErrVisionMisconfigured, got: %v", err)
 	}
 }
 

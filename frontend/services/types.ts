@@ -145,16 +145,32 @@ export interface LogsPage {
   offset: number
 }
 
+export interface ModelUsage {
+  model: string
+  requests: number
+  tokens: number
+  credits: number
+}
+
+export interface DailyUsage {
+  date: string
+  requests: number
+  prompt_tokens: number
+  completion_tokens: number
+  total_tokens: number
+  cache_read_tokens: number
+  cache_write_tokens: number
+  credits_spent: number
+  estimated_cost: number
+  success_count: number
+  error_count: number
+}
+
 export interface DashboardData {
   wallet: Wallet
   usage: UsageSummary
   active_api_keys: number
-  top_models: Array<{
-    model: string
-    requests: number
-    tokens: number
-    credits: number
-  }>
+  top_models: ModelUsage[]
   recent_requests: UsageLog[]
 }
 
