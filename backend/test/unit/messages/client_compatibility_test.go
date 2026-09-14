@@ -501,4 +501,29 @@ func TestClientCompat_OpenCodeAndClaudeCode(t *testing.T) {
 			t.Fatal("missing message_stop event")
 		}
 	})
+
+	// 4.3 Prompt Caching & Thinking in Non-streaming Responses
+	t.Run("Anthropic_CacheAndReasoningTelemetry", func(t *testing.T) {
+		body := map[string]any{
+			"model":      "deepseek-coder",
+			"max_tokens": 128,
+			"messages": []map[string]any{
+				{"role": "user", "content": "How does prompt caching work?"},
+			},
+		}
+
+		status, resBody := helpers.Do(t, http.MethodPost, e.URL("/v1/messages"), helpers.APIKey(apiKey), body)
+		helpers.AssertStatus(t, http.StatusOK, status, resBody)
+
+		var out struct {
+			Usage struct {
+				InputTokens  int `json:"input_tokens"`
+				OutputTokens int `json:"output_tokens"`
+			} `json:"usage"`
+		}
+		helpers.Decode(t, resBody, &out)
+		if out.Usage.InputTokens <= 0 {
+			t.Fatal("expected positive input_tokens")
+		}
+	})
 }

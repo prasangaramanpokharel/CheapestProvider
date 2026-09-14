@@ -76,6 +76,8 @@ type imageSource struct {
 type contentBlock struct {
 	Type string `json:"type"`
 	Text string `json:"text,omitempty"`
+	// thinking fields (reasoning / thinking models).
+	Thinking string `json:"thinking,omitempty"`
 	// image fields (user uploads an image).
 	Source *imageSource `json:"source,omitempty"`
 	// tool_use fields (assistant requests a tool).
@@ -88,8 +90,10 @@ type contentBlock struct {
 }
 
 type usageBlock struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
+	InputTokens              int `json:"input_tokens"`
+	OutputTokens             int `json:"output_tokens"`
+	CacheCreationInputTokens int `json:"cache_creation_input_tokens,omitempty"`
+	CacheReadInputTokens     int `json:"cache_read_input_tokens,omitempty"`
 }
 
 // toProviderMessages flattens Anthropic content blocks into provider messages.

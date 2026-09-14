@@ -229,6 +229,9 @@ func openAIResponse(model string, resp provider.ChatResponse) map[string]any {
 	}
 	model = servedModel(model, resp)
 	message := map[string]any{"role": "assistant", "content": nilIfEmpty(resp.Content)}
+	if resp.Reasoning != "" {
+		message["reasoning_content"] = resp.Reasoning
+	}
 	if tc := oaiToolCalls(resp.ToolCalls); tc != nil {
 		message["tool_calls"] = tc
 	}

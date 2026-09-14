@@ -77,6 +77,9 @@ type Usage struct {
 	// user is still billed the full input rate on these tokens; only our
 	// recorded provider cost is discounted, so the difference becomes margin.
 	CacheReadTokens int
+	// CacheWriteTokens is the number of tokens written into the prompt cache during
+	// this turn (e.g. Anthropic cache_creation_input_tokens).
+	CacheWriteTokens int
 }
 
 // ChatResponse is the normalized provider response.
@@ -84,6 +87,7 @@ type ChatResponse struct {
 	ID           string
 	Model        string
 	Content      string
+	Reasoning    string
 	FinishReason string
 	Usage        Usage
 	// ToolCalls the model emitted this turn. Non-empty when the model wants the

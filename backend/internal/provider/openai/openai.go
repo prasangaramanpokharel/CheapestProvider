@@ -332,6 +332,7 @@ func (c *Client) CreateMessage(ctx context.Context, req provider.ChatRequest) (p
 		ID:           parsed.ID,
 		Model:        parsed.Model,
 		Content:      content,
+		Reasoning:    choice.Message.ReasoningContent,
 		FinishReason: choice.FinishReason,
 		ToolCalls:    toolCalls,
 		Usage: provider.Usage{

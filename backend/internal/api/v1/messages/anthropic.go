@@ -51,14 +51,22 @@ func (h Handlers) Anthropic(w http.ResponseWriter, r *http.Request) {
 		ID: resp.ID, Type: "message", Role: "assistant", Model: servedModel(req.Model, resp),
 		Content:    anthropicContent(resp),
 		StopReason: stopReason(resp.FinishReason),
-		Usage:      usageBlock{InputTokens: resp.Usage.PromptTokens, OutputTokens: resp.Usage.CompletionTokens},
+		Usage: usageBlock{
+			InputTokens:              resp.Usage.PromptTokens,
+			OutputTokens:             resp.Usage.CompletionTokens,
+			CacheCreationInputTokens: resp.Usage.CacheWriteTokens,
+			CacheReadInputTokens:     resp.Usage.CacheReadTokens,
+		},
 	})
 }
 
-// anthropicContent builds the response content blocks: a text block (when there
-// is text) followed by one tool_use block per tool call the model emitted.
+// anthropicContent builds the response content blocks: an optional thinking block,
+// a text block (when there is text), followed by one tool_use block per tool call.
 func anthropicContent(resp provider.ChatResponse) []contentBlock {
-	blocks := make([]contentBlock, 0, 1+len(resp.ToolCalls))
+	blocks := make([]contentBlock, 0, 2+len(resp.ToolCalls))
+	if resp.Reasoning != "" {
+		blocks = append(blocks, contentBlock{Type: "thinking", Thinking: resp.Reasoning})
+	}
 	if resp.Content != "" || len(resp.ToolCalls) == 0 {
 		blocks = append(blocks, contentBlock{Type: "text", Text: resp.Content})
 	}
@@ -227,10 +235,17 @@ func writeAnthropicStream(w http.ResponseWriter, r *http.Request, d *core.Deps, 
 			"model", req.Model)
 		fReason = "max_tokens" // closest valid "turn did not finish on its own" signal
 	}
+	msgDeltaUsage := map[string]int{"output_tokens": outTok}
+	if finalUsage.CacheWriteTokens > 0 {
+		msgDeltaUsage["cache_creation_input_tokens"] = finalUsage.CacheWriteTokens
+	}
+	if finalUsage.CacheReadTokens > 0 {
+		msgDeltaUsage["cache_read_input_tokens"] = finalUsage.CacheReadTokens
+	}
 	send("message_delta", map[string]any{
 		"type":  "message_delta",
 		"delta": map[string]any{"stop_reason": fReason, "stop_sequence": nil},
-		"usage": map[string]int{"output_tokens": outTok},
+		"usage": msgDeltaUsage,
 	})
 	send("message_stop", map[string]any{"type": "message_stop"})
 
