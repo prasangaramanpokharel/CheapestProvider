@@ -1,22 +1,69 @@
-# Connecting AI clients (Claude Code, Codex, Cursor, Cline…)
+# Connecting AI Clients (Kimi Code, Codex CLI, Cursor, Claude Code, Cline, OpenCode…)
 
-The gateway exposes **client-compatible endpoints at the root**, so tools that speak the
-Anthropic or OpenAI wire format work with only a **base URL + API key** change — no other config.
+The gateway exposes **client-compatible endpoints at the root**, so tools that speak the Anthropic, OpenAI Chat Completions, or OpenAI Responses wire formats work with only a **Base URL + API Key** change — no code modifications or custom adapters needed.
 
-1. Create a gateway API key in the dashboard (**API Keys → Create**) — it looks like `sk-gw-…`.
-2. Make sure your wallet has credit (top up under **Billing**).
-3. Point your client at the gateway using the format below.
-
-Base host (local dev): `http://localhost:8080`
+1. Create a gateway API key in the dashboard (**API Keys → Create**) — starts with `sk-gw-…`.
+2. Ensure your wallet has credits (or an active plan enrollment).
+3. Configure your client using the exact settings below.
 
 ---
 
-## Claude Code / Cline / Anthropic SDK
+## 1. Kimi Code
 
-Anthropic clients call `{ANTHROPIC_BASE_URL}/v1/messages`. Set the base URL to the gateway host
-(**no `/api/v1`**) and use your gateway key as the Anthropic key.
+Kimi Code supports Anthropic Messages API or OpenAI-compatible backends.
 
-`~/.claude/settings.json`:
+### Via Anthropic Protocol:
+* **Base URL**: `https://your-gateway.domain` (or `http://localhost:8080`)
+* **API Key**: `sk-gw-your-gateway-key`
+* **Model**: `claude-3-5-sonnet` / `auto` / `deepseek-chat`
+
+### Via OpenAI Protocol:
+* **Base URL**: `https://your-gateway.domain/v1` (or `http://localhost:8080/v1`)
+* **API Key**: `sk-gw-your-gateway-key`
+* **Model**: `auto` / `gpt-4o` / `deepseek-chat`
+
+---
+
+## 2. OpenAI Codex CLI
+
+Codex CLI uses the **OpenAI Responses API** (`POST /v1/responses`).
+
+Configure `~/.codex/config.json` or export environment variables:
+```bash
+export OPENAI_BASE_URL="http://localhost:8080/v1"
+export OPENAI_API_KEY="sk-gw-your-gateway-key"
+```
+
+To run with auto-routing:
+```bash
+codex --model auto "Refactor the database queries"
+```
+* Supports multi-turn conversation and function calls (`function_call` / `function_call_output`).
+* Inlined and clipboard images (`[Image #1]`) are automatically parsed and passed through the Vision Fallback Pipeline.
+
+---
+
+## 3. Cursor IDE
+
+Configure Cursor to use the AI Gateway for all inline completions, chat, and composer agents:
+
+1. Open **Cursor Settings** (`Ctrl+,` or `Cmd+,`) → **Models**.
+2. Under **OpenAI API Key**, paste your gateway key: `sk-gw-your-gateway-key`.
+3. Enable **Override OpenAI Base URL** and set:
+   ```
+   http://localhost:8080/v1
+   ```
+   *(or your production gateway URL `https://your-gateway.domain/v1`)*
+4. Under **Model Names**, add any models you want to use (e.g. `claude-3-5-sonnet`, `gpt-4o`, `deepseek-chat`, `auto`).
+5. Cursor will discover available models via `GET /v1/models`.
+
+---
+
+## 4. Claude Code / OpenCode / Cline / Roo Code / Continue
+
+Anthropic-native agentic tools call `{ANTHROPIC_BASE_URL}/v1/messages`.
+
+### Claude Code (`~/.claude/settings.json`):
 ```json
 {
   "env": {
@@ -27,60 +74,18 @@ Anthropic clients call `{ANTHROPIC_BASE_URL}/v1/messages`. Set the base URL to t
 }
 ```
 
-Raw check:
-```bash
-curl -X POST http://localhost:8080/v1/messages \
-  -H "x-api-key: sk-gw-your-gateway-key" \
-  -H "anthropic-version: 2023-06-01" \
-  -H "content-type: application/json" \
-  -d '{"model":"claude-3-5-sonnet","max_tokens":64,"messages":[{"role":"user","content":"Hello"}]}'
-```
-
-Supports non-streaming and SSE streaming (`"stream": true`). Auth via `x-api-key` **or**
-`Authorization: Bearer sk-gw-…`.
-
-## Codex / Cursor / ChatGPT SDK / OpenAI-ecosystem tools
-
-OpenAI clients call `{OPENAI_BASE_URL}/chat/completions`. Set the base URL to the gateway host
-**with `/v1`**:
-
-```bash
-export OPENAI_BASE_URL="http://localhost:8080/v1"
-export OPENAI_API_KEY="sk-gw-your-gateway-key"
-```
-
-Raw check:
-```bash
-curl -X POST http://localhost:8080/v1/chat/completions \
-  -H "Authorization: Bearer sk-gw-your-gateway-key" \
-  -H "content-type: application/json" \
-  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Hello"}]}'
-```
-
-Supports non-streaming and SSE streaming (`"stream": true`, terminated with `data: [DONE]`).
-`GET /v1/models` lists the enabled catalog.
+### OpenCode / Continue / Cline:
+* **Anthropic Base URL**: `http://localhost:8080` (no `/api/v1`)
+* **Anthropic API Key**: `sk-gw-your-gateway-key`
+* **Model**: `claude-3-5-sonnet` / `auto` / `deepseek-coder`
 
 ---
 
-## Model routing & the GPT fallback
+## Endpoint Compatibility Matrix
 
-- The `model` you request is resolved against the catalog; the gateway forwards to that model's
-  provider, then bills `provider_cost × margin`.
-- **If the requested model's provider isn't configured** (e.g. `ANTHROPIC_API_KEY` is empty), the
-  gateway transparently falls back to **`DEFAULT_MODEL`** (default `gpt-4o-mini`) so any client can
-  be tested end-to-end against GPT. Set `DEFAULT_MODEL` in the backend env to change it.
-- To enable native Claude, set `ANTHROPIC_API_KEY` on the backend — then `claude-*` models route
-  to Anthropic instead of falling back.
-
-## Endpoint summary
-
-| Client | Set base URL to | Calls | Auth |
-|---|---|---|---|
-| Claude Code / Cline / Anthropic SDK | `http://localhost:8080` | `POST /v1/messages` | `x-api-key` or Bearer |
-| Codex / Cursor / Kimi / OpenAI SDK | `http://localhost:8080/v1` | `POST /v1/chat/completions` | Bearer or `x-api-key` |
-| Newer OpenAI SDKs (Responses API) | `http://localhost:8080/v1` | `POST /v1/responses` | Bearer or `x-api-key` |
-| Our own clients | `http://localhost:8080/api/v1` | `POST /api/v1/messages[/stream]` | `x-api-key` |
-
-All of these share the gateway's auth → credit-check → routing → billing → usage-logging
-pipeline. Streaming and tool calling work on every one, and tool-call IDs are identical
-across shapes, so a tool result can be replayed on any endpoint.
+| Client | Protocol Wire | Gateway Base URL | Mount Endpoint | Supported Features |
+|---|---|---|---|---|
+| **Claude Code / OpenCode / Cline** | Anthropic Messages | `http://localhost:8080` | `POST /v1/messages` | Tool use, SSE streams, inlined images, vision fallback |
+| **Cursor / Kimi Code / OpenAI SDK** | OpenAI Chat Completions | `http://localhost:8080/v1` | `POST /v1/chat/completions` | Function calling, SSE streaming (`[DONE]`), model list |
+| **Codex CLI** | OpenAI Responses | `http://localhost:8080/v1` | `POST /v1/responses` | Responses SSE sequence, tool calls, image input parts |
+| **Custom / Internal SDKs** | Gateway Native | `http://localhost:8080/api/v1` | `POST /api/v1/messages` | Native gateway routing, usage metadata, auth |

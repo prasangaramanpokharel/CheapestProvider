@@ -1645,10 +1645,15 @@ func (m *MemStore) UpdateTicketStatus(ctx context.Context, ticketID, status stri
 func (m *MemStore) AddModel(slug, providerSlug string, inputCost, outputCost float64) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	id := m.id("model")
 	m.catalog[slug] = store.ModelRoute{
-		ModelID: m.id("model"), Slug: slug, ProviderID: m.id("provider"),
+		ModelID: id, Slug: slug, ProviderID: m.id("provider"),
 		ProviderSlug: providerSlug, Enabled: true,
 		InputCost: inputCost, OutputCost: outputCost,
+	}
+	m.catCaps[id] = models.Model{
+		ID: id, Slug: slug, DisplayName: slug, ProviderSlug: providerSlug, Enabled: true,
+		CreatedAt: time.Now(),
 	}
 }
 
