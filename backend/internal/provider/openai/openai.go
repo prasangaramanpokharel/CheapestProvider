@@ -163,9 +163,11 @@ type chatRequest struct {
 	// (o-series, gpt-5.x) reject max_tokens outright.
 	MaxCompletionTokens int        `json:"max_completion_tokens,omitempty"`
 	Temperature         *float64   `json:"temperature,omitempty"`
-	Stream              bool       `json:"stream"`
-	Tools               []wireTool `json:"tools,omitempty"`
-	ToolChoice          any        `json:"tool_choice,omitempty"`
+	Stream              bool            `json:"stream"`
+	Tools               []wireTool      `json:"tools,omitempty"`
+	ToolChoice          any             `json:"tool_choice,omitempty"`
+	ResponseFormat      json.RawMessage `json:"response_format,omitempty"`
+	ReasoningEffort     string          `json:"reasoning_effort,omitempty"`
 }
 
 type chatResponse struct {
@@ -271,6 +273,11 @@ func buildChatRequest(req provider.ChatRequest) chatRequest {
 		}
 	}
 
+	var rf json.RawMessage
+	if len(req.ResponseFormat) > 0 {
+		rf = req.ResponseFormat
+	}
+
 	return chatRequest{
 		Model:               req.Model,
 		Messages:            msgs,
@@ -278,6 +285,8 @@ func buildChatRequest(req provider.ChatRequest) chatRequest {
 		Temperature:         req.Temperature,
 		Tools:               tools,
 		ToolChoice:          toolChoice,
+		ResponseFormat:      rf,
+		ReasoningEffort:     req.ReasoningEffort,
 	}
 }
 

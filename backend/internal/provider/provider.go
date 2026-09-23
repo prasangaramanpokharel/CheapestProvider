@@ -60,6 +60,10 @@ type ChatRequest struct {
 	// ToolChoice mirrors the client's tool_choice ("auto"|"none"|"required" or a
 	// named function); empty defers to the provider default.
 	ToolChoice string
+	// ResponseFormat passes structured output directives (e.g. {"type": "json_object"}).
+	ResponseFormat json.RawMessage
+	// ReasoningEffort guides reasoning models ("high"|"medium"|"low").
+	ReasoningEffort string
 	// VisionImages carries raw image data extracted from the original client
 	// request. Populated by protocol handlers before calling Process, consumed
 	// by the pipeline in attempt(). The provider never sees these images — they

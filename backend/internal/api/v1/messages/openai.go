@@ -16,13 +16,15 @@ import (
 )
 
 type openAIChatRequest struct {
-	Model       string          `json:"model"`
-	Messages    []openAIMessage `json:"messages"`
-	MaxTokens   int             `json:"max_tokens,omitempty"`
-	Temperature *float64        `json:"temperature,omitempty"`
-	Stream      bool            `json:"stream,omitempty"`
-	Tools       []openAITool    `json:"tools,omitempty"`
-	ToolChoice  json.RawMessage `json:"tool_choice,omitempty"`
+	Model           string          `json:"model"`
+	Messages        []openAIMessage `json:"messages"`
+	MaxTokens       int             `json:"max_tokens,omitempty"`
+	Temperature     *float64        `json:"temperature,omitempty"`
+	Stream          bool            `json:"stream,omitempty"`
+	Tools           []openAITool    `json:"tools,omitempty"`
+	ToolChoice      json.RawMessage `json:"tool_choice,omitempty"`
+	ResponseFormat  json.RawMessage `json:"response_format,omitempty"`
+	ReasoningEffort string          `json:"reasoning_effort,omitempty"`
 }
 
 // openAITool is a Chat Completions function-tool declaration.
@@ -123,7 +125,9 @@ func (h Handlers) ChatCompletions(w http.ResponseWriter, r *http.Request) {
 		Model: req.Model, System: system, Messages: msgs,
 		MaxTokens: req.MaxTokens, Temperature: req.Temperature,
 		Tools: tools, ToolChoice: openAIToolChoice(req.ToolChoice),
-		VisionImages: images,
+		ResponseFormat:  req.ResponseFormat,
+		ReasoningEffort: req.ReasoningEffort,
+		VisionImages:    images,
 	}
 	if req.Stream {
 		writeOpenAIStream(w, r, h.Deps, userID, chatReq, metaFrom(r))
