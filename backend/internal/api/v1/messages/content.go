@@ -194,9 +194,9 @@ func toolChoiceString(raw json.RawMessage) string {
 	}
 }
 
-// textFrom accepts content as a JSON string or an array of blocks/parts like
-// {type:"text"|"input_text"|"output_text", text:"..."} and returns the
-// concatenated text.
+// textFrom accepts content as a JSON string, an array of blocks/parts like
+// {type:"text"|"input_text"|"output_text", text:"..."}, or arbitrary JSON,
+// and returns the string content without dropping data.
 func textFrom(raw json.RawMessage) string {
 	if len(raw) == 0 {
 		return ""
@@ -209,12 +209,14 @@ func textFrom(raw json.RawMessage) string {
 		Type string `json:"type"`
 		Text string `json:"text"`
 	}
-	if err := json.Unmarshal(raw, &parts); err != nil {
-		return ""
+	if err := json.Unmarshal(raw, &parts); err == nil && len(parts) > 0 {
+		var sb strings.Builder
+		for _, p := range parts {
+			sb.WriteString(p.Text)
+		}
+		return sb.String()
 	}
-	var sb strings.Builder
-	for _, p := range parts {
-		sb.WriteString(p.Text)
-	}
-	return sb.String()
+	// Fallback to raw string representation so non-string content (e.g. raw JSON objects/arrays)
+	// is never lost in translation.
+	return string(raw)
 }
