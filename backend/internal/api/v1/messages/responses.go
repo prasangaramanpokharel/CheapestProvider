@@ -121,7 +121,7 @@ func parseResponsesInput(raw json.RawMessage) ([]provider.Message, []provider.Vi
 				args = "{}"
 			}
 			tc := provider.ToolCall{ID: it.CallID, Name: it.Name, Arguments: args}
-			if n := len(out); n > 0 && out[n-1].Role == "assistant" && len(out[n-1].ToolCalls) > 0 {
+			if n := len(out); n > 0 && out[n-1].Role == "assistant" {
 				out[n-1].ToolCalls = append(out[n-1].ToolCalls, tc)
 				continue
 			}
@@ -167,6 +167,14 @@ func parseResponsesInput(raw json.RawMessage) ([]provider.Message, []provider.Vi
 			text = " "
 		}
 		if text == "" {
+			continue
+		}
+		if role == "assistant" && len(out) > 0 && out[len(out)-1].Role == "assistant" {
+			if out[len(out)-1].Content == "" {
+				out[len(out)-1].Content = text
+			} else {
+				out[len(out)-1].Content = out[len(out)-1].Content + "\n" + text
+			}
 			continue
 		}
 		out = append(out, provider.Message{Role: role, Content: text})

@@ -16,6 +16,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -204,16 +205,69 @@ func buildChatRequest(req provider.ChatRequest) chatRequest {
 	if req.System != "" {
 		msgs = append(msgs, chatMessage{Role: "system", Content: req.System})
 	}
+	// Track all tool response IDs present in the input conversation.
+	toolRespIDs := make(map[string]bool)
 	for _, m := range req.Messages {
+		if strings.EqualFold(m.Role, "tool") && m.ToolCallID != "" {
+			toolRespIDs[m.ToolCallID] = true
+		}
+	}
+
+	for _, m := range req.Messages {
+		if strings.EqualFold(m.Role, "assistant") && len(msgs) > 0 && msgs[len(msgs)-1].Role == "assistant" {
+			last := &msgs[len(msgs)-1]
+			if m.Content != "" {
+				if lastText, ok := last.Content.(string); ok && lastText != "" {
+					last.Content = lastText + "\n" + fmt.Sprint(m.Content)
+				} else {
+					last.Content = m.Content
+				}
+			}
+			for _, tc := range m.ToolCalls {
+				last.ToolCalls = append(last.ToolCalls, wireToolCall{
+					ID:   tc.ID,
+					Type: "function",
+					Function: struct {
+						Name      string `json:"name"`
+						Arguments string `json:"arguments"`
+					}{Name: tc.Name, Arguments: tc.Arguments},
+				})
+			}
+			continue
+		}
+
 		cm := chatMessage{Role: m.Role, Content: m.Content, ToolCallID: m.ToolCallID}
-		for _, tc := range m.ToolCalls {
-			wc := wireToolCall{ID: tc.ID, Type: "function"}
-			wc.Function.Name = tc.Name
-			wc.Function.Arguments = tc.Arguments
-			cm.ToolCalls = append(cm.ToolCalls, wc)
+		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			for _, tc := range m.ToolCalls {
+				wc := wireToolCall{ID: tc.ID, Type: "function"}
+				wc.Function.Name = tc.Name
+				wc.Function.Arguments = tc.Arguments
+				cm.ToolCalls = append(cm.ToolCalls, wc)
+			}
 		}
 		msgs = append(msgs, cm)
 	}
+
+	// DeepSeek and OpenAI require every tool call on an assistant turn to be answered
+	// by a tool role message. If a client cancelled or dropped a tool output, synthesize
+	// a placeholder result so the turn remains valid.
+	finalMsgs := make([]chatMessage, 0, len(msgs))
+	for _, m := range msgs {
+		finalMsgs = append(finalMsgs, m)
+		if m.Role == "assistant" && len(m.ToolCalls) > 0 {
+			for _, tc := range m.ToolCalls {
+				if tc.ID != "" && !toolRespIDs[tc.ID] {
+					finalMsgs = append(finalMsgs, chatMessage{
+						Role:       "tool",
+						ToolCallID: tc.ID,
+						Content:    "tool call cancelled or unsupported",
+					})
+					toolRespIDs[tc.ID] = true
+				}
+			}
+		}
+	}
+	msgs = finalMsgs
 
 	if len(req.VisionImages) > 0 {
 		idx := -1
@@ -430,6 +484,7 @@ func (c *Client) CreateStream(ctx context.Context, req provider.ChatRequest) (<-
 		if json.Unmarshal(raw, &perr) == nil && perr.Error != nil && perr.Error.Message != "" {
 			msg = perr.Error.Message
 		}
+		log.Printf("[openai-provider] %s stream error (status %d): %s | wire request body: %s", c.name, resp.StatusCode, msg, string(body))
 		return nil, fmt.Errorf("%s: api error (status %d): %s", c.name, resp.StatusCode, msg)
 	}
 
