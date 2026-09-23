@@ -260,7 +260,15 @@ func buildChatRequest(req provider.ChatRequest) chatRequest {
 	// tool_choice is only valid alongside tools; sending it alone is a 400.
 	var toolChoice any
 	if req.ToolChoice != "" && len(tools) > 0 {
-		toolChoice = req.ToolChoice
+		switch req.ToolChoice {
+		case "auto", "none", "required":
+			toolChoice = req.ToolChoice
+		default:
+			toolChoice = map[string]any{
+				"type":     "function",
+				"function": map[string]string{"name": req.ToolChoice},
+			}
+		}
 	}
 
 	return chatRequest{
