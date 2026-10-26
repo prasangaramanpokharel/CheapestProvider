@@ -134,6 +134,7 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		PlanID: planID,
 	})
 	if err != nil {
+		h.Logger.Error("create payment record failed", "error", err, "user", userID, "provider", prov.Name())
 		core.WriteStoreError(w, err)
 		return
 	}
@@ -147,8 +148,12 @@ func (h Handlers) Create(w http.ResponseWriter, r *http.Request) {
 		ReturnURL:   h.frontendURL() + "/payments/return?id=" + pm.ID,
 	})
 	if err != nil {
-		h.Logger.Warn("create invoice failed", "error", err, "payment", pm.ID)
-		httpx.WriteError(w, http.StatusBadGateway, "provider_error", "could not create payment")
+		h.Logger.Error("create invoice failed", "error", err, "payment", pm.ID, "provider", prov.Name())
+		// Clean up the orphaned pending record so history stays accurate.
+		if delErr := h.Store.ExpirePendingPayment(r.Context(), pm.ID); delErr != nil {
+			h.Logger.Warn("expire orphaned payment failed", "error", delErr, "payment", pm.ID)
+		}
+		httpx.WriteError(w, http.StatusBadGateway, "provider_error", "could not create payment with the selected provider")
 		return
 	}
 	if err := h.Store.SetPaymentExternalID(r.Context(), pm.ID, inv.TrackID, inv.PaymentURL); err != nil {

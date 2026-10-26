@@ -63,7 +63,20 @@ export function BillingPage() {
       setAmount("")
       setSelectedPackage(null)
     } catch (err) {
-      if (err instanceof ApiError) toast.error(err.message)
+      if (err instanceof ApiError) {
+        // Map generic server errors to a friendlier message.
+        const msg =
+          err.code === "internal_error"
+            ? "Something went wrong on our end. Please try again in a moment."
+            : err.code === "payments_unavailable"
+              ? "Payment service is currently unavailable. Please try again later."
+              : err.code === "provider_error"
+                ? "Could not connect to the payment provider. Please try again."
+                : err.message
+        toast.error(msg)
+      } else {
+        toast.error("Network error. Please check your connection and try again.")
+      }
     } finally {
       setCreating(false)
     }
@@ -76,6 +89,7 @@ export function BillingPage() {
       await downloadReceipt(token, id)
     } catch (err) {
       if (err instanceof ApiError) toast.error(err.message)
+      else toast.error("Failed to download receipt. Please try again.")
     } finally {
       setDownloadingId(null)
     }

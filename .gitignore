@@ -25,3 +25,25 @@ tmp/
 .idea/
 .vscode/
 .DS_Store
+
+# Additional safety ignores
+node_modules/
+**/node_modules/
+.next/
+**/.next/
+out/
+build/
+release/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.venv/
+venv/
+ENV/
+*.sst
+*.onnx
+.dfx/
+**/.dfx/
+.mops/
+**/.mops/
