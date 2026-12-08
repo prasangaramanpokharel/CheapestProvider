@@ -84,6 +84,9 @@ func ApplyVisionFallback(ctx context.Context, req *provider.ChatRequest, support
 		return 0, fmt.Errorf("VISION_ENGINE_KEY/URL not set — vision registry is nil: %w", ErrVisionMisconfigured)
 	}
 	client, ok := visionReg.Get(fallbackVision)
+	if !ok && (fallbackVision == "auto" || fallbackVision == "default") {
+		client, _, ok = visionReg.Default()
+	}
 	if !ok {
 		return 0, fmt.Errorf("fallback_vision %q is not registered in the vision registry: %w", fallbackVision, ErrVisionMisconfigured)
 	}
@@ -119,8 +122,10 @@ func ApplyVisionFallback(ctx context.Context, req *provider.ChatRequest, support
 				UIElements: resp.UIElements, Tables: resp.Tables,
 			}
 			if cache := visionReg.Cache(); cache != nil {
-				if raw, err := json.Marshal(a); err == nil {
-					cache.Set(gctx, key, string(raw), visionReg.CacheTTL())
+				if a.OCR != "" || a.Caption != "" || len(a.Objects) > 0 || len(a.UIElements) > 0 || len(a.Tables) > 0 {
+					if raw, err := json.Marshal(a); err == nil {
+						cache.Set(gctx, key, string(raw), visionReg.CacheTTL())
+					}
 				}
 			}
 			analysis[i], costs[i] = a, resp.Usage.EstimatedCostUSD

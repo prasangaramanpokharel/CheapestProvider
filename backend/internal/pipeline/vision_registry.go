@@ -45,3 +45,17 @@ func (r *VisionRegistry) Get(name string) (*vision.Client, bool) {
 	c, ok := r.clients[name]
 	return c, ok
 }
+
+// Default returns the default vision client (prefers "qwen-vl-flash" for speed & low cost).
+func (r *VisionRegistry) Default() (*vision.Client, string, bool) {
+	if r == nil || len(r.clients) == 0 {
+		return nil, "", false
+	}
+	if c, ok := r.clients["qwen-vl-flash"]; ok {
+		return c, "qwen-vl-flash", true
+	}
+	for name, c := range r.clients {
+		return c, name, true
+	}
+	return nil, "", false
+}

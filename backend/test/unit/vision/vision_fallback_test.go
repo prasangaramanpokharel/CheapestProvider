@@ -471,3 +471,25 @@ func TestApplyVisionFallback_ReturnsCostAndStableOrder(t *testing.T) {
 		t.Fatal("results must stay in input order")
 	}
 }
+
+func TestApplyVisionFallback_AutoDefaultEngine(t *testing.T) {
+	fake := fakeVisionAPI(t)
+	t.Cleanup(fake.Close)
+	reg := pipeline.NewVisionRegistry(map[string]*vision.Client{
+		"qwen-vl-flash": vision.New(fake.URL, "test-key", "qwen3-vl-flash"),
+	})
+	req := &provider.ChatRequest{
+		VisionImages: []provider.VisionImage{{MediaType: "image/png", Data: validTestPNG()}},
+	}
+	// fallbackVision is "auto"; should auto-default to qwen-vl-flash
+	cost, err := pipeline.ApplyVisionFallback(t.Context(), req, false, "auto", reg)
+	if err != nil {
+		t.Fatalf("expected auto-default vision fallback to succeed, got: %v", err)
+	}
+	if cost <= 0 {
+		t.Fatalf("expected positive cost, got %v", cost)
+	}
+	if len(req.VisionImages) != 0 {
+		t.Fatal("expected VisionImages to be cleared after fallback")
+	}
+}

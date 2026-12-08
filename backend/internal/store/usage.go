@@ -108,7 +108,7 @@ func (s *Store) DailyUsage(ctx context.Context, userID string, days int) ([]mode
 		    COALESCE(sum(CASE WHEN request_status = 'success' THEN 1 ELSE 0 END), 0) AS success_count,
 		    COALESCE(sum(CASE WHEN request_status = 'error' THEN 1 ELSE 0 END), 0) AS error_count
 		 FROM usage_logs
-		 WHERE user_id = $1 AND created_at >= (CURRENT_DATE - ($2 || ' days')::interval)
+		 WHERE user_id = $1 AND created_at >= (CURRENT_DATE - ($2 * interval '1 day'))
 		 GROUP BY 1
 		 ORDER BY 1 ASC`, userID, days)
 	if err != nil {

@@ -105,6 +105,9 @@ func (h Handlers) CreateModel(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
+	if h.RouteCache != nil {
+		h.RouteCache.InvalidateAll()
+	}
 	audit.Record(r, h.Deps, "create_model", "model", id, map[string]any{"slug": req.Slug, "provider_slug": req.ProviderSlug})
 	httpx.WriteJSON(w, http.StatusCreated, map[string]string{"id": id, "status": "created"})
 }
@@ -138,6 +141,9 @@ func (h Handlers) UpdateModel(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
+	if h.RouteCache != nil {
+		h.RouteCache.InvalidateAll()
+	}
 	audit.Record(r, h.Deps, "update_model", "model", id, nil)
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})
 }
@@ -157,6 +163,9 @@ func (h Handlers) UpdatePricing(w http.ResponseWriter, r *http.Request) {
 	if err := h.Store.UpsertModelPricing(r.Context(), id, req.InputCost, req.OutputCost); err != nil {
 		core.WriteStoreError(w, err)
 		return
+	}
+	if h.RouteCache != nil {
+		h.RouteCache.InvalidateAll()
 	}
 	audit.Record(r, h.Deps, "update_pricing", "model", id, map[string]any{"input_cost": req.InputCost, "output_cost": req.OutputCost})
 	httpx.WriteJSON(w, http.StatusOK, map[string]string{"status": "updated"})

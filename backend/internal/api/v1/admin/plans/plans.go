@@ -112,5 +112,8 @@ func (h Handlers) SetModels(w http.ResponseWriter, r *http.Request) {
 		core.WriteStoreError(w, err)
 		return
 	}
+	if h.RouteCache != nil {
+		h.RouteCache.InvalidateAll()
+	}
 	w.WriteHeader(http.StatusNoContent)
 }

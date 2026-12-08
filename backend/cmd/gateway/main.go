@@ -116,7 +116,14 @@ func main() {
 	logger.Info("ai-gateway: starting", "version", v.Version, "commit", v.Commit)
 
 	// Postgres (Neon). Prefer the pooled endpoint for the stateless API server.
-	db, err := database.New(ctx, database.DefaultConfig(cfg.AppDatabaseURL()))
+	dbCfg := database.DefaultConfig(cfg.AppDatabaseURL())
+	if cfg.DBMaxConns > 0 {
+		dbCfg.MaxConns = cfg.DBMaxConns
+	}
+	if cfg.DBMinConns > 0 {
+		dbCfg.MinConns = cfg.DBMinConns
+	}
+	db, err := database.New(ctx, dbCfg)
 	if err != nil {
 		log.Fatalf("ai-gateway: %v", err)
 	}
@@ -183,7 +190,10 @@ func main() {
 	// Background worker pool + scheduler. Non-critical work (usage logging) is
 	// published here so it runs off the request path; periodic jobs (daily
 	// analytics rollup) are dispatched by the scheduler onto the same pool.
-	jobQueue := queue.New(queue.Config{Workers: 4, Buffer: 1024}, logger)
+	jobQueue := queue.New(queue.Config{
+		Workers: cfg.QueueWorkers,
+		Buffer:  cfg.QueueBuffer,
+	}, logger)
 	jobQueue.Start()
 	scheduler := queue.NewScheduler(jobQueue)
 	scheduler.Every(10*time.Minute, analytics.RollupJob{Store: st})
@@ -226,9 +236,21 @@ func main() {
 	// instead of another upstream vision round-trip.
 	var visionReg *pipeline.VisionRegistry
 	if cfg.VisionEngineKey != "" && cfg.VisionEngineURL != "" {
+		flashModel := "nvidia/nemotron-3.5-super-vl:free"
+		maxModel := "inclusionai/ling-3.2-flash:free"
+		if strings.Contains(cfg.VisionEngineURL, "mulerouter") {
+			flashModel = "qwen3-vl-flash"
+			maxModel = "qwen-vl-max"
+		}
+		flashClient := vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, flashModel)
+		maxClient := vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, maxModel)
 		clients := map[string]*vision.Client{
-			"qwen-vl-max":   vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen-vl-max"),
-			"qwen-vl-flash": vision.New(cfg.VisionEngineURL, cfg.VisionEngineKey, "qwen3-vl-flash"),
+			"qwen-vl-flash":                     flashClient,
+			"qwen-vl-max":                       maxClient,
+			"nvidia/nemotron-3.5-super-vl:free": flashClient,
+			"inclusionai/ling-3.2-flash:free":   maxClient,
+			"auto":                              flashClient,
+			"default":                           flashClient,
 		}
 		visionReg = pipeline.NewVisionRegistry(clients)
 		if respCache != nil {

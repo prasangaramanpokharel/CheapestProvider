@@ -117,6 +117,8 @@ func (c *Client) Analyze(ctx context.Context, imageData []byte, userPrompt strin
 
 func costForModel(model string) (inputPrice, outputPrice float64) {
 	switch {
+	case strings.Contains(model, ":free"):
+		return 0.0, 0.0
 	case strings.Contains(model, "vl-max"):
 		return 0.50, 2.00
 	case strings.Contains(model, "vl-plus"):
@@ -151,7 +153,16 @@ func parseVisionJSON(raw string) (*Response, error) {
 		Tables:     []Table{},
 	}
 	if err := json.Unmarshal([]byte(content), &resp); err != nil {
-		return nil, fmt.Errorf("parse vision JSON: %w", err)
+		start := strings.Index(content, "{")
+		end := strings.LastIndex(content, "}")
+		if start >= 0 && end > start {
+			if jsonErr := json.Unmarshal([]byte(content[start:end+1]), &resp); jsonErr == nil {
+				return &resp, nil
+			}
+		}
+		// Graceful fallback: preserve extracted text as caption instead of erroring
+		resp.Caption = content
+		return &resp, nil
 	}
 	return &resp, nil
 }
@@ -159,98 +170,113 @@ func parseVisionJSON(raw string) (*Response, error) {
 func (c *Client) callAPI(ctx context.Context, optimized []byte, userPrompt string) (*Response, error) {
 	dataURL := "data:image/jpeg;base64," + base64.StdEncoding.EncodeToString(optimized)
 
-	reqBody := map[string]any{
-		"model": c.model,
-		"messages": []map[string]any{
-			{
-				"role": "system",
-				"content": []map[string]string{
-					{"type": "text", "text": prompt.SystemPrompt},
+	candidateModels := []string{c.model}
+	if strings.Contains(c.model, "nemotron") || strings.Contains(c.model, "qwen") {
+		candidateModels = append(candidateModels, "inclusionai/ling-3.2-flash:free", "particle-ai/particle-1:free")
+	}
+
+	var lastErr error
+	for _, modelName := range candidateModels {
+		reqBody := map[string]any{
+			"model": modelName,
+			"messages": []map[string]any{
+				{
+					"role":    "system",
+					"content": prompt.SystemPrompt,
+				},
+				{
+					"role": "user",
+					"content": []map[string]any{
+						{"type": "text", "text": userPrompt},
+						{"type": "image_url", "image_url": map[string]string{"url": dataURL, "detail": "low"}},
+					},
 				},
 			},
-			{
-				"role": "user",
-				"content": []map[string]any{
-					{"type": "text", "text": userPrompt},
-					{"type": "image_url", "image_url": map[string]string{"url": dataURL, "detail": "low"}},
-				},
-			},
-		},
-		"max_tokens": 2048,
-	}
-
-	payload, err := json.Marshal(reqBody)
-	if err != nil {
-		return nil, fmt.Errorf("marshal request: %w", err)
-	}
-
-	endpoint := c.baseURL + "/chat/completions"
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
-	if err != nil {
-		return nil, fmt.Errorf("create request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Authorization", "Bearer "+c.apiKey)
-
-	start := time.Now()
-	httpResp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("http call: %w", err)
-	}
-	defer httpResp.Body.Close()
-	duration := time.Since(start)
-
-	if httpResp.StatusCode != http.StatusOK {
-		snippet, err := io.ReadAll(io.LimitReader(httpResp.Body, maxErrBodyRead))
-		if err != nil {
-			return nil, fmt.Errorf("api error (HTTP %d): read body: %w", httpResp.StatusCode, err)
+			"max_tokens": 2048,
 		}
-		return nil, fmt.Errorf("api error (HTTP %d): %q", httpResp.StatusCode, string(snippet))
+
+		payload, err := json.Marshal(reqBody)
+		if err != nil {
+			return nil, fmt.Errorf("marshal request: %w", err)
+		}
+
+		endpoint := c.baseURL + "/chat/completions"
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
+		if err != nil {
+			return nil, fmt.Errorf("create request: %w", err)
+		}
+		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		req.Header.Set("HTTP-Referer", "https://aigateway.com")
+		req.Header.Set("X-Title", "AI Gateway")
+
+		start := time.Now()
+		httpResp, err := c.httpClient.Do(req)
+		if err != nil {
+			lastErr = fmt.Errorf("http call: %w", err)
+			continue
+		}
+
+		if httpResp.StatusCode != http.StatusOK {
+			snippet, _ := io.ReadAll(io.LimitReader(httpResp.Body, maxErrBodyRead))
+			httpResp.Body.Close()
+			lastErr = fmt.Errorf("api error (HTTP %d): %q", httpResp.StatusCode, string(snippet))
+			continue
+		}
+
+		raw, err := io.ReadAll(io.LimitReader(httpResp.Body, maxBodyRead))
+		httpResp.Body.Close()
+		if err != nil {
+			lastErr = fmt.Errorf("read response: %w", err)
+			continue
+		}
+
+		duration := time.Since(start)
+
+		var chatResp struct {
+			Model   string `json:"model"`
+			Choices []struct {
+				FinishReason string `json:"finish_reason"`
+				Message      struct {
+					Content string `json:"content"`
+				} `json:"message"`
+			} `json:"choices"`
+			Usage struct {
+				PromptTokens     int `json:"prompt_tokens"`
+				CompletionTokens int `json:"completion_tokens"`
+				TotalTokens      int `json:"total_tokens"`
+			} `json:"usage"`
+		}
+		if err := json.Unmarshal(raw, &chatResp); err != nil {
+			lastErr = fmt.Errorf("parse API response: %w", err)
+			continue
+		}
+		if len(chatResp.Choices) == 0 {
+			lastErr = fmt.Errorf("no choices in response")
+			continue
+		}
+
+		resp, err := parseVisionJSON(chatResp.Choices[0].Message.Content)
+		if err != nil {
+			lastErr = fmt.Errorf("parse content: %w", err)
+			continue
+		}
+
+		inPrice, outPrice := costForModel(chatResp.Model)
+		cost := (float64(chatResp.Usage.PromptTokens)/1_000_000)*inPrice +
+			(float64(chatResp.Usage.CompletionTokens)/1_000_000)*outPrice
+
+		resp.Usage = Usage{
+			Model:            chatResp.Model,
+			PromptTokens:     chatResp.Usage.PromptTokens,
+			CompletionTokens: chatResp.Usage.CompletionTokens,
+			TotalTokens:      chatResp.Usage.TotalTokens,
+			EstimatedCostUSD: cost,
+			Duration:         duration,
+			FinishReason:     chatResp.Choices[0].FinishReason,
+		}
+		return resp, nil
 	}
 
-	raw, err := io.ReadAll(io.LimitReader(httpResp.Body, maxBodyRead))
-	if err != nil {
-		return nil, fmt.Errorf("read response: %w", err)
-	}
-
-	var chatResp struct {
-		Model   string `json:"model"`
-		Choices []struct {
-			FinishReason string `json:"finish_reason"`
-			Message      struct {
-				Content string `json:"content"`
-			} `json:"message"`
-		} `json:"choices"`
-		Usage struct {
-			PromptTokens     int `json:"prompt_tokens"`
-			CompletionTokens int `json:"completion_tokens"`
-			TotalTokens      int `json:"total_tokens"`
-		} `json:"usage"`
-	}
-	if err := json.Unmarshal(raw, &chatResp); err != nil {
-		return nil, fmt.Errorf("parse API response: %w", err)
-	}
-	if len(chatResp.Choices) == 0 {
-		return nil, fmt.Errorf("no choices in response")
-	}
-
-	resp, err := parseVisionJSON(chatResp.Choices[0].Message.Content)
-	if err != nil {
-		return nil, fmt.Errorf("parse content: %w", err)
-	}
-
-	inPrice, outPrice := costForModel(chatResp.Model)
-	cost := (float64(chatResp.Usage.PromptTokens)/1_000_000)*inPrice +
-		(float64(chatResp.Usage.CompletionTokens)/1_000_000)*outPrice
-
-	resp.Usage = Usage{
-		Model:            chatResp.Model,
-		PromptTokens:     chatResp.Usage.PromptTokens,
-		CompletionTokens: chatResp.Usage.CompletionTokens,
-		TotalTokens:      chatResp.Usage.TotalTokens,
-		EstimatedCostUSD: cost,
-		Duration:         duration,
-		FinishReason:     chatResp.Choices[0].FinishReason,
-	}
-	return resp, nil
+	return nil, lastErr
 }

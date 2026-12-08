@@ -14,6 +14,13 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Progress, ProgressValue } from "@/components/ui/progress"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid } from "recharts"
+import {
+  ChartContainer,
+  ChartTooltip,
+  ChartTooltipContent,
+  type ChartConfig,
+} from "@/components/ui/chart"
 import { HugeiconsIcon } from "@hugeicons/react"
 import {
   ArrowDownLeft01Icon,
@@ -38,7 +45,38 @@ import {
   useTopModels,
   useDailyUsage,
 } from "@/hooks/use-usage"
-import { formatCost, formatTokens, formatLatency } from "@/lib/utils"
+import { cn, formatCost, formatTokens, formatLatency } from "@/lib/utils"
+
+const chartConfig = {
+  requests: {
+    label: "Total Requests",
+    color: "var(--primary)",
+  },
+  success_count: {
+    label: "Successful",
+    color: "oklch(0.62 0.18 150)",
+  },
+  error_count: {
+    label: "Failed",
+    color: "oklch(0.577 0.245 27.325)",
+  },
+  prompt_tokens: {
+    label: "Input Tokens",
+    color: "oklch(0.65 0.18 240)",
+  },
+  completion_tokens: {
+    label: "Output Tokens",
+    color: "oklch(0.62 0.22 300)",
+  },
+  cache_read_tokens: {
+    label: "Cache Read",
+    color: "oklch(0.72 0.19 160)",
+  },
+  credits_spent: {
+    label: "Spend ($)",
+    color: "var(--primary)",
+  },
+} satisfies ChartConfig
 
 export function UsagePage() {
   const t = useTranslations("usage")
@@ -51,6 +89,82 @@ export function UsagePage() {
 
   const [refreshing, setRefreshing] = React.useState(false)
   const [selectedDay, setSelectedDay] = React.useState<DailyUsage | null>(null)
+  const [metric, setMetric] = React.useState<"requests" | "tokens" | "spend">("requests")
+
+  const chartData = React.useMemo(() => {
+    const map = new Map<string, DailyUsage>()
+    for (const item of dailyUsage) {
+      if (item.date) {
+        map.set(item.date.slice(0, 10), item)
+      }
+    }
+
+    const today = new Date()
+    let anchor = new Date(today.getFullYear(), today.getMonth(), today.getDate())
+    for (const item of dailyUsage) {
+      if (item.date) {
+        const d = new Date(item.date)
+        if (!isNaN(d.getTime()) && d > anchor) {
+          anchor = d
+        }
+      }
+    }
+
+    const result: (DailyUsage & { dateLabel: string })[] = []
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(anchor)
+      d.setDate(anchor.getDate() - i)
+      const y = d.getFullYear()
+      const m = String(d.getMonth() + 1).padStart(2, "0")
+      const day = String(d.getDate()).padStart(2, "0")
+      const dateStr = `${y}-${m}-${day}`
+      const isoStr = d.toISOString().slice(0, 10)
+
+      const dateLabel = d.toLocaleDateString("en-US", {
+        month: "short",
+        day: "numeric",
+      })
+
+      const existing = map.get(dateStr) || map.get(isoStr)
+      if (existing) {
+        result.push({
+          ...existing,
+          date: dateStr,
+          dateLabel,
+        })
+      } else {
+        result.push({
+          date: dateStr,
+          dateLabel,
+          requests: 0,
+          prompt_tokens: 0,
+          completion_tokens: 0,
+          total_tokens: 0,
+          cache_read_tokens: 0,
+          cache_write_tokens: 0,
+          credits_spent: 0,
+          estimated_cost: 0,
+          success_count: 0,
+          error_count: 0,
+        })
+      }
+    }
+    return result
+  }, [dailyUsage])
+
+  const stats30d = React.useMemo(() => {
+    let reqs = 0
+    let toks = 0
+    let spend = 0
+    let errs = 0
+    for (const d of chartData) {
+      reqs += d.requests
+      toks += d.total_tokens
+      spend += d.credits_spent
+      errs += d.error_count
+    }
+    return { reqs, toks, spend, errs }
+  }, [chartData])
 
   const handleRefresh = async () => {
     setRefreshing(true)
@@ -431,7 +545,7 @@ export function UsagePage() {
 
       {/* 30-Day Activity & Token Trends Chart */}
       <Card className="border-border/70 shadow-sm">
-        <CardHeader className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-2">
+        <CardHeader className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between pb-3">
           <div>
             <CardTitle className="text-lg flex items-center gap-2">
               <HugeiconsIcon icon={ChartBarLineIcon} strokeWidth={2} className="size-5 text-primary" />
@@ -439,67 +553,224 @@ export function UsagePage() {
             </CardTitle>
             <CardDescription>{t("dailyActivitySubtitle")}</CardDescription>
           </div>
-          {selectedDay && (
-            <Badge variant="secondary" className="text-xs font-mono">
-              {selectedDay.date}: {selectedDay.requests} reqs · {formatTokens(selectedDay.total_tokens)} tokens · ${selectedDay.credits_spent.toFixed(3)}
-            </Badge>
-          )}
+
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Metric Selector Tabs */}
+            <div className="flex items-center rounded-lg border border-border/60 bg-muted/30 p-1 text-xs">
+              <button
+                type="button"
+                onClick={() => setMetric("requests")}
+                className={cn(
+                  "px-3 py-1 font-medium rounded-md transition-all cursor-pointer",
+                  metric === "requests"
+                    ? "bg-background text-foreground shadow-xs border border-border/70 font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Requests
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetric("tokens")}
+                className={cn(
+                  "px-3 py-1 font-medium rounded-md transition-all cursor-pointer",
+                  metric === "tokens"
+                    ? "bg-background text-foreground shadow-xs border border-border/70 font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Tokens
+              </button>
+              <button
+                type="button"
+                onClick={() => setMetric("spend")}
+                className={cn(
+                  "px-3 py-1 font-medium rounded-md transition-all cursor-pointer",
+                  metric === "spend"
+                    ? "bg-background text-foreground shadow-xs border border-border/70 font-semibold"
+                    : "text-muted-foreground hover:text-foreground"
+                )}
+              >
+                Spend ($)
+              </button>
+            </div>
+
+            {selectedDay && (
+              <Badge
+                variant="secondary"
+                className="text-xs font-mono cursor-pointer hover:bg-muted"
+                onClick={() => setSelectedDay(null)}
+                title="Click to clear filter"
+              >
+                {selectedDay.date}: {selectedDay.requests} reqs · ${selectedDay.credits_spent.toFixed(3)} ✕
+              </Badge>
+            )}
+          </div>
         </CardHeader>
-        <CardContent className="pt-2">
-          {dailyUsage.length === 0 ? (
-            <div className="flex h-36 items-center justify-center rounded-lg border border-dashed border-border/50 text-xs text-muted-foreground">
-              No daily activity recorded in the past 30 days
+
+        <CardContent className="pt-1 space-y-4">
+          {/* Quick 30-day stats pills */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border border-border/40 bg-muted/15 p-2.5">
+            <div>
+              <div className="text-[11px] text-muted-foreground font-medium">30d Requests</div>
+              <div className="text-sm font-bold font-mono text-foreground">
+                {stats30d.reqs.toLocaleString()}{" "}
+                {stats30d.errs > 0 && (
+                  <span className="text-[11px] font-normal text-rose-500">({stats30d.errs} err)</span>
+                )}
+              </div>
             </div>
+            <div>
+              <div className="text-[11px] text-muted-foreground font-medium">30d Total Tokens</div>
+              <div className="text-sm font-bold font-mono text-foreground">{formatTokens(stats30d.toks)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-muted-foreground font-medium">30d Total Spend</div>
+              <div className="text-sm font-bold font-mono text-foreground">${stats30d.spend.toFixed(4)}</div>
+            </div>
+            <div>
+              <div className="text-[11px] text-muted-foreground font-medium">Active Days</div>
+              <div className="text-sm font-bold font-mono text-foreground">
+                {dailyUsage.length} <span className="text-[11px] font-normal text-muted-foreground">/ 30 days</span>
+              </div>
+            </div>
+          </div>
+
+          {loadingDaily ? (
+            <Skeleton className="h-[260px] w-full rounded-lg" />
           ) : (
-            <div className="space-y-3">
-              {/* Activity Histogram Bars */}
-              <div className="flex h-36 items-end gap-1.5 sm:gap-2 rounded-lg bg-muted/20 p-3 pt-6 border border-border/40">
-                {dailyUsage.map((day) => {
-                  const heightPct = Math.max(8, Math.round((day.requests / maxDailyRequests) * 100))
-                  const hasErrors = day.error_count > 0
-                  const isSelected = selectedDay?.date === day.date
-
-                  return (
-                    <Tooltip key={day.date}>
-                      <TooltipTrigger
-                        onClick={() => setSelectedDay(isSelected ? null : day)}
-                        className={`group relative flex-1 h-full flex flex-col justify-end items-center rounded transition-all focus:outline-none ${
-                          isSelected ? "ring-2 ring-primary ring-offset-2 ring-offset-background" : ""
-                        }`}
-                      >
-                        <div
-                          style={{ height: `${heightPct}%` }}
-                          className={`w-full rounded-t transition-all group-hover:opacity-100 ${
-                            hasErrors
-                              ? "bg-gradient-to-t from-rose-500/70 to-rose-400"
-                              : isSelected
-                              ? "bg-primary"
-                              : "bg-gradient-to-t from-primary/70 to-primary/40 group-hover:from-primary group-hover:to-primary/70"
-                          }`}
-                        />
-                      </TooltipTrigger>
-                      <TooltipContent side="top" className="text-xs space-y-1 p-2">
-                        <div className="font-semibold text-foreground">{day.date}</div>
-                        <div className="text-muted-foreground">{day.requests.toLocaleString()} requests ({day.success_count} ok, {day.error_count} err)</div>
-                        <div className="text-muted-foreground">{formatTokens(day.total_tokens)} tokens ({formatTokens(day.prompt_tokens)} in / {formatTokens(day.completion_tokens)} out)</div>
-                        {day.cache_read_tokens > 0 && (
-                          <div className="text-emerald-500 font-medium">{formatTokens(day.cache_read_tokens)} cache reads</div>
-                        )}
-                        <div className="font-mono text-xs text-foreground font-medium">${day.credits_spent.toFixed(4)} spent</div>
-                      </TooltipContent>
-                    </Tooltip>
-                  )
-                })}
-              </div>
-
-              {/* Timeline date axis labels */}
-              <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1 font-mono">
-                <span>{dailyUsage[0]?.date || "30 days ago"}</span>
-                <span>Past 30 Days</span>
-                <span>{dailyUsage[dailyUsage.length - 1]?.date || "Today"}</span>
-              </div>
-            </div>
+            <ChartContainer config={chartConfig} className="h-[260px] w-full min-w-0 aspect-auto">
+              <BarChart
+                key={metric}
+                accessibilityLayer
+                data={chartData}
+                margin={{ top: 12, right: 12, left: -16, bottom: 0 }}
+              >
+                <CartesianGrid vertical={false} strokeDasharray="3 3" className="stroke-border/40" />
+                <XAxis
+                  dataKey="dateLabel"
+                  tickLine={false}
+                  axisLine={false}
+                  tickMargin={8}
+                  minTickGap={28}
+                  fontSize={11}
+                  className="fill-muted-foreground font-mono"
+                />
+                <YAxis
+                  tickLine={false}
+                  axisLine={false}
+                  fontSize={11}
+                  className="fill-muted-foreground font-mono"
+                  width={48}
+                  tickFormatter={(val: number) => {
+                    if (metric === "spend") return `$${val < 1 && val > 0 ? val.toFixed(2) : Math.round(val)}`
+                    if (metric === "tokens") return formatTokens(val)
+                    return val >= 1000 ? `${(val / 1000).toFixed(0)}k` : `${val}`
+                  }}
+                />
+                <ChartTooltip
+                  content={
+                    <ChartTooltipContent
+                      labelFormatter={(_label, payload) => {
+                        const item = payload?.[0]?.payload as (DailyUsage & { dateLabel: string }) | undefined
+                        if (!item) return _label
+                        return (
+                          <div className="font-semibold text-foreground flex items-center justify-between gap-4 pb-1 mb-1 border-b border-border/40">
+                            <span>{item.date}</span>
+                            <span className="font-mono text-[11px] text-muted-foreground">
+                              ${item.credits_spent.toFixed(4)}
+                            </span>
+                          </div>
+                        )
+                      }}
+                      formatter={(value, name) => {
+                        if (typeof value === "number") {
+                          if (name === "credits_spent" || name === "Spend ($)") {
+                            return `$${value.toFixed(4)}`
+                          }
+                          if (name === "prompt_tokens" || name === "completion_tokens" || name === "cache_read_tokens") {
+                            return formatTokens(value)
+                          }
+                          return value.toLocaleString()
+                        }
+                        return value
+                      }}
+                    />
+                  }
+                />
+                {metric === "requests" && (
+                  <>
+                    <Bar
+                      dataKey="success_count"
+                      name="Successful"
+                      stackId="req"
+                      fill="var(--color-success_count)"
+                      radius={[0, 0, 0, 0]}
+                      onClick={(entry) => setSelectedDay(entry as unknown as DailyUsage)}
+                      className="cursor-pointer"
+                    />
+                    <Bar
+                      dataKey="error_count"
+                      name="Failed"
+                      stackId="req"
+                      fill="var(--color-error_count)"
+                      radius={[3, 3, 0, 0]}
+                      onClick={(entry) => setSelectedDay(entry as unknown as DailyUsage)}
+                      className="cursor-pointer"
+                    />
+                  </>
+                )}
+                {metric === "tokens" && (
+                  <>
+                    <Bar
+                      dataKey="prompt_tokens"
+                      name="Input Tokens"
+                      stackId="tok"
+                      fill="var(--color-prompt_tokens)"
+                      radius={[0, 0, 0, 0]}
+                      onClick={(entry) => setSelectedDay(entry as unknown as DailyUsage)}
+                      className="cursor-pointer"
+                    />
+                    <Bar
+                      dataKey="completion_tokens"
+                      name="Output Tokens"
+                      stackId="tok"
+                      fill="var(--color-completion_tokens)"
+                      radius={[0, 0, 0, 0]}
+                      onClick={(entry) => setSelectedDay(entry as unknown as DailyUsage)}
+                      className="cursor-pointer"
+                    />
+                    <Bar
+                      dataKey="cache_read_tokens"
+                      name="Cache Read"
+                      stackId="tok"
+                      fill="var(--color-cache_read_tokens)"
+                      radius={[3, 3, 0, 0]}
+                      onClick={(entry) => setSelectedDay(entry as unknown as DailyUsage)}
+                      className="cursor-pointer"
+                    />
+                  </>
+                )}
+                {metric === "spend" && (
+                  <Bar
+                    dataKey="credits_spent"
+                    name="Spend ($)"
+                    fill="var(--color-credits_spent)"
+                    radius={[3, 3, 0, 0]}
+                    onClick={(entry) => setSelectedDay(entry as unknown as DailyUsage)}
+                    className="cursor-pointer"
+                  />
+                )}
+              </BarChart>
+            </ChartContainer>
           )}
+
+          {/* Timeline date axis labels */}
+          <div className="flex items-center justify-between text-[11px] text-muted-foreground px-1 font-mono">
+            <span>{chartData[0]?.date || "30 days ago"}</span>
+            <span className="text-muted-foreground/60">Showing continuous 30-day timeline</span>
+            <span>{chartData[chartData.length - 1]?.date || "Today"}</span>
+          </div>
         </CardContent>
       </Card>
 

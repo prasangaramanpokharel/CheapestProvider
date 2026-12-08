@@ -9,12 +9,14 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/anthropics/anthropic-sdk-go"
 	"github.com/anthropics/anthropic-sdk-go/option"
 
 	"github.com/prasanga/ai-gateway/internal/provider"
+	"github.com/prasanga/ai-gateway/pkg/httpx"
 )
 
 // DefaultModel is used when a request doesn't specify one.
@@ -27,7 +29,10 @@ type Client struct {
 
 // New constructs a Client. If baseURL is empty, the SDK's default is used.
 func New(apiKey, baseURL string) *Client {
-	opts := []option.RequestOption{option.WithAPIKey(apiKey)}
+	opts := []option.RequestOption{
+		option.WithAPIKey(apiKey),
+		option.WithHTTPClient(&http.Client{Transport: httpx.PooledTransport()}),
+	}
 	if baseURL != "" {
 		opts = append(opts, option.WithBaseURL(baseURL))
 	}

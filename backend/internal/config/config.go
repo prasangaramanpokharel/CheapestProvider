@@ -50,6 +50,10 @@ type Config struct {
 	RateLimitBurst     int      // per-API-key burst allowance
 	VisionEngineURL    string   // OpenAI-compatible vision API base URL (e.g. MuleRouter)
 	VisionEngineKey    string   // API key for the vision engine
+	QueueWorkers       int      // background worker pool count; default 8
+	QueueBuffer        int      // background worker channel buffer; default 4096
+	DBMaxConns         int32    // database connection pool max connections; default 20
+	DBMinConns         int32    // database connection pool min warm connections; default 2
 }
 
 // OpenProviderConfig describes one OpenAI-compatible open-model provider. Slug is
@@ -143,6 +147,10 @@ func Load() Config {
 		RateLimitBurst:     env.Int("RATE_LIMIT_BURST", 40),
 		VisionEngineURL:    env.String("VISION_ENGINE_URL", "https://api.mulerouter.ai/vendors/openai/v1"),
 		VisionEngineKey:    os.Getenv("VISION_ENGINE_KEY"),
+		QueueWorkers:       env.Int("QUEUE_WORKERS", 8),
+		QueueBuffer:        env.Int("QUEUE_BUFFER", 4096),
+		DBMaxConns:         int32(env.Int("DATABASE_MAX_CONNS", 20)),
+		DBMinConns:         int32(env.Int("DATABASE_MIN_CONNS", 2)),
 	}
 }
 

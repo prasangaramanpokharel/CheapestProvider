@@ -23,6 +23,17 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog"
 import {
+  Drawer,
+  DrawerClose,
+  DrawerContent,
+  DrawerDescription,
+  DrawerFooter,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer"
+import { HugeiconsIcon } from "@hugeicons/react"
+import { Cancel01Icon, Search01Icon } from "@hugeicons/core-free-icons"
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -85,7 +96,10 @@ export function AdminPlansPage() {
     () => listModels(token!, 500, 0),
     { dedupingInterval: 60_000, revalidateOnFocus: false },
   )
-  const allModels = (modelRes?.data ?? []) as AdminModel[]
+  const allModels = useMemo(
+    () => (modelRes?.data ?? []) as AdminModel[],
+    [modelRes?.data],
+  )
 
   const availableProviders = useMemo(() => {
     const set = new Set<string>()
@@ -395,40 +409,65 @@ export function AdminPlansPage() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!modelsPlan} onOpenChange={(o) => { if (!o) setModelsPlan(null) }}>
-        <DialogContent className="max-w-5xl w-[95vw] max-h-[90vh] overflow-hidden flex flex-col p-0">
-          <DialogHeader className="p-6 pb-3 border-b bg-card">
-            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-              <div>
-                <DialogTitle className="capitalize text-xl font-bold tracking-tight">
-                  {modelsPlan?.name} Models Assignment
-                </DialogTitle>
-                <DialogDescription className="text-xs text-muted-foreground mt-1">
+      <Drawer open={!!modelsPlan} onOpenChange={(o) => { if (!o) setModelsPlan(null) }} showSwipeHandle>
+        <DrawerContent className="mx-auto w-full max-w-6xl h-[88vh] max-h-[88vh] [--drawer-height:88vh] data-[swipe-direction=down]:rounded-t-2xl border-t border-x border-border bg-background shadow-2xl flex flex-col overflow-hidden outline-none">
+          <DrawerHeader className="px-6 pt-3 pb-3 border-b bg-card/60 shrink-0 space-y-3 text-left">
+            <div className="flex items-start justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center gap-2.5">
+                  <DrawerTitle className="text-xl font-bold tracking-tight capitalize">
+                    {modelsPlan?.name} Models Assignment
+                  </DrawerTitle>
+                  <Badge
+                    variant={selected.size === 0 ? "outline" : "default"}
+                    className="text-xs px-2.5 py-0.5"
+                  >
+                    {selected.size === 0
+                      ? "All Allowed (Default)"
+                      : `${selected.size} model${selected.size === 1 ? "" : "s"} selected`}
+                  </Badge>
+                </div>
+                <DrawerDescription className="text-xs text-muted-foreground">
                   Pick the models allowed for this plan. When no models are selected, all models across all providers are allowed by default.
-                </DialogDescription>
+                </DrawerDescription>
               </div>
-              <Badge variant={selected.size === 0 ? "outline" : "default"} className="text-xs shrink-0 self-start sm:self-center px-3 py-1">
-                {selected.size === 0 ? "All Allowed (Default)" : `${selected.size} models selected`}
-              </Badge>
+              <DrawerClose
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    className="shrink-0 -mr-2 text-muted-foreground hover:text-foreground rounded-full"
+                  />
+                }
+              >
+                <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-4" />
+                <span className="sr-only">Close</span>
+              </DrawerClose>
             </div>
 
             {/* Search & Active filter */}
-            <div className="pt-3 space-y-3">
+            <div className="pt-1 space-y-3">
               <div className="flex flex-col sm:flex-row sm:items-center gap-3">
                 <div className="relative flex-1">
+                  <HugeiconsIcon
+                    icon={Search01Icon}
+                    strokeWidth={2}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground pointer-events-none"
+                  />
                   <Input
                     placeholder="Search model name, slug, or provider…"
                     value={modelSearch}
                     onChange={(e) => setModelSearch(e.target.value)}
-                    className="h-9 text-xs pr-8"
+                    className="h-9 pl-9 pr-8 text-xs bg-background/60"
                   />
                   {modelSearch && (
                     <button
                       type="button"
                       onClick={() => setModelSearch("")}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground cursor-pointer p-0.5 rounded-full hover:bg-muted"
+                      aria-label="Clear search"
                     >
-                      ✕
+                      <HugeiconsIcon icon={Cancel01Icon} strokeWidth={2} className="size-3.5" />
                     </button>
                   )}
                 </div>
@@ -451,7 +490,7 @@ export function AdminPlansPage() {
                   <button
                     type="button"
                     onClick={() => setProviderFilter("all")}
-                    className={`px-2.5 py-1 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer ${
+                    className={`px-3 py-1 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer ${
                       providerFilter === "all"
                         ? "bg-primary text-primary-foreground border-primary"
                         : "bg-muted/30 hover:bg-muted/60 text-muted-foreground"
@@ -469,14 +508,14 @@ export function AdminPlansPage() {
                         key={p}
                         type="button"
                         onClick={() => setProviderFilter(p)}
-                        className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer capitalize ${
+                        className={`flex items-center gap-1.5 px-3 py-1 rounded-full border text-xs font-medium shrink-0 transition-colors cursor-pointer capitalize ${
                           isSelected
                             ? "bg-primary text-primary-foreground border-primary"
                             : "bg-muted/30 hover:bg-muted/60 text-muted-foreground"
                         }`}
                       >
                         <span>{p}</span>
-                        <span className={`text-[10px] px-1 rounded-full ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"}`}>
+                        <span className={`text-[10px] px-1.5 py-0.2 rounded-full ${isSelected ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"}`}>
                           {selectedCount > 0 ? `${selectedCount}/${countInProvider}` : countInProvider}
                         </span>
                       </button>
@@ -485,7 +524,7 @@ export function AdminPlansPage() {
                 </div>
               )}
 
-              <div className="flex items-center justify-between text-xs text-muted-foreground pt-1">
+              <div className="flex items-center justify-between text-xs text-muted-foreground pt-0.5">
                 <div className="flex items-center gap-2">
                   <Button
                     type="button"
@@ -514,22 +553,22 @@ export function AdminPlansPage() {
                 </span>
               </div>
             </div>
-          </DialogHeader>
+          </DrawerHeader>
 
-          <div className="flex-1 overflow-y-auto p-6 py-4 space-y-4">
+          <div className="flex-1 overflow-y-auto min-h-0 p-6 space-y-4">
             {loadingModels && (
               <div className="space-y-4">
                 <Skeleton className="h-8 w-48" />
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                   {[1, 2, 3, 4, 5, 6].map((i) => (
-                    <Skeleton key={i} className="h-20 w-full" />
+                    <Skeleton key={i} className="h-20 w-full rounded-lg" />
                   ))}
                 </div>
               </div>
             )}
 
             {!loadingModels && Object.keys(byProvider).length === 0 && (
-              <div className="text-center py-16 text-muted-foreground text-sm">
+              <div className="text-center py-20 text-muted-foreground text-sm">
                 No models found matching &quot;{modelSearch}&quot;{onlyActive ? " with active status" : ""}.
               </div>
             )}
@@ -541,7 +580,7 @@ export function AdminPlansPage() {
                 const isProviderActive = list.some((m) => m.provider_enabled)
 
                 return (
-                  <div key={slug} className="rounded-xl border bg-card p-4 space-y-3.5 shadow-sm">
+                  <div key={slug} className="rounded-xl border bg-card/60 p-4 space-y-3.5 shadow-xs">
                     <div className="flex items-center justify-between pb-2.5 border-b">
                       <label className="flex items-center gap-2.5 cursor-pointer select-none">
                         <Checkbox
@@ -552,7 +591,7 @@ export function AdminPlansPage() {
                       </label>
                       <div className="flex items-center gap-2 text-xs">
                         {!isProviderActive && (
-                          <Badge variant="secondary" className="text-[10px] text-amber-600 dark:text-amber-400">
+                          <Badge variant="secondary" className="text-[10px] text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20">
                             Provider Inactive
                           </Badge>
                         )}
@@ -562,7 +601,7 @@ export function AdminPlansPage() {
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                       {list.map((m) => {
                         const isChecked = selected.has(m.id)
                         const isInactive = !m.enabled || !m.provider_enabled
@@ -570,10 +609,10 @@ export function AdminPlansPage() {
                         return (
                           <label
                             key={m.id}
-                            className={`flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-all text-xs select-none ${
+                            className={`group relative flex items-start gap-3 p-3.5 rounded-lg border cursor-pointer transition-all text-xs select-none ${
                               isChecked
-                                ? "bg-primary/10 border-primary/40 shadow-xs ring-1 ring-primary/20"
-                                : "bg-muted/20 hover:bg-muted/50 border-border/70"
+                                ? "bg-primary/10 border-primary/50 shadow-xs ring-1 ring-primary/30"
+                                : "bg-card/40 hover:bg-muted/40 border-border/70 hover:border-border"
                             }`}
                           >
                             <Checkbox
@@ -582,32 +621,46 @@ export function AdminPlansPage() {
                               className="mt-0.5"
                             />
                             <div className="flex-1 min-w-0 space-y-1">
-                              <div className="font-semibold text-foreground truncate text-[13px]">
-                                {m.display_name || m.slug}
+                              <div className="flex items-center justify-between gap-1.5">
+                                <span className="font-semibold text-foreground text-[13px] leading-tight truncate">
+                                  {m.display_name || m.slug}
+                                </span>
+                                {isChecked && (
+                                  <span className="shrink-0 size-1.5 rounded-full bg-primary" />
+                                )}
                               </div>
                               <div className="text-[11px] text-muted-foreground font-mono truncate">
                                 {m.slug}
                               </div>
-                              {isInactive ? (
-                                <div className="flex items-center gap-1.5 pt-1 flex-wrap">
-                                  {!m.enabled && (
-                                    <Badge variant="destructive" className="text-[9px] px-1.5 py-0 h-4 font-normal">
-                                      Model Disabled
-                                    </Badge>
-                                  )}
-                                  {!m.provider_enabled && (
-                                    <Badge variant="secondary" className="text-[9px] px-1.5 py-0 h-4 font-normal text-amber-600 dark:text-amber-400">
-                                      Provider Inactive
-                                    </Badge>
-                                  )}
-                                </div>
-                              ) : (
-                                <div className="pt-0.5">
-                                  <Badge variant="outline" className="text-[9px] px-1.5 py-0 h-4 font-normal text-emerald-600 dark:text-emerald-400 border-emerald-500/30">
+                              <div className="flex items-center gap-1.5 pt-1 flex-wrap">
+                                {!isInactive ? (
+                                  <Badge
+                                    variant="outline"
+                                    className="text-[9px] px-1.5 py-0 h-4 font-normal text-emerald-600 dark:text-emerald-400 border-emerald-500/30 bg-emerald-500/5"
+                                  >
                                     Active
                                   </Badge>
-                                </div>
-                              )}
+                                ) : (
+                                  <>
+                                    {!m.enabled && (
+                                      <Badge
+                                        variant="destructive"
+                                        className="text-[9px] px-1.5 py-0 h-4 font-normal"
+                                      >
+                                        Model Disabled
+                                      </Badge>
+                                    )}
+                                    {!m.provider_enabled && (
+                                      <Badge
+                                        variant="secondary"
+                                        className="text-[9px] px-1.5 py-0 h-4 font-normal text-amber-600 dark:text-amber-400 bg-amber-500/10 border-amber-500/20"
+                                      >
+                                        Provider Inactive
+                                      </Badge>
+                                    )}
+                                  </>
+                                )}
+                              </div>
                             </div>
                           </label>
                         )
@@ -618,16 +671,23 @@ export function AdminPlansPage() {
               })}
           </div>
 
-          <DialogFooter className="p-4 border-t bg-muted/10">
-            <Button variant="outline" onClick={() => setModelsPlan(null)}>
-              Cancel
-            </Button>
-            <Button onClick={handleSaveModels} disabled={savingModels}>
-              {savingModels ? "Saving…" : "Save Assignments"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          <DrawerFooter className="p-4 px-6 border-t bg-card/80 shrink-0 flex-row items-center justify-between gap-3">
+            <div className="text-xs text-muted-foreground">
+              {selected.size === 0
+                ? "No restrictions configured: all models are allowed by default"
+                : `${selected.size} of ${allModels.length} models selected`}
+            </div>
+            <div className="flex items-center gap-2">
+              <DrawerClose render={<Button variant="outline" size="sm" />}>
+                Cancel
+              </DrawerClose>
+              <Button size="sm" onClick={handleSaveModels} disabled={savingModels}>
+                {savingModels ? "Saving…" : "Save Assignments"}
+              </Button>
+            </div>
+          </DrawerFooter>
+        </DrawerContent>
+      </Drawer>
     </div>
   )
 }
